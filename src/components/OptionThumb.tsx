@@ -8,8 +8,9 @@ import { useStore } from '../store';
 /** Product photo if it loads, otherwise a scale drawing from the texture or swatch. */
 export const OptionThumb = memo(function OptionThumb({ option, drawnOnly }: { option: Option; drawnOnly?: boolean }) {
   const [broken, setBroken] = useState<string>();
-  if (option.imageUrl && broken !== option.imageUrl && !drawnOnly) {
-    return <img className="thumb photo" src={option.imageUrl} alt="" loading="lazy" decoding="async" draggable={false} referrerPolicy="no-referrer" onError={() => setBroken(option.imageUrl)} />;
+  const photo = option.imageUrl ?? option.look?.thumb;
+  if (photo && broken !== photo && !drawnOnly) {
+    return <img className="thumb photo" src={photo} alt="" loading="lazy" decoding="async" draggable={false} referrerPolicy="no-referrer" onError={() => setBroken(photo)} />;
   }
   return <Drawn option={option} />;
 });
@@ -24,7 +25,7 @@ function Drawn({ option }: { option: Option }) {
   const def = categoryDef(option.category);
   if (isCovering(option.category) || def.kind === 'top') {
     // Show enough to read the pattern: about two tiles, or one wallpaper repeat.
-    const span = Math.max(16, Math.min(64, (option.sizeIn?.w ?? option.gen?.widthIn ?? option.textureWidthIn ?? 24) * 1.7));
+    const span = Math.max(16, Math.min(64, (option.sizeIn?.w ?? option.gen?.widthIn ?? option.textureWidthIn ?? option.look?.maps?.w ?? 24) * 1.7));
     return (
       <svg className="thumb" viewBox={`0 0 ${span} ${span * 0.75}`} preserveAspectRatio="xMidYMid slice" aria-hidden="true">
         <defs>{defs}</defs><rect width={span} height={span * 0.75} fill={fill} />

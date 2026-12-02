@@ -14,7 +14,7 @@ const pictures = new Map<string, Promise<HTMLImageElement>>();
 function picture(src: string): Promise<HTMLImageElement> {
   let p = pictures.get(src);
   if (!p) {
-    p = new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
+    p = new Promise((ok, no) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => ok(i); i.onerror = (e) => { pictures.delete(src); no(e); }; i.src = src; });
     pictures.set(src, p);
   }
   return p;
@@ -28,7 +28,7 @@ function drawPicture(ctx: CanvasRenderingContext2D, img: HTMLImageElement, p: Pl
   ctx.restore();
 }
 
-interface Laid { canvas: HTMLCanvasElement; w: number; h: number; angle: number }
+interface Laid { canvas: HTMLCanvasElement; w: number; h: number; angle: number; /** Set when one repeat is one picture. */ sheet?: Tex }
 
 /** One repeat of a finish, drawn in inches. */
 async function lay(option: Option, textures: Textures, { layout = 'grid', turned }: Partial<Cover>, alt: Option | undefined, most: number): Promise<Laid | null> {
@@ -75,12 +75,13 @@ async function lay(option: Option, textures: Textures, { layout = 'grid', turned
   const cell = sheetCell(tex), { canvas, ctx } = sheetOf(cell.w, cell.h, Math.min(60, most / Math.max(cell.w, cell.h), img.naturalWidth / tex.w));
   ctx.fillStyle = option.swatch; ctx.fillRect(0, 0, cell.w, cell.h);
   for (const p of cell.images) drawPicture(ctx, img, p);
-  return { canvas, w: cell.w, h: cell.h, angle: turned ? 90 : 0 };
+  return { canvas, w: cell.w, h: cell.h, angle: turned ? 90 : 0, sheet: cell.images.length === 1 ? tex : undefined };
 }
 
 /** How shiny a finish is, from 1 for chalk to 0 for a mirror. */
 function roughOf(o: Option): number {
   if (o.gen) return { terrazzo: 0.3, limestone: 0.5, marble: 0.22, checker: 0.42, wood: 0.55, palm: 0.9, cane: 0.8, grasscloth: 0.95, diamond: 0.5, plaster: 0.62, carpet: 1, block: 0.92 }[o.gen.kind];
+  if (o.look?.maps) return 0.7;
   return { 'Wall tile': 0.2, Backsplash: 0.2, 'Wall paint': 0.88, Ceiling: 0.95, Floor: 0.5, 'Accent wallpaper': 0.9, Countertop: 0.25, 'Tub surround': 0.3 }[o.category] ?? 0.55;
 }
 
@@ -159,12 +160,12 @@ export class Materials {
   /** A product at its real size. */
   product(option: Option, textures: Textures, cover: Partial<Cover> = {}, alt?: Option, shading: Shading = 'plain', rough = roughOf(option)) {
     const layout = option.checker ? 'grid' : cover.layout ?? (option.category === 'Floor' ? 'half' : 'grid');
-    const look = (o: Option) => [o.swatch, o.gen, o.textureId && textures[o.textureId]?.src.length, o.textureId, o.textureWidthIn, o.textureHeightIn, o.textureMode, o.halfDrop, isTiled(o) && o.sizeIn];
+    const look = (o: Option) => [o.swatch, o.gen, o.textureId && textures[o.textureId]?.src.length, o.textureId, o.textureWidthIn, o.textureHeightIn, o.textureMode, o.halfDrop, o.look?.maps, isTiled(o) && o.sizeIn];
     const key = JSON.stringify([look(option), layout, cover.turned, alt && look(alt), shading, rough]);
     const hit = this.cache.get(key);
     if (hit) return hit;
     const m = this.make(key, shading, { color: option.swatch, roughness: rough });
-    if (option.gen || option.textureId || isTiled(option)) void lay(option, textures, { layout, turned: cover.turned }, alt, this.most).then((laid) => {
+    if (option.gen || option.textureId || option.look?.maps || isTiled(option)) void lay(option, textures, { layout, turned: cover.turned }, alt, this.most).then((laid) => {
       if (!laid) return;
       const map = new THREE.CanvasTexture(laid.canvas);
       map.colorSpace = THREE.SRGBColorSpace;
@@ -176,6 +177,17 @@ export class Materials {
       m.color.set(0xffffff);
       m.needsUpdate = true;
       this.loaded();
+      if (!laid.sheet) return;
+      // The bumps and the shine line up with the picture.
+      for (const [key, src] of [['normalMap', laid.sheet.normal], ['roughnessMap', laid.sheet.rough]] as const) if (src) void picture(src).then((img) => {
+        const t = new THREE.Texture(img);
+        t.wrapS = t.wrapT = THREE.RepeatWrapping;
+        t.repeat.copy(map.repeat); t.rotation = map.rotation; t.anisotropy = this.anisotropy; t.needsUpdate = true;
+        m[key] = t;
+        if (key === 'roughnessMap') m.roughness = 1;
+        m.needsUpdate = true;
+        this.loaded();
+      }).catch(() => { /* it stays smooth */ });
     }).catch(() => { /* the plain color stays */ });
     return m;
   }
@@ -187,7 +199,7 @@ export class Materials {
     return this.product(o, textures, c, c.layout === 'checker' ? lookup(c.altOptionId) : undefined, shading);
   }
 
-  dispose() { for (const m of this.cache.values()) { m.map?.dispose(); m.dispose(); } this.cache.clear(); }
+  dispose() { for (const m of this.cache.values()) { for (const t of [m.map, m.normalMap, m.roughnessMap]) t?.dispose(); m.dispose(); } this.cache.clear(); }
 }
 
 export type { Tex };

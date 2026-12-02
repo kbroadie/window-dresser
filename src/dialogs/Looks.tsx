@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Dialog, Icon, IconButton } from '../components/ui';
 import { newId } from '../io/schema';
 import { shareUrl } from '../io/share';
+import { isFile } from '../library/address';
 import { usedIn } from '../model/apply';
 import { computeRoomAlone, costByCategory, makeLookup, usd, withCombo } from '../model/budget';
 import { categoryRank } from '../model/categories';
@@ -117,7 +118,7 @@ export function ShareDialog({ onClose }: { onClose: () => void }) {
   const [name, setName] = useState('My house');
   const url = useMemo(() => shareUrl(project, name.trim() || 'My house'), [project, name]);
   const [copied, setCopied] = useState('');
-  const photos = useMemo(() => { const used = usedIn(project); return project.catalog.some((o) => o.textureId && used.has(o.id)); }, [project]);
+  const photos = useMemo(() => { const used = usedIn(project); return project.catalog.some((o) => (o.textureId || isFile(o.look?.model)) && used.has(o.id)); }, [project]);
   return (
     <Dialog title="Share your house" onClose={onClose}>
       <p>Anyone with this link can walk through your house as it is now. They can't change yours, and later changes don't show in it.</p>
@@ -130,7 +131,7 @@ export function ShareDialog({ onClose }: { onClose: () => void }) {
         <button className="btn primary" onClick={() => void navigator.clipboard.writeText(url).then(() => setCopied(url))}><Icon name={copied === url ? 'check' : 'copy'} size={18} /> {copied === url ? 'Copied' : 'Copy link'}</button>
         {'share' in navigator && <button className="btn" onClick={() => void navigator.share({ title: `Window Dresser: ${name}`, url }).catch(() => {})}><Icon name="share" size={18} /> Send</button>}
       </div>
-      {photos && <p className="note">Your photo textures stay on this device, so the link shows drawn textures or plain colors instead.</p>}
+      {photos && <p className="note">Your photo textures and the model files you opened stay on this device, so the link shows drawn ones instead.</p>}
     </Dialog>
   );
 }

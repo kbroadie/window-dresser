@@ -1,6 +1,7 @@
 import { compressToEncodedURIComponent, decompressFromEncodedURIComponent } from 'lz-string';
 import { defaultHouse } from '../data/house';
 import { SEED_OPTIONS } from '../data/defaultProject';
+import { FILE } from '../library/address';
 import { usedIn } from '../model/apply';
 import type { House, Option, Project } from '../model/types';
 import { parseHouse, parseOption } from './schema';
@@ -59,6 +60,8 @@ export function encodeShare(project: Project, name: string): string {
   if (!same(base.roof, project.roof)) h.roof = project.roof;
   const options = project.catalog.filter((o) => used.has(o.id)).flatMap((o) => {
     const c: Partial<Option> = { ...o };
+    // Files kept on this device can't travel in a link.
+    if (c.look?.model?.startsWith(FILE)) { const { model: _, turn: __, ...rest } = c.look; if (rest.maps) c.look = rest; else delete c.look; }
     for (const k of ['textureId', 'textureWidthIn', 'textureHeightIn', 'textureMode', 'setIds', 'tags', 'status', 'notes'] as const) delete c[k];
     const seed = SEED_OPTIONS.find((s) => s.id === o.id);
     if (!seed) return [c];

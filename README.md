@@ -10,7 +10,7 @@ Walk through the house in 3D, change its finishes, add furniture and fixtures at
 
 The moon and sun button at the top switches between light and dark. Until you use it, the app follows your device.
 
-Everything is saved in your browser. There is no account and no server, and the app never reads a store's website by itself.
+Everything is saved in your browser. There is no account and no server, and the app never reads a store's website by itself. Free textures and models come from the sites that offer them.
 
 ## Run it on your computer
 
@@ -137,6 +137,49 @@ Textures repeat at their real size. A 24 x 12 in. tile is always 24 x 12 in. nex
 
 Drawn textures travel in share links. Photo textures stay on your device and in backup files.
 
+## Free textures and 3D models
+
+**Free library** has about 1,700 textures and 3D models from places that don't ask for an account. Open it three ways:
+
+- **In Build**, it is next to your products along the bottom. Pick something and it is in your hand, or on the wall.
+- **In Buy**, the books button adds things to your catalog.
+- **While editing a product**, the same button changes how that product looks in 3D. Its price, size and link stay the same.
+
+| Source | What it has here | Where the files come from |
+| --- | --- | --- |
+| [Poly Haven](https://polyhaven.com) | Textures and realistic models | Its own server, when you pick one |
+| [ambientCG](https://ambientcg.com) | Textures | Its own server |
+| [3DAssets](https://3dassets.dev) | Simple models, with many cabinets and appliances | Its own server |
+| [Grab3D](https://grab3d.com) | Models | Smaller copies in [`public/library`](public/library) |
+| [Lazy Textures](https://lazytextures.net) | Textures and models | Smaller copies in [`public/library`](public/library) |
+
+All five give their files away under [CC0](https://creativecommons.org/publicdomain/zero/1.0/), so nothing is owed for using them. The last two are copied because browsers aren't allowed to read them from another site.
+
+Models are fitted to the size of the product they stand for. Some textures don't say how big they are, so their size was judged by eye. Those say "About", and you can correct the width while editing the product.
+
+Anything you have used is kept for later, so it still shows without a connection.
+
+### Files from anywhere else
+
+**Open a file** in the library reads downloads from any other site:
+
+- a 3D model as a GLB file, or a zip with one glTF or GLB model in it
+- a picture of a texture
+- a zip of texture maps, the way most texture sites give them
+
+FBX, OBJ and Blender files can't be read. More places with no account: [Kenney](https://kenney.nl/assets/furniture-kit), [Quaternius](https://quaternius.com), [Poly Pizza](https://poly.pizza), [cgbookcase](https://www.cgbookcase.com) and [ShareTextures](https://www.sharetextures.com). Check the license of what you take. Files you open stay on your device and in backup files, and share links leave them out.
+
+### Refresh the library
+
+What is in it is chosen in [`scripts/library/picks.mjs`](scripts/library/picks.mjs). After changing that, or to look for new things, run:
+
+```
+npm install --no-save sharp @gltf-transform/core @gltf-transform/extensions @gltf-transform/functions meshoptimizer
+node scripts/library/build.mjs --fresh
+```
+
+The first run downloads a lot and takes a while. Later ones reuse what they can.
+
 ## Quantities and budget
 
 - Flooring is square feet plus 10% for waste, rounded up to whole boxes. The same floor in several rooms is added up first, then rounded once.
@@ -159,8 +202,10 @@ Room sizes are estimates. Measure before you order.
 | `src/world` | The 3D view, made with [three.js](https://threejs.org): the house, furniture, materials, light and camera |
 | `src/modes/build` | The tools and buttons around the 3D view |
 | `src/io` | Import, backup, share links and the bookmark |
+| `src/library` | The free library, and reading files you open |
 | `src/textures` | Photo and drawn textures, and tile layouts |
 | `src/render` | Small drawings of products |
 | `src/modes/buy`, `src/dialogs`, `src/components` | The other screens |
+| `scripts/library` | Makes the free library's list and smaller copies |
 
 The model knows nothing about 3D. While you point, a tool works out what the house would be if you let go, and the 3D view redraws only what is different.

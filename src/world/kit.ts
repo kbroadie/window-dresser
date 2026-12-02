@@ -115,8 +115,9 @@ export class Kit {
   }
 }
 
-/** Free what a model used. Materials are shared, so they stay. */
+/** Free what a model used. Materials are shared, so they stay, and so do the shapes of models from a file. */
 export function discard(o: THREE.Object3D) {
   o.removeFromParent();
-  o.traverse((c) => { if (c instanceof THREE.Mesh || c instanceof THREE.LineSegments) c.geometry.dispose(); });
+  for (const m of (o.userData.cut as Map<THREE.Material, THREE.Material> | undefined)?.values() ?? []) m.dispose();
+  o.traverse((c) => { if ((c instanceof THREE.Mesh || c instanceof THREE.LineSegments) && !c.userData.shared) c.geometry.dispose(); });
 }

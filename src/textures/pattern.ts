@@ -6,7 +6,7 @@ import { generateTexture } from './generate';
  * a 3D renderer can use the same numbers for texture repeats.
  */
 
-export interface Tex { src: string; w: number; h: number; mode: TextureMode; halfDrop: boolean }
+export interface Tex { src: string; w: number; h: number; mode: TextureMode; halfDrop: boolean; normal?: string; rough?: string }
 
 /** The picture for a product with its real size, or null when only the swatch is available. */
 export function resolveTexture(o: Option | undefined, textures: Textures): Tex | null {
@@ -14,8 +14,9 @@ export function resolveTexture(o: Option | undefined, textures: Textures): Tex |
   const photo = o.textureId ? textures[o.textureId] : undefined;
   if (photo) {
     const w = o.textureWidthIn || o.sizeIn?.w || 12;
-    return { src: photo.src, w, h: o.textureHeightIn || (w * photo.h) / photo.w, mode: o.textureMode ?? 'seamless', halfDrop: !!o.halfDrop };
+    return { src: photo.src, w, h: o.textureHeightIn || (w * photo.h) / photo.w, mode: o.textureMode ?? 'seamless', halfDrop: !!o.halfDrop, normal: photo.normal, rough: photo.rough };
   }
+  if (o.look?.maps) return { ...o.look.maps, src: o.look.maps.color, mode: 'seamless', halfDrop: false };
   if (o.gen) {
     const g = generateTexture(o.gen);
     return { src: g.src, w: o.gen.widthIn, h: (o.gen.widthIn * g.h) / g.w, mode: 'seamless', halfDrop: !!o.halfDrop };
@@ -68,8 +69,8 @@ export function sheetCell(tex: Tex): { w: number; h: number; images: Placed[] } 
   return { w: tex.w * k, h: tex.h * k, images: fillWith(tex, tex.w * k, tex.h * k) };
 }
 
-/** Products laid as separate pieces with visible joints. */
-export const isTiled = (o: Option) => !!o.sizeIn && /^(Floor|Wall tile|Backsplash)$/.test(o.category);
+/** Products laid as separate pieces with visible joints. A library picture already shows its joints. */
+export const isTiled = (o: Option) => !!o.sizeIn && (!o.look?.maps || !!o.textureId) && /^(Floor|Wall tile|Backsplash)$/.test(o.category);
 
 /** Which layouts make sense, and why one doesn't. */
 export function layoutChoices(o: Option): { layout: Layout; label: string; blocked?: string }[] {

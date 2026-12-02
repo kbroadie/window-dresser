@@ -3,12 +3,14 @@ import { lightness, shade } from '../model/color';
 import { shapeOf } from '../model/things';
 import type { Lookup, Option, Shape, Textures, Thing } from '../model/types';
 import { Kit, type Hole } from './kit';
+import type { Files } from './files';
 import { NOW_WALL, type Materials } from './materials';
 
 /** Every fixture and piece of furniture, built to its real size. The back is at z 0, the front at z d, and x 0 is the middle. */
 
-export interface Look {
+export interface Stuff {
   mats: Materials;
+  files: Files;
   textures: Textures;
   lookup: Lookup;
   option?: Option;
@@ -29,20 +31,33 @@ const METAL = new Set<Shape>(['faucet', 'trim', 'sconce', 'floorLamp', 'ceilingL
 /** Doors or drawers across a width, each close to a target size. */
 const across = (w: number, target: number) => { const n = Math.max(1, Math.round(w / target)), each = w / n; return Array.from({ length: n }, (_, i) => ({ x: -w / 2 + each * (i + 0.5), w: each, i, n })); };
 
-export function buildThing(t: Thing, size: { w: number; d: number; h: number }, look: Look): THREE.Group {
-  const one = build(t, size, look);
+/** A run of cabinets longer than the model is made of several side by side, instead of one that's stretched. */
+function fromFile(t: Thing, size: { w: number; d: number; h: number }, { files, textures }: Stuff, { look, sizeIn }: Option): THREE.Group | undefined {
+  const shape = shapeOf(t), n = sizeIn && (shape === 'cabinetBase' || shape === 'cabinetUpper') ? Math.max(1, Math.round(size.w / sizeIn.w)) : 1, w = size.w / n;
+  const one = files.get(look!, textures, { ...size, w }, shape === 'sink');
+  if (!one || n === 1) return one;
+  const out = new THREE.Group();
+  out.userData.file = true;
+  for (let i = 0; i < n; i++) { const c = i ? one.clone() : one; c.position.x = (i - (n - 1) / 2) * w; out.add(c); }
+  return out;
+}
+
+export function buildThing(t: Thing, size: { w: number; d: number; h: number }, look: Stuff): THREE.Group {
+  // Until a model arrives, the one drawn here stands in for it.
+  const one = (look.option?.look?.model && fromFile(t, size, look, look.option)) || build(t, size, look);
   if (!t.repeat || t.repeat.count < 2) return one;
   const out = new THREE.Group();
+  if (one.userData.file) out.userData.file = true;
   for (let i = 0; i < t.repeat.count; i++) { const c = i ? one.clone() : one; c.position.x = (i - (t.repeat.count - 1) / 2) * t.repeat.spacing; out.add(c); }
   return out;
 }
 
-function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mats, textures, option, top, holes }: Look): THREE.Group {
+function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mats, textures, option, top, holes }: Stuff): THREE.Group {
   const k = new Kit(), shape = shapeOf(t), color = option?.swatch ?? TODAY[shape] ?? PORCELAIN;
   if (option?.isNone) return new THREE.Group();
   const flat = (c: string, rough = 0.55, metal = 0) => mats.flat(c, rough, metal), both = { side: THREE.DoubleSide };
   const white = mats.flat(shape === 'toilet' || shape === 'tub' ? color : PORCELAIN, 0.14, 0, both), chrome = flat(CHROME, 0.16, 1), steel = flat(STEEL, 0.34, 0.9), dark = flat(DARK, 0.35), brass = flat(BRASS, 0.26, 0.95), black = flat(DARK, 0.08);
-  const face = option && (option.gen || option.textureId) ? mats.product(option, textures, {}, undefined, 'plain') : METAL.has(shape) ? flat(color, 0.24, 0.95) : flat(color, 0.5);
+  const face = option && (option.gen || option.textureId || option.look?.maps) ? mats.product(option, textures, {}, undefined, 'plain') : METAL.has(shape) ? flat(color, 0.24, 0.95) : flat(color, 0.5);
   const body = flat(color, 0.5), deeper = flat(shade(color, -9), 0.6), legs = flat(option?.gen?.kind === 'wood' ? shade(color, -6) : 'hsl(24, 34%, 28%)', 0.5);
   const metal = (c = color) => flat(c, 0.3, 0.75);
   const counter = top ? mats.product(top, textures) : undefined;
@@ -300,7 +315,7 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
       k.slabUp(flat('hsl(24, 34%, 28%)', 0.5), w, h, d, 0, 0, 0, 0.05).slabUp(paint('hsl(44, 26%, 94%)'), w - 1.2, h - 1.2, 0.05, 0, 0.6, d, 0.02);
       const put = (m: THREE.Material, s: THREE.Shape, lift: number) => k.add(m, new THREE.ShapeGeometry(s, 24).translate(0, h / 2, z + 0.05 + lift));
       const rect = (x: number, y: number, rw: number, rh: number) => roundAt(x, y, rw, rh);
-      if (option?.imageUrl || option?.textureId) { if (option.textureId) k.add(mats.product(option, textures), new THREE.PlaneGeometry(aw, ah).translate(0, h / 2, z + 0.06)); else put(paint(color), rect(0, 0, aw, ah), 0); }
+      if (option?.imageUrl || option?.textureId || option?.look?.maps) { if (option.textureId || option.look?.maps) k.add(mats.product(option, textures), new THREE.PlaneGeometry(aw, ah).translate(0, h / 2, z + 0.06)); else put(paint(color), rect(0, 0, aw, ah), 0); }
       else if (wide) { put(paint(shade(color, 26)), rect(0, 0, aw, ah), 0); put(paint(color), rect(0, -ah * 0.2, aw, ah * 0.6), 0.02); put(paint(shade(color, -16)), rect(0, -ah * 0.36, aw, ah * 0.28), 0.04); const sun = new THREE.Shape(); sun.absarc(aw * 0.2, ah * 0.22, ah * 0.13, 0, 7); put(paint('hsl(38, 76%, 62%)'), sun, 0.03); }
       else { const a = new THREE.Shape(), b = new THREE.Shape(); a.absarc(0, ah * 0.16, aw * 0.36, 0, 7); b.absarc(aw * 0.04, -ah * 0.26, aw * 0.4, Math.PI, 0); put(paint(color), a, 0.02); put(paint('hsl(184, 34%, 32%)'), b, 0.04); put(paint('hsl(42, 64%, 60%)'), rect(-aw * 0.26, -ah * 0.02, aw * 0.12, ah * 0.84), 0.03); }
       break;

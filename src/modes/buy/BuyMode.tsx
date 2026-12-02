@@ -16,7 +16,7 @@ function Card({ option, rooms, setId }: { option: Option; rooms: string[]; setId
   const comparing = useStore((s) => s.compareIds.includes(option.id));
   const patch = (f: (o: Option) => void) => edit((p) => f(p.catalog.find((o) => o.id === option.id)!));
   const at = STATUSES.findIndex((s) => s.value === option.status), status = STATUSES[at], next = STATUSES[(at + 1) % STATUSES.length];
-  const todo = [option.needsDetails && 'Needs details', option.textureId && !option.scaleVerified && 'Texture size not confirmed'].filter(Boolean).join('. ');
+  const todo = [option.needsDetails && 'Needs details', (option.textureId ? !option.scaleVerified : !!option.look?.maps && option.scaleVerified === false) && 'Texture size not confirmed'].filter(Boolean).join('. ');
   return (
     <Draggable option={option} where="card" className="card">
       <button className="card-open" onClick={() => open({ kind: 'edit', id: option.id })} aria-label={`Edit ${option.name}${todo ? `. ${todo}` : ''}`} title={[option.name, option.model, option.notes].filter(Boolean).join('\n')}>
@@ -108,6 +108,7 @@ export function BuyMode() {
           </div>
           <span className="spacer" />
           {compareIds.length > 0 && <button className="btn" disabled={compareIds.length < 2} title="Compare the products you picked" onClick={() => open({ kind: 'compareProducts' })}><Icon name="compare" size={18} /> {compareIds.length}</button>}
+          <IconButton icon="library" label="Free library of textures and 3D models" size={20} onClick={() => open({ kind: 'library', category: category || undefined })} />
           <IconButton icon="import" label="Import products" size={20} onClick={() => open({ kind: 'import' })} />
           <button className="btn primary" onClick={() => open({ kind: 'edit', id: null, category: category || undefined })}><Icon name="plus" size={16} /> Add</button>
         </div>

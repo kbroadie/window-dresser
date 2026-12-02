@@ -9,6 +9,7 @@ import { HouseView } from './house';
 import { discard, type Hole } from './kit';
 import { Marks, type Mark } from './marks';
 import { Materials } from './materials';
+import { Files, letIn } from './files';
 import { buildThing } from './models';
 
 /** The 3D view: what is drawn, where you are, and what you are pointing at. It knows nothing about tools or menus. */
@@ -41,6 +42,7 @@ export class World {
   private camera = new THREE.PerspectiveCamera(62, 1, 1.5, 9000);
   private sun = new THREE.DirectionalLight('hsl(40, 100%, 94%)', 3.4);
   private mats: Materials;
+  private files: Files;
   private house: HouseView;
   private things = new Map<string, Built>();
   private thingGroup = new THREE.Group();
@@ -84,6 +86,7 @@ export class World {
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, phone ? 1.75 : 2));
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.toneMappingExposure = 1.08;
+    this.renderer.localClippingEnabled = true;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.shadowMap.autoUpdate = false;
@@ -94,6 +97,8 @@ export class World {
     host.append(this.labels);
 
     this.mats = new Materials(() => this.redraw(), Math.min(8, this.renderer.capabilities.getMaxAnisotropy()), phone ? 1024 : 2048);
+    this.files = new Files(() => { if (this.stopped || !this.project) return; this.furnish(this.project); this.renderer.shadowMap.needsUpdate = true; this.redraw(); this.on.view(); }, () => this.mats.shine);
+    addEventListener('online', this.online);
     this.house = new HouseView(this.mats);
     this.scene.add(this.house.group, this.thingGroup);
     const env = new THREE.PMREMGenerator(this.renderer), room = new RoomEnvironment();
@@ -123,8 +128,12 @@ export class World {
     this.frame = requestAnimationFrame(this.tick);
   }
 
+  private online = () => { this.files.retry(); if (this.project) this.furnish(this.project); };
+
   dispose() {
     this.stopped = true;
+    removeEventListener('online', this.online);
+    this.files.dispose();
     cancelAnimationFrame(this.frame);
     this.mats.dispose();
     this.renderer.dispose();
@@ -163,12 +172,12 @@ export class World {
       seen.add(t.id);
       const option = this.lookup(t.optionId), top = this.lookup(t.topId), size = thingSize(t, option), holes = this.holes(p, t, size);
       const shape = shapeOf(t), tall = shape === 'panel' ? Math.min(size.h, Math.max(1, (this.ceiling(t) ?? size.h + t.elev) - t.elev)) : size.h, real = { ...size, h: tall };
-      const look = (o?: Option) => o && [o.id, o.name, o.swatch, o.gen, o.textureId, o.textureWidthIn, o.textureHeightIn, o.textureMode, o.halfDrop, o.sizeIn, o.isNone, o.textureId ? this.textures[o.textureId]?.src.length : 0];
+      const look = (o?: Option) => o && [o.id, o.name, o.swatch, o.gen, o.textureId, o.textureWidthIn, o.textureHeightIn, o.textureMode, o.halfDrop, o.sizeIn, o.isNone, o.look, this.files.state(o.look), o.textureId ? this.textures[o.textureId]?.src.length : 0];
       const key = JSON.stringify([t.category, real, t.repeat, t.flip, look(option), look(top), holes]);
       let b = this.things.get(t.id);
       if (!b || b.key !== key) {
         if (b) discard(b.node);
-        const node = buildThing(t, real, { mats: this.mats, textures: this.textures, lookup: this.lookup, option, top, holes });
+        const node = buildThing(t, real, { mats: this.mats, files: this.files, textures: this.textures, lookup: this.lookup, option, top, holes });
         node.userData.target = { kind: 'thing', id: t.id } satisfies Target;
         this.thingGroup.add(node);
         this.things.set(t.id, b = { thing: t, key, node });
@@ -176,6 +185,7 @@ export class World {
       b.thing = t;
       b.node.position.set(t.x, elevOf(p, t, size) + (t.category === 'Rug' ? 0.05 : 0), t.y);
       b.node.rotation.y = (-t.rot * Math.PI) / 180;
+      letIn(b.node, holes[0], real.h);
     }
     for (const [id, b] of this.things) if (!seen.has(id)) { discard(b.node); this.things.delete(id); }
   }

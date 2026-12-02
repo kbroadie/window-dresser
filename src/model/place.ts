@@ -155,7 +155,7 @@ export function placeAt(h: House, t: Thing, aim: Aim, lookup: Lookup, { snap = t
       return { thing: next };
     }
     Object.assign(next, backFrom(aim, size.d, next.rot), { elev: 0 });
-    if (shapeOf(t) !== 'tableLamp') return { thing: next, problem: 'Needs a counter or table' };
+    if (shapeOf(t) !== 'tableLamp' && t.category !== 'Decor') return { thing: next, problem: 'Needs a counter or table' };
     nudge('x'); nudge('y');
   } else {
     const near = LIKES_A_WALL.has(shapeOf(t)) && !turned ? (aim.face ? { face: aim.face, c: isFlat(aim.face.wall) ? aim.x : aim.y } : nearFace(h, aim.x, aim.y, size.d / 2 + 12, room)) : undefined;
@@ -192,7 +192,7 @@ function offWalls(h: House, t: Thing, aim: Aim, lookup: Lookup) {
 /** The table or counter something would sit on, looking past whatever is already on it. */
 function hostOf(h: House, id: string): Thing | undefined {
   const t = h.things.find((x) => x.id === id);
-  return t && (HOSTS.has(shapeOf(t)) ? t : t.on ? hostOf(h, t.on) : undefined);
+  return t && (HOSTS.has(shapeOf(t)) && mountOf(t) !== 'top' ? t : t.on ? hostOf(h, t.on) : undefined);
 }
 
 /** What something runs into, in words, if anything. */

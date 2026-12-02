@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { categoryIcon, GROUP_ICONS, OPENING_ICONS } from '../../components/icons';
 import { OptionThumb } from '../../components/OptionThumb';
 import { Icon, IconButton, Segmented, useMedia, useNarrow, type Choice, type IconName } from '../../components/ui';
+import { inLibrary } from '../../library/library';
 import { affected, categoriesFor, chosenOn, cover, coverOf, type Scope } from '../../model/apply';
 import { makeLookup } from '../../model/budget';
-import { CATEGORIES, categoryDef, categoryRank, WALL_AREA, type CategoryGroup } from '../../model/categories';
+import { CATEGORIES, categoryDef, categoryRank, RAISED_BAR, WALL_AREA, type CategoryGroup } from '../../model/categories';
 import { canFlip, canTurn, nameOf, OPENING_NAMES } from '../../model/place';
 import { formatIn } from '../../model/structure';
 import { thingSize } from '../../model/things';
@@ -107,7 +108,7 @@ function PickedRow({ sel }: { sel: Target }) {
   const kinds = categoriesFor(project, sel), { name, note } = describe(project, sel), lookup = makeLookup(project.catalog);
   const thing = sel.kind === 'thing' ? project.things.find((t) => t.id === sel.id) : undefined, opening = sel.kind === 'opening' ? project.openings.find((o) => o.id === sel.id) : undefined;
   const c = sel.kind === 'thing' || sel.kind === 'opening' ? undefined : coverOf(project.rooms.find((r) => r.id === sel.room)!, sel), option = lookup(c?.optionId);
-  const ways = option?.sizeIn ? layoutChoices(option).filter((w) => !w.blocked) : [], way = ways.find((w) => w.layout === (c?.layout ?? 'grid')) ?? ways[0], after = ways[(ways.indexOf(way) + 1) % ways.length];
+  const ways = option?.sizeIn && !(option.look?.maps && !option.textureId) ? layoutChoices(option).filter((w) => !w.blocked) : [], way = ways.find((w) => w.layout === (c?.layout ?? 'grid')) ?? ways[0], after = ways[(ways.indexOf(way) + 1) % ways.length];
   return (
     <>
       {details && (thing || opening) && <Details thing={thing} opening={opening} onClose={() => setDetails(false)} />}
@@ -132,7 +133,7 @@ function PickedRow({ sel }: { sel: Target }) {
           </>}
           {sel.kind === 'wall' && <IconButton size={22} icon="move" label="Slide this wall" onClick={() => hands.pickUp()} />}
           {way && after !== way && <IconButton size={22} icon={LAYOUT_ICON[way.layout]} label={`${way.label}. Change to ${after.label.toLowerCase()}`} onClick={() => hands.relay()} />}
-          {option && (option.sizeIn || option.gen || option.textureId) && <IconButton size={22} icon="turn" label="Turn the pattern" pressed={!!c?.turned} onClick={() => hands.turn(90)} />}
+          {option && (option.sizeIn || option.gen || option.textureId || option.look?.maps) && <IconButton size={22} icon="turn" label="Turn the pattern" pressed={!!c?.turned} onClick={() => hands.turn(90)} />}
           {c?.layout === 'checker' && option && <SecondTile sel={sel} option={option} altId={c.altOptionId} />}
           {option && <IconButton size={22} icon="paint" label={`Use ${option.name} somewhere else`} onClick={() => hands.copy()} />}
           {(thing || opening) && <IconButton size={22} icon="ruler" label="Size and details" pressed={details} onClick={() => setDetails(!details)} />}
@@ -193,16 +194,23 @@ function Lengths({ tool }: { tool: Extract<Tool, { kind: 'wall' }> }) {
 function Strip({ category }: { category: string }) {
   const { hands } = useRig();
   const project = useStore((s) => s.project), sel = useStore((s) => s.sel), tool = useStore((s) => s.tool), roomId = useStore((s) => s.roomId);
-  const { open } = useStore.getState();
+  const fresh = useStore((s) => s.fresh), { open } = useStore.getState();
   const box = useRef<HTMLDivElement>(null), kind = categoryDef(category).kind;
   const all = Hands.options(project, category), onSel = !!sel && categoriesFor(project, sel).includes(category);
   const list = kind === 'object' && !onSel && all.some((o) => o) ? all.filter((o) => o) : all;
-  const extras = project.rooms.find((r) => r.id === roomId)?.extras ?? [];
+  const extras = project.rooms.find((r) => r.id === roomId)?.extras ?? [], asked = category === WALL_AREA ? 'Accent wallpaper' : category === RAISED_BAR ? 'Countertop' : category;
   const now = tool ? (tool.kind === 'brush' ? tool.optionId : tool.kind === 'thing' ? tool.thing.optionId : undefined) : onSel ? chosenOn(project, sel!, category) : undefined;
   const isOn = (o: Option | null) => (kind === 'item' ? extras.some((e) => e.optionId === o?.id) : now !== undefined && (o?.id ?? null) === now);
   const at = list.findIndex(isOn);
   useEffect(() => { if (at >= 0) box.current?.children[at]?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' }); }, [at, category]);
   useEffect(() => { if (at < 0) box.current?.scrollTo({ left: 0 }); }, [category]);
+  // Something just picked from the library goes straight to whatever is selected, or into your hand.
+  useEffect(() => {
+    const o = fresh && project.catalog.find((x) => x.id === fresh);
+    if (!fresh) return;
+    useStore.setState({ fresh: null });
+    if (o) hands.use(category, o);
+  }, [fresh]);
   // A mouse wheel moves the strip sideways.
   useEffect(() => {
     const el = box.current!, f = (e: WheelEvent) => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { e.preventDefault(); el.scrollLeft += e.deltaY; } };
@@ -212,12 +220,13 @@ function Strip({ category }: { category: string }) {
   return (
     <div className="strip-box" ref={box} role="group" aria-label={category}>
       {list.map((o) => (
-        <button key={o?.id ?? 'now'} type="button" className="swatch" aria-pressed={isOn(o)} title={o ? (o.sample ? `${o.name} (sample)` : o.name) : 'As it is now'} onClick={() => hands.use(category, o)}>
+        <button key={o?.id ?? 'now'} type="button" className="swatch" aria-pressed={isOn(o)} title={o ? (o.look ? `${o.name}, from ${o.look.from}` : o.sample ? `${o.name} (sample)` : o.name) : 'As it is now'} onClick={() => hands.use(category, o)}>
           {o ? <OptionThumb option={o} /> : <span className="thumb as-is"><Icon name="undo" size={22} /></span>}
           <span>{o?.name ?? 'As it is now'}</span>
         </button>
       ))}
-      <button type="button" className="swatch" onClick={() => open({ kind: 'edit', id: null, category: category === WALL_AREA ? 'Accent wallpaper' : category })}><span className="thumb as-is"><Icon name="plus" size={22} /></span><span>Add a product</span></button>
+      {inLibrary(asked) && <button type="button" className="swatch" onClick={() => open({ kind: 'library', category: asked })}><span className="thumb as-is"><Icon name="library" size={24} /></span><span>Free library</span></button>}
+      <button type="button" className="swatch" onClick={() => open({ kind: 'edit', id: null, category: asked })}><span className="thumb as-is"><Icon name="plus" size={22} /></span><span>Add a product</span></button>
     </div>
   );
 }

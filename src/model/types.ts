@@ -32,6 +32,31 @@ export interface GenTexture {
   seed: number;
 }
 
+/** Pictures of a material that repeat without a seam. Addresses, not the pictures themselves. */
+export interface Maps {
+  color: string;
+  /** Bumps, and how dull each part is. */
+  normal?: string;
+  rough?: string;
+  /** Real size of one repeat, in inches. */
+  w: number;
+  h: number;
+}
+
+/** How a product looks in 3D when it comes from a free library or a file, instead of being drawn here. */
+export interface Look {
+  maps?: Maps;
+  /** Address of a glTF model, or `file:` and the id of one kept with the project. */
+  model?: string;
+  /** Degrees to turn the model so its front faces forward. */
+  turn?: number;
+  /** A small picture of it, for lists. */
+  thumb?: string;
+  /** Where it came from. */
+  from: string;
+  page?: string;
+}
+
 /** A catalog item. */
 export interface Option {
   id: string;
@@ -59,13 +84,14 @@ export interface Option {
   /** Shift every other column of the repeat down by half, as many wallpapers do. */
   halfDrop?: boolean;
   gen?: GenTexture;
+  look?: Look;
   /** True once someone has confirmed the texture's real width. */
   scaleVerified?: boolean;
   /** The product itself is printed with a checker pattern. */
   checker?: boolean;
   /** Means "leave this out": costs nothing and draws nothing. */
   isNone?: boolean;
-  /** Built in, to try things with. Not a real product, so it has no price. */
+  /** Built in or from a free library, to try things with. Not a real product, so it has no price. */
   sample?: boolean;
   needsDetails?: boolean;
   status: Status;
@@ -238,7 +264,8 @@ export interface Project extends House {
   qtyOverrides: Record<string, number>;
 }
 
-export interface StoredTexture { src: string; w: number; h: number }
+/** A file kept with the project as a data address: a picture, or a 3D model. */
+export interface StoredTexture { src: string; w: number; h: number; normal?: string; rough?: string }
 export type Textures = Record<string, StoredTexture>;
 
 export type Lookup = (id: string | null | undefined) => Option | undefined;

@@ -137,6 +137,7 @@ export function TextureStudio({ option, onClose }: { option: Option; onClose: ()
     const swatch = formatHsl(rgbToHsl(...averageColor(photo, settings.quad)));
     patch((o) => {
       Object.assign(o, { textureId: id, textureWidthIn: Math.round(t.widthIn * 100) / 100, textureHeightIn: Math.round(t.heightIn * 100) / 100, textureMode: mode, halfDrop: halfDrop || undefined, scaleVerified: sure });
+      delete o.look;
       if (useAverage) o.swatch = swatch;
     });
     say(`Saved a texture for ${option.name}.`, true);
@@ -157,7 +158,7 @@ export function TextureStudio({ option, onClose }: { option: Option; onClose: ()
   const saveDrawn = () => {
     patch((o) => {
       o.gen = full;
-      for (const k of ['textureId', 'textureWidthIn', 'textureHeightIn', 'textureMode', 'halfDrop'] as const) delete o[k];
+      for (const k of ['textureId', 'textureWidthIn', 'textureHeightIn', 'textureMode', 'halfDrop', 'look'] as const) delete o[k];
     });
     say(`Saved a drawn texture for ${option.name}.`, true);
     onClose();

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { safeAsset } from '../library/address';
 import { defaultQty } from '../model/budget';
 import { categoryDef } from '../model/categories';
 import { toHsl } from '../model/color';
@@ -7,6 +8,10 @@ import { fromOld, type OldRoom } from './old';
 import { safeUrl, storeName } from './urls';
 
 /** Everything that arrives from outside (paste, file, share link) passes through here. */
+
+/** Drop keys that are undefined, so merging never erases what's there. */
+export const compact = <T extends object>(o: T): T =>
+  Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T;
 
 const blank = (v: unknown) => (v === null || (typeof v === 'string' && v.trim() === '') ? undefined : v);
 const text = z.preprocess((v) => (typeof v === 'number' ? String(v) : blank(v)), z.string().trim().max(2000).optional());
@@ -24,6 +29,12 @@ const list = z.preprocess(
   (v) => (typeof v === 'string' ? v.split(/[;,|]/).map((s) => s.trim()).filter(Boolean) : (v ?? undefined)),
   z.array(z.string().max(80)).max(50).optional(),
 );
+
+const asset = z.string().max(400).refine(safeAsset);
+const lookSchema = z.object({
+  maps: z.object({ color: asset, normal: asset.optional(), rough: asset.optional(), w: pos, h: pos }).optional(),
+  model: asset.optional(), turn: z.number().min(0).max(360).optional(), thumb: asset.optional(), from: z.string().max(80), page: text.transform(safeUrl),
+}).refine((l) => l.maps || l.model).transform((l) => compact(l)).optional().catch(undefined);
 
 export const draftSchema = z.object({
   id: text, category: text, name: text, brand: text, model: text, store: text,
@@ -47,6 +58,7 @@ export const draftSchema = z.object({
     kind: z.enum(GENS), colors: z.array(z.string()).min(1).max(8).transform((c) => c.map((x) => toHsl(x))),
     widthIn: pos.min(0.5).max(240), featureIn: pos.min(0.1).max(240), seed: z.number().finite(),
   }).optional().catch(undefined),
+  look: lookSchema, sample: bool,
   scaleVerified: bool, checker: bool, isNone: bool, needsDetails: bool,
   status: z.enum(['considering', 'chosen', 'ordered', 'installed']).optional().catch(undefined),
   tags: list, setIds: list,
@@ -58,9 +70,6 @@ export type Draft = Partial<Option>;
 export const today = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
 export const newId = (prefix: string) => `${prefix}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
-/** Drop keys that are undefined, so merging never erases what's there. */
-export const compact = <T extends object>(o: T): T =>
-  Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T;
 
 /** Fill in what a draft leaves out. */
 export function completeOption(d: Draft): Option {
@@ -160,4 +169,7 @@ export function parseProject(raw: unknown): Project {
 }
 
 export const parseTextures = (raw: unknown): Textures =>
-  z.record(z.string(), z.object({ src: z.string().startsWith('data:image/'), w: pos.max(20000), h: pos.max(20000) })).parse(raw ?? {});
+  z.record(z.string(), z.object({
+    src: z.string().regex(/^data:(image\/|model\/gltf-binary;)/), w: pos.max(20000), h: pos.max(20000),
+    normal: z.string().startsWith('data:image/').optional(), rough: z.string().startsWith('data:image/').optional(),
+  })).parse(raw ?? {});

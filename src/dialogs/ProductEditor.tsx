@@ -5,10 +5,11 @@ import { ColorField, Dialog, Field, IconButton, IconPicker, NumberField, Segment
 import { completeOption, newId, today } from '../io/schema';
 import { parseSpecs, specsToSize } from '../io/specs';
 import { safeUrl, storeName } from '../io/urls';
+import { inLibrary } from '../library/library';
 import { forget } from '../model/apply';
 import { defaultQty } from '../model/budget';
 import { CATEGORIES, categoryDef, categoryRank, isCovering } from '../model/categories';
-import type { Option, Status, Unit } from '../model/types';
+import type { Look, Option, Status, Unit } from '../model/types';
 import { useMoney, useStore } from '../store';
 
 export function ProductEditor({ option, category, onClose }: { option?: Option; category?: string; onClose: () => void }) {
@@ -34,7 +35,8 @@ export function ProductEditor({ option, category, onClose }: { option?: Option; 
       store: o.store.trim() || (safeUrl(o.url) ? storeName(safeUrl(o.url)!) : 'Other'),
       sizeIn: w && h ? { w, h } : undefined,
       priceAsOf: option && option.price === o.price ? o.priceAsOf : today(),
-      needsDetails: o.price > 0 ? undefined : o.needsDetails || (!option && !money) || undefined,
+      sample: o.price > 0 ? undefined : o.sample,
+      needsDetails: o.price > 0 || o.sample ? undefined : o.needsDetails || (!option && !money) || undefined,
     };
     edit((p) => {
       const i = p.catalog.findIndex((x) => x.id === next.id);
@@ -80,10 +82,12 @@ export function ProductEditor({ option, category, onClose }: { option?: Option; 
         <OptionThumb option={{ ...o, sizeIn: w && h ? { w, h } : undefined }} />
         <div className="icons">
           {(covers || o.gen || categoryDef(o.category).kind === 'object') && <IconButton icon="texture" size={20} label="Save and make a texture" onClick={() => { const saved = save(); if (saved) { onClose(); open({ kind: 'texture', id: saved.id }); } }} />}
+          {inLibrary(o.category) && <IconButton icon="library" size={20} label="Save and pick a free texture or 3D model" onClick={() => { const saved = save(); if (saved) { onClose(); open({ kind: 'library', id: saved.id }); } }} />}
           {option && <IconButton icon="rooms" size={20} label="Use in rooms" onClick={() => open({ kind: 'apply', id: option.id })} />}
         </div>
       </div>
       {error && <p className="error" role="alert">{error}</p>}
+      {o.look && <LookRow look={o.look} verified={o.scaleVerified !== false} onChange={set} onTurn={() => { const turn = ((o.look!.turn ?? 0) + 90) % 360; set({ look: { ...o.look!, turn }, ...(w && o.depthIn && { depthIn: w }) }); if (w && o.depthIn) setW(o.depthIn); }} />}
       <details className="paste-specs">
         <summary>Fill in from listing text</summary>
         <Field label="Paste the Specifications section from the product page" wide><textarea rows={5} value={listing} onChange={(e) => setListing(e.target.value)} placeholder={'Product Width (in.) 30 in\nProduct Height (in.) 34 in'} /></Field>
@@ -137,5 +141,18 @@ export function ProductEditor({ option, category, onClose }: { option?: Option; 
         {o.category === 'Floor' && <label className="check wide"><input type="checkbox" checked={!!o.checker} onChange={(e) => set({ checker: e.target.checked || undefined })} /> Already printed with a checker pattern</label>}
       </div>
     </Dialog>
+  );
+}
+
+/** Where the look came from, and the one thing about it that can be wrong: how big it is, or which way it faces. */
+function LookRow({ look, verified, onChange, onTurn }: { look: Look; verified: boolean; onChange: (p: Partial<Option>) => void; onTurn: () => void }) {
+  const { maps, model } = look;
+  return (
+    <div className="look-row" role="group" aria-label="Look">
+      <span className="look-from">{model ? '3D model' : 'Texture'} from {look.page ? <a href={look.page} target="_blank" rel="noopener noreferrer">{look.from}</a> : look.from}</span>
+      {model && <IconButton icon="turn" size={20} label="Turn it a quarter, if it faces the wrong way" onClick={onTurn} />}
+      <IconButton icon="undo" size={20} label="Take this look off and use the drawing" onClick={() => onChange({ look: undefined, scaleVerified: undefined })} />
+      {maps && <NumberField label="One repeat is this wide" suffix="in." min={0.5} max={400} value={maps.w} hint={verified ? undefined : 'Judged by eye. Check it against a board or tile.'} onChange={(w) => w && onChange({ look: { ...look, maps: { ...maps, w, h: Math.round((w * maps.h) / maps.w * 100) / 100 } }, scaleVerified: true })} />}
+    </div>
   );
 }

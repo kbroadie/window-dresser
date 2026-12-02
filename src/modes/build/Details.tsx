@@ -10,15 +10,15 @@ import { useStore } from '../../store';
 export function Details({ thing, opening, onClose }: { thing?: Thing; opening?: Opening; onClose: () => void }) {
   const catalog = useStore((s) => s.project.catalog), lookup = useMemo(() => makeLookup(catalog), [catalog]);
   const { open } = useStore.getState();
-  const option = lookup(thing?.optionId ?? opening?.optionId);
+  const option = lookup(thing?.optionId ?? opening?.optionId), own = option && catalog.some((o) => o.id === option.id);
   return (
     <div className="details" role="group" aria-label="Size and details">
       <div className="details-head">
         <h2>Size</h2>
         <span className="icons">
           {option?.url && <a className="icon-btn" href={option.url} target="_blank" rel="noopener noreferrer" aria-label={`Open at ${option.store}`} title={`Open at ${option.store}`}><Icon name="link" size={18} /></a>}
-          {option && !option.sample && <IconButton icon="edit" label={`Edit ${option.name}`} onClick={() => open({ kind: 'edit', id: option.id })} />}
-          {option && !option.sample && <IconButton icon="rooms" label="Use in other rooms" onClick={() => open({ kind: 'apply', id: option.id })} />}
+          {own && <IconButton icon="edit" label={`Edit ${option.name}`} onClick={() => open({ kind: 'edit', id: option.id })} />}
+          {own && <IconButton icon="rooms" label="Use in other rooms" onClick={() => open({ kind: 'apply', id: option.id })} />}
           <IconButton icon="close" label="Close" onClick={onClose} />
         </span>
       </div>
