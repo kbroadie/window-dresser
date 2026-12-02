@@ -93,12 +93,13 @@ const gen = (kind: GenTexture['kind'], widthIn: number, featureIn: number, ...co
 /** A surface of the house itself, from one seamless picture that is this many inches across and up. */
 const real = (id: string, category: string, swatch: string, w: number, h: number, bumps?: string): Option =>
   ({ ...now(id, category, swatch), look: { from: '', maps: { color: `library/home/${id}.webp`, w, h, ...(bumps && { normal: `library/home/${bumps}.webp` }) } } });
-const ROUGH: Record<string, number> = { 'now-carpet': 1, 'now-tile': 0.28, 'now-concrete': 0.92, 'now-block': 0.92, 'now-front': 0.92, 'now-stucco': 0.92, 'now-beam': 0.9, 'now-sand': 1, 'now-popcorn': 1, 'now-gravel': 1 };
+const ROUGH: Record<string, number> = { 'now-carpet': 1, 'now-tile': 0.28, 'now-bath-tile': 0.32, 'now-concrete': 0.92, 'now-block': 0.92, 'now-front': 0.92, 'now-stucco': 0.92, 'now-beam': 0.9, 'now-sand': 1, 'now-popcorn': 1, 'now-gravel': 1 };
 
 /** What is there today, for anything without a product. */
 export const NOW_FLOOR: Record<NowFloor, Option> = {
   carpet: real('carpet', 'Floor', 'hsl(13, 22%, 29%)', 32, 32),
-  tile: real('tile', 'Floor', 'hsl(40, 12%, 87%)', 50, 50),
+  tile: real('tile', 'Floor', 'hsl(40, 12%, 87%)', 51, 51),
+  'bath-tile': real('bath-tile', 'Floor', 'hsl(30, 3%, 75%)', 24, 30),
   vinyl: now('vinyl', 'Floor', 'hsl(38, 20%, 78%)', gen('limestone', 36, 6, 'hsl(38, 20%, 80%)', 'hsl(33, 17%, 66%)'), { w: 12, h: 12 }),
   concrete: real('concrete', 'Floor', 'hsl(40, 5%, 67%)', 96, 96),
 };
@@ -110,6 +111,9 @@ export const NOW_BLOCK = real('block', 'Wall paint', 'hsl(22, 13%, 84%)', 96, 48
 /** The block facing the street, with every other square set back. */
 export const NOW_FRONT = real('front', 'Wall paint', 'hsl(22, 13%, 84%)', 96, 32);
 export const NOW_STUCCO = real('stucco', 'Wall paint', 'hsl(38, 9%, 83%)', 63, 63);
+/** Window framing, from inside and from the street. */
+export const NOW_FRAME = now('frame', 'Wall paint', 'hsl(45, 10%, 93%)');
+export const NOW_FRAME_OUT = now('frame-out', 'Wall paint', 'hsl(18, 22%, 33%)');
 export const NOW_BEAM = real('beam', 'Other', 'hsl(18, 19%, 34%)', 26.25, 8);
 export const NOW_SAND = real('sand', 'Other', 'hsl(37, 21%, 59%)', 144, 144);
 export const NOW_GRAVEL = real('gravel', 'Other', 'hsl(40, 2%, 51%)', 96, 96);
@@ -167,6 +171,10 @@ export class Materials {
 
   glass() {
     return this.flat('hsl(190, 22%, 88%)', 0.04, 0, { transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 0.6 });
+  }
+
+  frosted() {
+    return this.flat('hsl(195, 14%, 90%)', 0.5, 0, { transparent: true, opacity: 0.72, depthWrite: false, side: THREE.DoubleSide });
   }
 
   glow(color = 'hsl(40, 100%, 88%)', strength = 1.2) {

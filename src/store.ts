@@ -4,7 +4,7 @@ import { create } from 'zustand';
 import { defaultProject } from './data/defaultProject';
 import type { Shared } from './io/share';
 import { FILE, isFile } from './library/address';
-import { isOld, parseProject, parseTextures } from './io/schema';
+import { isOld, isRough, parseProject, parseTextures } from './io/schema';
 import type { Scope } from './model/apply';
 import { FIRST_SUN, isClock } from './model/sun';
 import type { Opening, Project, StoredTexture, Target, Textures, Thing, Wall } from './model/types';
@@ -250,6 +250,7 @@ async function readSaved() {
   const [p, t] = await Promise.all([idbGet('project'), idbGet('textures')]);
   // Keep the last project from the flat version as it was.
   if (p && isOld(p)) await idbSet('project-v1', p);
+  if (p && isRough(p)) await idbSet('project-plan-1', p);
   return { project: p ? parseProject(p) : null, textures: t ? parseTextures(t) : {} };
 }
 

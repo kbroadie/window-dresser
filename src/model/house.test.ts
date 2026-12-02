@@ -7,7 +7,7 @@ import { affected, categoriesFor, newThing, put, putInRoom, usedIn } from './app
 import { computeBudget, computeRoomAlone, floorBoxes, makeLookup, withCombo } from './budget';
 import { formatHsl, parseColor, toHsl, toInputColor } from './color';
 import { blockedBy, fitIssues, flipThing, measures, measuresIn, movedTo, moveWall, placeAt, placeOpening, placeWall, removeWall, turnThing, walkSolids, walkTo } from './place';
-import { ceilingAt, faces, facesOf, isFlat, middleOf, roomAt, shapeArea, wallLine } from './structure';
+import { ceilingAt, faces, facesOf, isFlat, middleOf, roomAt, shapeArea, wallEnds, wallLine } from './structure';
 import { middle, roomOf, thingSize, thingSolid } from './things';
 import type { Project } from './types';
 
@@ -51,6 +51,18 @@ describe('the house', () => {
     const { p } = start(), tall = [60, 250].map((x) => ceilingAt(p, x, 300)!);
     expect(tall[0]).not.toBe(tall[1]);
     expect(ceilingAt(p, 339, 100)).toBeLessThan(Math.max(...tall));
+  });
+});
+
+describe('wall ends', () => {
+  it('closes the ends that stand free, and only those', () => {
+    const { p } = start(), ends = wallEnds(p), of = (id: string) => ends.filter((e) => e.wall.id === id);
+    // The post above the bar, the step up to the ceiling by the kitchen, and the end of the low wall.
+    expect(of('kitchen-family')).toMatchObject([{ dir: 1, bottom: 39.5 }]);
+    expect(of('kitchen-entry')).toMatchObject([{ dir: 1, at: 300, bottom: 81 }]);
+    expect(of('kitchen-notch')).toMatchObject([{ dir: 1, at: 331.5, bottom: 0 }]);
+    expect(of('bar-end')).toMatchObject([{ dir: -1, at: 368.5, bottom: 0 }]);
+    for (const id of ['back', 'bath-2', 'hall-back', 'kitchen-living', 'bar', 'closet-3']) expect(of(id), id).toEqual([]);
   });
 });
 

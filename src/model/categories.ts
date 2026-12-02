@@ -46,7 +46,7 @@ export const CATEGORIES: CategoryDef[] = [
   { name: 'Refrigerator', group: 'Kitchen & laundry', kind: 'object', unit: 'each', shape: 'fridge', mount: 'floor', size: { w: 36, d: 30, h: 70 }, elev: 0, hints: /refrigerator|fridge/ },
   { name: 'Range', group: 'Kitchen & laundry', kind: 'object', unit: 'each', shape: 'range', mount: 'floor', size: { w: 30, d: 27, h: 36 }, elev: 0, hints: /\brange\b|cooktop|stove/ },
   { name: 'Dishwasher', group: 'Kitchen & laundry', kind: 'object', unit: 'each', shape: 'dishwasher', mount: 'floor', size: { w: 24, d: 24, h: 34 }, elev: 0, hints: /dishwasher/ },
-  { name: 'Microwave', group: 'Kitchen & laundry', kind: 'item', unit: 'each', hints: /microwave/ },
+  { name: 'Microwave', group: 'Kitchen & laundry', kind: 'object', unit: 'each', shape: 'microwave', mount: 'wall', size: { w: 30, d: 15, h: 17 }, elev: 55, hints: /microwave/ },
   { name: 'Countertop', group: 'Kitchen & laundry', kind: 'top', unit: 'sq ft', hints: /counter.?top|quartz slab|butcher block/ },
   { name: 'Base cabinets', group: 'Kitchen & laundry', kind: 'object', unit: 'allowance', shape: 'cabinetBase', mount: 'floor', size: { w: 96, d: 24, h: 36 }, elev: 0, hints: /base.*cabinet/ },
   { name: 'Upper cabinets', group: 'Kitchen & laundry', kind: 'object', unit: 'allowance', shape: 'cabinetUpper', mount: 'wall', size: { w: 96, d: 12, h: 30 }, elev: 54, hints: /wall.*cabinet|upper.*cabinet|cabinet/ },
@@ -95,7 +95,7 @@ export const WALL_AREA = 'Wall area';
 export const RAISED_BAR = 'Raised bar';
 for (const d of [
   { name: WALL_AREA, group: 'Surfaces', kind: 'object', unit: 'each', shape: 'panel', mount: 'wall', size: { w: 48, d: 0.25, h: 48 }, elev: 0 },
-  { name: RAISED_BAR, group: 'Kitchen & laundry', kind: 'object', unit: 'each', shape: 'ledge', mount: 'floor', size: { w: 58, d: 18, h: 1.5 }, elev: 42 },
+  { name: RAISED_BAR, group: 'Kitchen & laundry', kind: 'object', unit: 'each', shape: 'ledge', mount: 'floor', size: { w: 58, d: 18, h: 1.5 }, elev: 39.5 },
 ] satisfies CategoryDef[]) byName.set(d.name, d);
 
 /** Categories people add themselves behave like "Other": a cost with no drawing. */

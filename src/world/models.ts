@@ -17,14 +17,16 @@ export interface Stuff {
   top?: Option;
   /** Sinks let into the top, in the thing's own inches. */
   holes: Hole[];
+  /** Where dishwashers go under a counter, from left to right. */
+  bays: [number, number][];
 }
 
 const PORCELAIN = 'hsl(45, 18%, 95%)', CHROME = 'hsl(205, 5%, 78%)', STEEL = 'hsl(205, 4%, 70%)', DARK = 'hsl(215, 6%, 13%)', BRASS = 'hsl(41, 50%, 56%)';
 
 /** What is there today, by shape. */
 const TODAY: Partial<Record<Shape, string>> = {
-  vanity: 'hsl(35, 22%, 82%)', cabinetBase: 'hsl(40, 16%, 88%)', cabinetUpper: 'hsl(40, 16%, 88%)', cabinetTall: 'hsl(40, 16%, 88%)', ledge: 'hsl(38, 18%, 84%)', fridge: 'hsl(45, 8%, 92%)', range: 'hsl(45, 8%, 92%)', hood: 'hsl(45, 8%, 92%)',
-  faucet: CHROME, trim: CHROME, mirror: CHROME, sconce: CHROME, sink: STEEL, ceilingFan: 'hsl(40, 12%, 90%)', ceilingLight: 'hsl(45, 12%, 94%)', surround: 'hsl(40, 14%, 90%)',
+  vanity: 'hsl(35, 22%, 82%)', cabinetBase: 'hsl(40, 16%, 88%)', cabinetUpper: 'hsl(40, 16%, 88%)', cabinetTall: 'hsl(40, 16%, 88%)', ledge: 'hsl(38, 18%, 84%)', fridge: 'hsl(45, 8%, 92%)', range: 'hsl(45, 8%, 92%)', hood: 'hsl(45, 8%, 92%)', microwave: 'hsl(45, 12%, 92%)', dishwasher: 'hsl(215, 6%, 12%)',
+  faucet: CHROME, trim: CHROME, mirror: CHROME, sconce: CHROME, sink: PORCELAIN, ceilingFan: 'hsl(40, 12%, 90%)', ceilingLight: 'hsl(45, 12%, 94%)', surround: 'hsl(40, 14%, 90%)',
 };
 const METAL = new Set<Shape>(['faucet', 'trim', 'sconce', 'floorLamp', 'ceilingLight']);
 
@@ -52,7 +54,7 @@ export function buildThing(t: Thing, size: { w: number; d: number; h: number }, 
   return out;
 }
 
-function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mats, textures, option, top, holes }: Stuff): THREE.Group {
+function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mats, textures, option, top, holes, bays }: Stuff): THREE.Group {
   const k = new Kit(), shape = shapeOf(t), color = option?.swatch ?? TODAY[shape] ?? PORCELAIN;
   if (option?.isNone) return new THREE.Group();
   const flat = (c: string, rough = 0.55, metal = 0) => mats.flat(c, rough, metal), both = { side: THREE.DoubleSide };
@@ -63,9 +65,10 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
   const counter = top ? mats.product(top, textures) : undefined;
   /** A door or drawer front, standing a little proud. */
   const front = (x: number, y: number, fw: number, fh: number, z: number, m: THREE.Material = face) => k.box(m, fw - 0.3, fh - 0.3, 0.75, x, y + 0.15, z + 0.37);
-  const pull = (x: number, y: number, z: number, tall = true) => (tall ? k.rod(brass, 0.22, [x, y - 2, z + 1.6], [x, y + 2, z + 1.6]).rod(brass, 0.18, [x, y - 1.7, z + 0.6], [x, y - 1.7, z + 1.6]).rod(brass, 0.18, [x, y + 1.7, z + 0.6], [x, y + 1.7, z + 1.6]) : k.rod(brass, 0.22, [x - 2, y, z + 1.6], [x + 2, y, z + 1.6]).rod(brass, 0.18, [x - 1.7, y, z + 0.6], [x - 1.7, y, z + 1.6]).rod(brass, 0.18, [x + 1.7, y, z + 0.6], [x + 1.7, y, z + 1.6]));
+  const knobs = !option && shape.startsWith('cabinet'), cream = flat('hsl(42, 30%, 85%)', 0.35);
+  const pull = (x: number, y: number, z: number, tall = true) => (knobs ? k.rod(cream, 0.3, [x, y, z + 0.6], [x, y, z + 1.4]).ball(cream, 0.75, 0.75, 0.5, x, y, z + 1.6) : tall ? k.rod(brass, 0.22, [x, y - 2, z + 1.6], [x, y + 2, z + 1.6]).rod(brass, 0.18, [x, y - 1.7, z + 0.6], [x, y - 1.7, z + 1.6]).rod(brass, 0.18, [x, y + 1.7, z + 0.6], [x, y + 1.7, z + 1.6]) : k.rod(brass, 0.22, [x - 2, y, z + 1.6], [x + 2, y, z + 1.6]).rod(brass, 0.18, [x - 1.7, y, z + 0.6], [x - 1.7, y, z + 1.6]).rod(brass, 0.18, [x + 1.7, y, z + 0.6], [x + 1.7, y, z + 1.6]));
   /** Sides, back and bottom, left open on top for a sink. */
-  const carcass = (cw: number, ch: number, cd: number, y: number, z0 = 0, m: THREE.Material = body) => k.box(m, 0.75, ch, cd, -cw / 2 + 0.375, y, z0 + cd / 2).box(m, 0.75, ch, cd, cw / 2 - 0.375, y, z0 + cd / 2).box(m, cw - 1.5, ch, 0.5, 0, y, z0 + 0.25).box(m, cw - 1.5, 0.75, cd, 0, y, z0 + cd / 2).box(m, cw - 1.5, ch, 0.5, 0, y, z0 + cd - 0.25);
+  const carcass = (cw: number, ch: number, cd: number, y: number, z0 = 0, m: THREE.Material = body, x = 0) => k.box(m, 0.75, ch, cd, x - cw / 2 + 0.375, y, z0 + cd / 2).box(m, 0.75, ch, cd, x + cw / 2 - 0.375, y, z0 + cd / 2).box(m, cw - 1.5, ch, 0.5, x, y, z0 + 0.25).box(m, cw - 1.5, 0.75, cd, x, y, z0 + cd / 2).box(m, cw - 1.5, ch, 0.5, x, y, z0 + cd - 0.25);
   const splayed = (x: number, z: number, y: number, lean = 1.6) => k.rod(legs, 0.5, [x + Math.sign(x) * lean * 0.5, 0, z + (z > d / 2 ? lean : -lean) * 0.4], [x, y, z], 0.85);
   const fourLegs = (y: number, inX = 3, inZ = 3) => { for (const x of [-w / 2 + inX, w / 2 - inX]) for (const z of [inZ, d - inZ]) splayed(x, z, y); };
 
@@ -130,6 +133,12 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
       break;
     }
     case 'sconce': {
+      if (!option) {
+        // A white glass tube on a small plate.
+        const r = Math.min(w, d - 0.6) / 2;
+        k.box(chrome, w * 0.55, h * 0.55, 0.5, 0, h * 0.22, 0.25).post(mats.glow(), r, r * 0.94, h, 0, 0, d - r, 28);
+        break;
+      }
       k.rod(face, Math.min(2.4, w * 0.35), [0, h * 0.4, 0], [0, h * 0.4, 0.7]).rod(face, 0.35, [0, h * 0.4, 0.5], [0, h * 0.4, d * 0.55]).post(face, 0.9, 0.9, 1, 0, h * 0.34, d * 0.55);
       if (w > 14) for (const x of [-w * 0.35, 0, w * 0.35]) k.ball(mats.glow(), 2.3, 2.3, 2.3, x, h * 0.6, d * 0.55).rod(face, 0.4, [-w * 0.35, h * 0.4, d * 0.55], [w * 0.35, h * 0.4, d * 0.55]);
       else k.ball(mats.glow(), w * 0.42, Math.min(h * 0.3, w * 0.5), w * 0.42, 0, h * 0.64, d * 0.55);
@@ -142,19 +151,40 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
     }
     case 'cabinetBase': {
       const kick = 4, slab = 1.5, ch = h - kick - slab, cd = d - 1;
-      k.box(dark, w, kick, cd - 3, 0, 0, (cd - 3) / 2);
-      carcass(w, ch, cd - 0.8, kick);
-      const drawer = Math.min(6.5, ch * 0.25);
-      for (const c of across(w, 18)) {
-        front(c.x, h - slab - drawer, c.w, drawer, cd - 0.8); pull(c.x, h - slab - drawer / 2, cd - 0.8, false);
-        front(c.x, kick + 0.2, c.w, ch - drawer - 0.2, cd - 0.8); pull(c.x + (c.n === 1 || c.i % 2 === 0 ? 1 : -1) * (c.w / 2 - 1.8), h - slab - drawer - 4, cd - 0.8);
+      const drawer = Math.min(6.5, ch * 0.25), ends = [-w / 2, ...bays.flat(), w / 2];
+      for (let i = 0; i < ends.length; i += 2) {
+        const [a, b] = [ends[i], ends[i + 1]];
+        if (b - a < 1) continue;
+        k.box(dark, b - a, kick, cd - 3, (a + b) / 2, 0, (cd - 3) / 2);
+        carcass(b - a, ch, cd - 0.8, kick, 0, body, (a + b) / 2);
+        // Nothing opens behind the cabinets around the corner.
+        const [a2, b2] = [t.corner && t.flip && i === 0 ? a + d : a, t.corner && !t.flip && i + 2 === ends.length ? b - d : b], mid = (a2 + b2) / 2;
+        if (b2 - a2 >= 6) for (const c of across(b2 - a2, 18)) {
+          front(mid + c.x, h - slab - drawer, c.w, drawer, cd - 0.8); pull(mid + c.x, h - slab - drawer / 2, cd - 0.8, false);
+          front(mid + c.x, kick + 0.2, c.w, ch - drawer - 0.2, cd - 0.8); pull(mid + c.x + (c.n === 1 || c.i % 2 === 0 ? 1 : -1) * (c.w / 2 - 1.8), h - slab - drawer - 4, cd - 0.8);
+        }
       }
       const m = counter ?? flat('hsl(38, 18%, 84%)', 0.35);
-      k.slab(m, w, slab, d, 0, h - slab, d / 2, 0.15, holes).box(m, w, 4, 0.75, 0, h, 0.375);
+      k.slab(m, w, slab, d, 0, h - slab, d / 2, 0.15, holes).box(m, w, 3.5, 0.75, 0, h, 0.375);
       break;
     }
-    case 'ledge': k.slab(counter ?? flat(color, 0.35), w, h, d, 0, 0, d / 2, 0.6); break;
+    case 'ledge': {
+      // Round corners in front, and a narrower piece off the back of one end to make an L.
+      const r = Math.min(6.5, d / 2, w / 2), s = t.flip ? -1 : 1, x = s * (w / 2), o = new THREE.Shape();
+      if (t.leg) { o.moveTo(-x, -t.leg.d); o.lineTo(-x + s * t.leg.w, -t.leg.d); o.lineTo(-x + s * t.leg.w, 0); } else o.moveTo(-x, 0);
+      o.lineTo(x, 0); o.lineTo(x, d - r); o.absarc(x - s * r, d - r, r, t.flip ? Math.PI : 0, Math.PI / 2, t.flip); o.lineTo(-x + s * r, d); o.absarc(-x + s * r, d - r, r, Math.PI / 2, t.flip ? 0 : Math.PI, t.flip); o.closePath();
+      k.add(counter ?? flat(color, 0.35), new THREE.ExtrudeGeometry(o, { depth: h, bevelEnabled: false, curveSegments: 12 }).rotateX(Math.PI / 2).translate(0, h, 0));
+      break;
+    }
     case 'cabinetUpper': {
+      if (t.corner) {
+        // As deep as its neighbors at both ends, with the front cut across.
+        const s = t.flip ? -1 : 1, c = Math.min(12.5, w / 2, d / 2), x = s * (w / 2), a = new THREE.Vector2(-x, c), b = new THREE.Vector2(x - s * c, d), o = new THREE.Shape([[-x, 0], [x, 0], [x, d], [b.x, b.y], [a.x, a.y]].map(([p, q]) => new THREE.Vector2(p, q)));
+        k.add(body, new THREE.ExtrudeGeometry(o, { depth: h, bevelEnabled: false }).rotateX(Math.PI / 2).translate(0, h, 0));
+        const len = a.distanceTo(b), n = new THREE.Vector2(-s * (d - c), w - c).normalize(), turn = Math.atan2(n.x, n.y), at = (g: THREE.BufferGeometry) => g.rotateY(turn).translate((a.x + b.x) / 2, 0, (a.y + b.y) / 2);
+        k.add(face, at(new THREE.BoxGeometry(len - 1, h - 0.3, 0.75).translate(0, h / 2, 0.38))).add(knobs ? cream : brass, at(new THREE.SphereGeometry(0.75, 16, 12).translate(s * (len / 2 - 2.4), 4, 1.5)));
+        break;
+      }
       k.box(body, w, h, d - 0.8, 0, 0, (d - 0.8) / 2);
       for (const c of across(w, 16)) { front(c.x, 0, c.w, h, d - 0.8); pull(c.x + (c.n === 1 || c.i % 2 === 0 ? 1 : -1) * (c.w / 2 - 1.8), h > 16 ? 4 : h / 2, d - 0.8); }
       break;
@@ -165,10 +195,18 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
       break;
     }
     case 'sink': {
-      const m = option && lightness(color) > 85 ? mats.flat(color, 0.15, 0, both) : mats.flat(color, 0.28, 0.9, both), two = w > 28;
+      const m = lightness(color) > 85 ? mats.flat(color, 0.15, 0, both) : mats.flat(color, 0.28, 0.9, both), two = w > 28;
       const bowls: Hole[] = (two ? [-1, 1] : [0]).map((s) => ({ x: (s * w) / 4, z: d / 2 + 0.6, w: (two ? w / 2 : w) - 2.2, d: d - 4.5, r: 2.5 }));
       k.slab(m, w, 0.35, d, 0, 0, d / 2, 1.5, bowls);
-      for (const b of bowls) k.bowl(m, b, 0.3, 7.5, 0.94).post(dark, 1.5, 1.5, 0.1, b.x, -7.3, b.z);
+      for (const b of bowls) k.bowl(m, b, 0.3, 7.5, 0.94).post(dark, 1.5, 1.5, 0.15, b.x, -7.2, b.z);
+      break;
+    }
+    case 'microwave': {
+      const m = option && lightness(color) < 80 ? metal() : flat(color, 0.35), pane = flat(option ? 'hsl(215, 6%, 14%)' : 'hsl(45, 6%, 72%)', 0.15), side = Math.min(7, w * 0.24), vent = Math.min(3, h * 0.17);
+      k.box(m, w, h, d - 1, 0, 0, (d - 1) / 2).box(m, w - side - 0.2, h - vent - 0.3, 1, -side / 2, 0, d - 0.5).box(m, side - 0.2, h - vent - 0.3, 1, (w - side) / 2, 0, d - 0.5);
+      k.box(pane, w - side - 6, h - vent - 5, 0.1, -side / 2 - 0.8, 2.4, d + 0.02).box(dark, side - 2, 1.4, 0.1, (w - side) / 2, h - vent - 3, d + 0.02);
+      for (let i = 0; i < 3; i++) k.box(dark, w - 2, 0.25, 0.1, 0, h - vent + 0.6 + i * 0.75, d - 0.98);
+      k.rod(m, 0.45, [w / 2 - side - 1.2, 2.4, d + 1], [w / 2 - side - 1.2, h - vent - 2.6, d + 1]);
       break;
     }
     case 'fridge': {
@@ -179,8 +217,15 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
     }
     case 'range': {
       const m = option && lightness(color) < 80 ? metal() : flat(color, 0.35);
-      k.box(dark, w, 3, d - 3, 0, 0, (d - 3) / 2).box(m, w, h - 3.6, d - 1.5, 0, 3, (d - 1.5) / 2).box(black, w, 0.5, d - 0.5, 0, h - 0.6, (d - 0.5) / 2).box(m, w, 5, 1.6, 0, h, 0.8);
-      for (const x of [-w * 0.24, w * 0.24]) for (const [z, r] of [[d * 0.3, 3.2], [d * 0.7, 4.1]] as const) k.add(flat('hsl(215, 5%, 34%)', 0.4), new THREE.RingGeometry(r - 0.25, r, 32).rotateX(-Math.PI / 2).translate(x, h - 0.07, z));
+      const gas = !option || /\bgas\b/i.test(option.name);
+      k.box(dark, w, 3, d - 3, 0, 0, (d - 3) / 2).box(m, w, h - 3.6, d - 1.5, 0, 3, (d - 1.5) / 2).box(gas ? m : black, w, 0.5, d - 0.5, 0, h - 0.6, (d - 0.5) / 2).box(m, w, 5, 1.6, 0, h, 0.8);
+      for (const x of [-w * 0.24, w * 0.24]) for (const [z, r] of [[d * 0.3, 3.2], [d * 0.7, 4.1]] as const) if (gas) {
+        // A burner under a grate.
+        const iron = flat('hsl(215, 4%, 18%)', 0.6), g = Math.min(w * 0.2, d * 0.18);
+        k.post(iron, 1.5, 1.7, 0.6, x, h - 0.1, z);
+        for (const q of [-1, 1]) k.box(iron, g * 2, 0.4, 0.4, x, h + 0.8, z + q * g).box(iron, 0.4, 0.4, g * 2, x + q * g, h + 0.8, z).box(iron, g * 0.7, 0.4, 0.4, x + q * g * 0.65, h + 0.8, z).box(iron, 0.4, 0.4, g * 0.7, x, h + 0.8, z + q * g * 0.65);
+        for (const q of [-1, 1]) for (const v of [-1, 1]) k.box(iron, 0.4, 0.9, 0.4, x + q * g, h - 0.1, z + v * g);
+      } else k.add(flat('hsl(215, 5%, 34%)', 0.4), new THREE.RingGeometry(r - 0.25, r, 32).rotateX(-Math.PI / 2).translate(x, h - 0.07, z));
       k.box(m, w - 0.6, h * 0.56, 1.4, 0, 8, d - 0.9).box(black, w * 0.6, h * 0.26, 0.2, 0, 8 + h * 0.16, d - 0.15).box(m, w - 0.6, 4.6, 1.4, 0, 3, d - 0.9);
       k.rod(steel, 0.42, [-w / 2 + 3, 8 + h * 0.5, d + 1.2], [w / 2 - 3, 8 + h * 0.5, d + 1.2]);
       for (const x of [-0.38, -0.2, 0, 0.2, 0.38]) k.rod(dark, 0.8, [x * w, h - 3.4, d - 1.2], [x * w, h - 3.4, d + 0.3]);
@@ -207,7 +252,7 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
       break;
     }
     case 'ceilingFan': {
-      const r = w / 2, y = h * 0.28, blade = option ? face : flat('hsl(30, 22%, 62%)', 0.6);
+      const r = w / 2, y = h * 0.28, blade = option ? face : flat('hsl(34, 9%, 66%)', 0.6);
       k.post(metal(option ? 'hsl(38, 14%, 50%)' : color), 2.6, 3, 1.6, 0, h - 1.6, d / 2).rod(metal(option ? 'hsl(38, 14%, 50%)' : color), 0.5, [0, h - 1.6, d / 2], [0, y + 3, d / 2]).turned(metal(option ? 'hsl(38, 14%, 50%)' : color), [[0.1, 0], [3.4, 0.3], [4.2, 2], [3.6, 4], [0.1, 4.6]], 0, y - 1, d / 2);
       for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2, g = new THREE.BoxGeometry(r - 5, 0.35, 5.2).rotateX(0.2).translate(5 + (r - 5) / 2, y + 1.6, 0).rotateY(a).translate(0, 0, d / 2); k.add(blade, g); }
       k.ball(mats.glow(), 3.4, 2.2, 3.4, 0, y - 1.2, d / 2);

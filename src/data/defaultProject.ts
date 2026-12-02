@@ -1,5 +1,5 @@
 import type { Option, Project } from '../model/types';
-import { defaultHouse } from './house';
+import { defaultHouse, PLAN } from './house';
 import seed from './seed.json';
 
 const started = new Set<string>();
@@ -11,6 +11,7 @@ export const SEED_OPTIONS: Option[] = (seed as unknown as Omit<Option, 'status'>
 
 export const defaultProject = (): Project => ({
   version: 2,
+  plan: PLAN,
   ...defaultHouse(),
   catalog: structuredClone(SEED_OPTIONS),
   sets: [{ id: 'set-tiki', name: 'Tiki bath' }],

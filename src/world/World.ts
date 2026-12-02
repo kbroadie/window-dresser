@@ -200,14 +200,14 @@ export class World {
     const seen = new Set<string>();
     for (const t of p.things) {
       seen.add(t.id);
-      const option = this.lookup(t.optionId), top = this.lookup(t.topId), size = thingSize(t, option), holes = this.holes(p, t, size);
+      const option = this.lookup(t.optionId), top = this.lookup(t.topId), size = thingSize(t, option), holes = this.holes(p, t, size), bays = this.bays(p, t, size);
       const shape = shapeOf(t), tall = shape === 'panel' ? Math.min(size.h, Math.max(1, (this.ceiling(t) ?? size.h + t.elev) - t.elev)) : size.h, real = { ...size, h: tall };
       const look = (o?: Option) => o && [o.id, o.name, o.swatch, o.gen, o.textureId, o.textureWidthIn, o.textureHeightIn, o.textureMode, o.halfDrop, o.sizeIn, o.isNone, o.look, this.files.state(o.look), o.textureId ? this.textures[o.textureId]?.src.length : 0];
-      const key = JSON.stringify([t.category, real, t.repeat, t.flip, look(option), look(top), holes]);
+      const key = JSON.stringify([t.category, real, t.repeat, t.flip, t.corner, t.leg, look(option), look(top), holes, bays]);
       let b = this.things.get(t.id);
       if (!b || b.key !== key) {
         if (b) discard(b.node);
-        const node = buildThing(t, real, { mats: this.mats, files: this.files, textures: this.textures, lookup: this.lookup, option, top, holes });
+        const node = buildThing(t, real, { mats: this.mats, files: this.files, textures: this.textures, lookup: this.lookup, option, top, holes, bays });
         node.userData.target = { kind: 'thing', id: t.id } satisfies Target;
         this.thingGroup.add(node);
         this.things.set(t.id, b = { thing: t, key, node });
@@ -235,6 +235,16 @@ export class World {
       const z = thingSize(s, this.lookup(s.optionId)), dx = s.x - t.x, dy = s.y - t.y, u = dx * Math.cos(r) - dy * Math.sin(r), v = dx * Math.sin(r) + dy * Math.cos(r) + z.d / 2;
       return { x: u, z: v, w: Math.min(z.w - 1.4, size.w - 2), d: Math.min(z.d - 1.4, size.d - 2), r: 2.5 };
     });
+  }
+
+  /** Gaps in a run of cabinets for the dishwashers under its counter, from left to right. */
+  private bays(p: Project, t: Thing, size: { w: number; d: number }): [number, number][] {
+    if (shapeOf(t) !== 'cabinetBase') return [];
+    const r = (-t.rot * Math.PI) / 180;
+    return p.things.filter((s) => shapeOf(s) === 'dishwasher' && s.rot === t.rot).flatMap((s): [number, number][] => {
+      const w = thingSize(s, this.lookup(s.optionId)).w, dx = s.x - t.x, dy = s.y - t.y, u = dx * Math.cos(r) - dy * Math.sin(r), v = dx * Math.sin(r) + dy * Math.cos(r);
+      return Math.abs(v) < size.d / 2 && Math.abs(u) < size.w / 2 ? [[u - w / 2, u + w / 2]] : [];
+    }).sort((a, b) => a[0] - b[0]);
   }
 
   redraw() { this.dirty = true; }

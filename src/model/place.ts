@@ -30,7 +30,7 @@ const ROUND = new Set<Shape>(['fan', 'ceilingFan', 'ceilingLight', 'plant', 'flo
 
 export const canTurn = (t: Thing) => !ROUND.has(shapeOf(t)) && mountOf(t) !== 'wall';
 export const canFlip = (t: Thing) => ['tub', 'tubDoor', 'toilet', 'sofa'].includes(shapeOf(t));
-export const nameOf = (t: Thing, lookup: Lookup) => lookup(t.optionId)?.name ?? (t.category === WALL_AREA || t.category === RAISED_BAR ? t.category : categoryDef(t.category).name);
+export const nameOf = (t: Thing, lookup: Lookup) => lookup(t.optionId)?.name ?? t.name ?? (t.category === WALL_AREA || t.category === RAISED_BAR ? t.category : categoryDef(t.category).name);
 
 const ROT: Record<string, number> = { 'y+': 0, 'x-': 90, 'y-': 180, 'x+': 270 };
 /** Which way something faces with its back to this. */
@@ -51,6 +51,8 @@ function openingSolids(h: House): (Solid & { way: boolean })[] {
 
 /** Things that move together, or share a spot on purpose. */
 function related(h: House, a: Thing, b: Thing): boolean {
+  // Dishwashers go under a counter.
+  if ([a, b].some((t) => shapeOf(t) === 'dishwasher') && [a, b].some((t) => shapeOf(t) === 'cabinetBase')) return true;
   const root = (t: Thing): string => { const p = t.on && h.things.find((x) => x.id === t.on); return p ? root(p) : t.id; };
   return root(a) === root(b);
 }
@@ -348,7 +350,7 @@ export function wallRun(h: House, id: string): Wall[] {
   for (let i = 0; i < run.length; i++) {
     const [lo, hi] = wallSpan(run[i]);
     for (const w of h.walls) {
-      if (run.includes(w) || isFlat(w) !== flat || Math.abs(wallLine(w) - line) > 1) continue;
+      if (run.includes(w) || isFlat(w) !== flat || Math.abs(wallLine(w) - line) > 2) continue;
       const [a, b] = wallSpan(w);
       if (a <= hi + 3.5 && b >= lo - 3.5) run.push(w);
     }
@@ -374,7 +376,7 @@ export function moveWall(h: House, id: string, by: number, lookup: Lookup): Hous
     if (gap < 0 && by < 0) by = Math.max(by, Math.min(0, gap + 12));
   }
   if (!by) return h;
-  const here = (p: [number, number]) => Math.abs(p[k] - line) <= 1 && p[along] >= lo - 3.5 && p[along] <= hi + 3.5;
+  const here = (p: [number, number]) => Math.abs(p[k] - line) <= 2 && p[along] >= lo - 3.5 && p[along] <= hi + 3.5;
   const push = (p: [number, number]): [number, number] => (k ? [p[0], p[1] + by] : [p[0] + by, p[1]]);
   const walls = h.walls.map((w) => {
     if (ids.has(w.id)) return { ...w, a: push(w.a), b: push(w.b) };

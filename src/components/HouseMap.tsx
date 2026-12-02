@@ -19,7 +19,7 @@ function mapLabel(r: Room): string {
   }
 }
 
-const NOW: Record<NowFloor, string> = { carpet: 'hsl(38, 18%, 78%)', tile: 'hsl(200, 8%, 89%)', vinyl: 'hsl(40, 14%, 84%)', concrete: 'hsl(40, 5%, 76%)' };
+const NOW: Record<NowFloor, string> = { carpet: 'hsl(38, 18%, 78%)', tile: 'hsl(200, 8%, 89%)', 'bath-tile': 'hsl(30, 4%, 82%)', vinyl: 'hsl(40, 14%, 84%)', concrete: 'hsl(40, 5%, 76%)' };
 const pale = (c: string) => { const h = parseColor(c); return h ? formatHsl({ ...h, l: Math.min(88, h.l) }) : c; };
 
 function MapRoom({ project, room, active }: { project: Project; room: Room; active: boolean }) {

@@ -1,9 +1,11 @@
 import { z } from 'zod';
 import { safeAsset } from '../library/address';
+import { PLAN } from '../data/house';
 import { defaultQty } from '../model/budget';
 import { categoryDef } from '../model/categories';
 import { toHsl } from '../model/color';
 import type { Combo, House, Option, Project, Room, Textures, Thing } from '../model/types';
+import { carry } from './carry';
 import { fromOld, type OldRoom } from './old';
 import { safeUrl, storeName } from './urls';
 
@@ -100,11 +102,12 @@ const extraSchema = z.object({ optionId: id, qty: z.number().nonnegative().max(9
 const thingSchema = z.object({
   id, category: z.string().max(200), optionId: id.nullable(), x: n, y: n, rot: n, elev: n, size: z.object({ w: pos, d: pos, h: pos }), custom: z.boolean().optional(),
   repeat: z.object({ count: z.number().int().min(1).max(12), spacing: n }).optional(), on: id.optional(), flip: z.boolean().optional(), locked: z.boolean().optional(),
+  name: z.string().max(200).optional(), corner: z.boolean().optional(), leg: z.object({ w: pos, d: pos }).optional(),
   topId: id.optional(), qty: z.number().nonnegative().max(9999).optional(),
 });
 const roomSchema = z.object({
   id, name: z.string().max(200), type: z.enum(['bath', 'bedroom', 'living', 'kitchen', 'laundry', 'hall', 'patio', 'outside', 'other']),
-  shape: z.array(pt).max(80), sky: z.boolean().optional(), now: z.enum(['carpet', 'tile', 'vinyl', 'concrete']),
+  shape: z.array(pt).max(80), sky: z.boolean().optional(), now: z.enum(['carpet', 'tile', 'bath-tile', 'vinyl', 'concrete']),
   cover: z.record(z.string(), coverSchema), trimId: id.optional(), extras: z.array(extraSchema).max(100),
   floorSqFt: num, wallSqFt: num, budget: num, notes: z.string().max(4000).optional(),
 });
@@ -112,7 +115,7 @@ const houseSchema = z.object({
   walls: z.array(z.object({ id, a: pt, b: pt, t: pos.max(40), h: pos.optional() }).refine((w) => w.a[0] === w.b[0] || w.a[1] === w.b[1])).min(1).max(300),
   openings: z.array(z.object({
     id, wall: id, kind: z.enum(['door', 'slider', 'closet', 'window', 'cased', 'garage']), at: n, w: pos, h: pos, sill: n, hinge: z.enum(['lo', 'hi']).optional(),
-    swing: z.enum(['-', '+']).optional(), sloped: z.boolean().optional(), rail: n.optional(), optionId: id.nullable().optional(),
+    swing: z.enum(['-', '+']).optional(), sloped: z.boolean().optional(), rail: n.optional(), frosted: z.boolean().optional(), optionId: id.nullable().optional(),
   })).max(300),
   rooms: z.array(roomSchema).min(1).max(100),
   low: z.array(z.object({ id, x0: n, y0: n, x1: n, y1: n, h: pos })).max(60),
@@ -153,10 +156,13 @@ const oldSchema = z.object({
 /** True for projects saved before there was a house to walk through. */
 export const isOld = (raw: unknown) => (raw as { version?: unknown } | null)?.version === 1;
 
+/** True for projects that started from the first measurements of the house. */
+export const isRough = (raw: unknown) => { const p = raw as { version?: unknown; plan?: unknown } | null; return p?.version === 2 && p.plan !== PLAN; };
+
 export function parseProject(raw: unknown): Project {
   if (isOld(raw)) {
     const p = oldSchema.parse(raw), catalog = p.catalog.map(parseOption);
-    return { version: 2, ...fromOld(p.rooms as OldRoom[], catalog), catalog, sets: p.sets, combos: [], settings: p.settings, qtyOverrides: p.qtyOverrides };
+    return { version: 2, plan: PLAN, ...fromOld(p.rooms as OldRoom[], catalog), catalog, sets: p.sets, combos: [], settings: p.settings, qtyOverrides: p.qtyOverrides };
   }
   const p = z.object({
     ...shared, version: z.literal(2),
@@ -165,7 +171,9 @@ export function parseProject(raw: unknown): Project {
       things: z.array(thingSchema), shot: z.string().startsWith('data:image/').max(200000).optional(),
     })),
   }).parse(raw);
-  return { ...parseHouse(raw), ...p, catalog: p.catalog.map(parseOption), combos: p.combos.map((c) => ({ ...compact(c), things: c.things.map(compact) })) as Combo[] };
+  const combos = p.combos.map((c) => ({ ...compact(c), things: c.things.map(compact) })) as Combo[], house = parseHouse(raw);
+  const now = isRough(raw) ? carry(house, combos) : { house, combos };
+  return { ...now.house, ...p, plan: PLAN, catalog: p.catalog.map(parseOption), combos: now.combos };
 }
 
 export const parseTextures = (raw: unknown): Textures =>

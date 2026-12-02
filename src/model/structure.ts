@@ -147,6 +147,43 @@ function buildFaces(h: House): Face[] {
   return out;
 }
 
+/** The end of a wall that stops short, or the part of it that sticks out past the next one. */
+export interface End {
+  wall: Wall;
+  /** Toward the smaller numbers, or the larger. */
+  dir: -1 | 1;
+  /** Where it is along the wall, and how far it goes across. */
+  at: number; n0: number; n1: number;
+  bottom: number;
+  /** Top at n0 and n1. */
+  t0: number; t1: number;
+  room: string;
+  /** The side of the wall it gets its finish from. */
+  side: '-' | '+';
+}
+
+export function wallEnds(h: House): End[] {
+  const boxes = h.walls.map((w) => wallBox(w, h.walls)), sides = new Set(faces(h).map((f) => f.room + f.id)), out: End[] = [];
+  h.walls.forEach((wall, wi) => {
+    const flat = isFlat(wall), b = boxes[wi], line = wallLine(wall), n0 = line - wall.t / 2, n1 = line + wall.t / 2;
+    for (const dir of [-1, 1] as const) {
+      const at = flat ? (dir < 0 ? b.x0 : b.x1) : dir < 0 ? b.y0 : b.y1;
+      const near = (c: number) => boxes.map((o, i) => ({ o, w: h.walls[i] })).filter(({ o }, i) => i !== wi && (flat ? c > o.x0 && c < o.x1 && o.y1 > n0 && o.y0 < n1 : c > o.y0 && c < o.y1 && o.x1 > n0 && o.x0 < n1));
+      const past = near(at + dir * 0.3), inside = near(at - dir * 0.3);
+      const cuts = uniq([n0, n1, ...[...past, ...inside].flatMap(({ o }) => (flat ? [o.y0, o.y1] : [o.x0, o.x1]))]).filter((n) => n >= n0 - 0.001 && n <= n1 + 0.001);
+      for (let i = 0; i + 1 < cuts.length; i++) {
+        const m = (cuts[i] + cuts[i + 1]) / 2, over = ({ o }: { o: Box }) => (flat ? m > o.y0 && m < o.y1 : m > o.x0 && m < o.x1), hides = ({ w }: { w: Wall }) => w.h === undefined || (wall.h !== undefined && w.h >= wall.h);
+        if (cuts[i + 1] - cuts[i] < 0.05 || inside.some((q) => over(q) && hides(q))) continue;
+        const behind = past.filter(over);
+        if (behind.some(hides)) continue;
+        const room = (flat ? roomAt(h.rooms, at + dir * 0.6, m) : roomAt(h.rooms, m, at + dir * 0.6))?.id ?? OUTSIDE, top = (n: number) => wall.h ?? roofAt(h.roof, flat ? at : n);
+        out.push({ wall, dir, at, n0: cuts[i], n1: cuts[i + 1], bottom: Math.max(0, ...behind.map(({ w }) => w.h ?? 0)), t0: top(cuts[i]), t1: top(cuts[i + 1]), room, side: sides.has(`${room}${wall.id}+`) ? '+' : '-' });
+      }
+    }
+  });
+  return out;
+}
+
 /** Finishes are kept by face within a room. */
 export const facesOf = (h: House, roomId: string) => faces(h).filter((f) => f.room === roomId);
 

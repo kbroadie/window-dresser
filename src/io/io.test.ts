@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { compressToEncodedURIComponent } from 'lz-string';
 import { defaultProject, SEED_OPTIONS } from '../data/defaultProject';
+import { firstHouse } from './carry';
 import { findPeriod } from '../textures/photo';
 import { parseImport, planImport } from './importer';
 import { parseProject } from './schema';
@@ -113,6 +115,49 @@ describe('saving and sharing', () => {
     expect(p.settings.budget).toBe(12345);
     expect(r).toMatchObject({ name: 'Blue bath', budget: 900, cover: { floor: { optionId: 'mine', layout: 'half' }, walls: { optionId: 'paint-reef-green' } }, extras: [{ optionId: 'install-allowance' }] });
     expect(p.things.find((t) => t.id === 'hall-toilet')!.optionId).toBe('toilet-cadet3');
+  });
+  describe('a house from the first measurements', () => {
+    const before = () => { const { plan: _, ...p } = { ...defaultProject(), ...firstHouse() }; return p; };
+    const raw = (p: object) => parseProject(JSON.parse(JSON.stringify(p)));
+    const blank = (p: ReturnType<typeof defaultProject>) => ({ walls: p.walls, openings: p.openings, rooms: p.rooms, low: p.low, roof: p.roof });
+    const byId = (l: { id: string }[]) => [...l].sort((a, b) => (a.id < b.id ? -1 : 1));
+    it('becomes the new one when nothing was changed', () => {
+      const p = raw(before()), now = defaultProject();
+      expect(p.plan).toBe(now.plan);
+      expect(blank(p)).toEqual(blank(now));
+      expect(byId(p.things)).toEqual(byId(now.things));
+    });
+    it('keeps products, finishes and things that were added, moved or taken out', () => {
+      const old = before(), at = (id: string) => old.things.find((t) => t.id === id)!, n = old.openings.find((o) => o.id === 'high-6')!;
+      at('fridge').optionId = 'my-fridge'; at('hood').optionId = 'my-hood'; at('base-2').topId = 'my-top'; at('entry-cabinet').x += 12; n.optionId = 'my-window';
+      old.things = old.things.filter((t) => t.id !== 'upper-3' && t.id !== 'hall-mirror');
+      old.things.push({ id: 'my-sofa', category: 'Sofa', optionId: null, x: 100, y: 183, rot: 0, elev: 0, size: { w: 84, d: 36, h: 32 } });
+      old.rooms.find((r) => r.id === 'living')!.cover = { 'front-': { optionId: 'my-paint' } };
+      const p = raw(old), now = defaultProject(), get = (id: string, q = p) => q.things.find((t) => t.id === id);
+      expect(get('fridge')).toEqual({ ...get('fridge', now), optionId: 'my-fridge' });
+      expect(get('base-2')!.topId).toBe('my-top');
+      expect(get('entry-cabinet')!.x).toBe(get('entry-cabinet', now)!.x + 12);
+      // Their hood stays, so the microwave doesn't go on top of it.
+      expect([get('hood')!.optionId, get('microwave')]).toEqual(['my-hood', undefined]);
+      expect([get('upper-3'), get('upper-corner'), get('hall-mirror')]).toEqual([undefined, undefined, undefined]);
+      expect(get('my-sofa')!.y).toBe(184.75);
+      expect(p.openings.find((o) => o.id === 'high-6')).toMatchObject({ wall: 'front-block', optionId: 'my-window' });
+      expect(Object.keys(p.rooms.find((r) => r.id === 'living')!.cover)).toEqual(['front-stucco-', 'front-', 'front-block-']);
+    });
+    it('leaves walls where someone moved them', () => {
+      const old = before(), w = old.walls.find((x) => x.id === 'closet-1')!;
+      w.a[0] += 6; w.b[0] += 6;
+      const p = raw(old);
+      expect(p.walls.find((x) => x.id === 'closet-1')).toEqual(w);
+      expect(p.walls.filter((x) => x.id.startsWith('front')).map((x) => x.id)).toEqual(['front-stucco', 'front', 'front-block']);
+      for (const o of p.openings) expect(p.walls.some((x) => x.id === o.wall), o.id).toBe(true);
+    });
+    it('still opens links that were made then', () => {
+      const code = compressToEncodedURIComponent(JSON.stringify({ v: 2, n: 'Then', h: { things: { c: { fridge: { optionId: 'x' } } } }, o: [] })), back = decodeShare(code, defaultProject());
+      if (!back || back === 'old') throw new Error('unreadable');
+      expect(back.project.walls).toEqual(defaultProject().walls);
+      expect(back.project.things.find((t) => t.id === 'fridge')!.optionId).toBe('x');
+    });
   });
   it('shares the whole house, including products of your own but not your photos', () => {
     const p = defaultProject();

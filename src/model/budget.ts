@@ -40,7 +40,7 @@ export const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 10
 export const floorBoxes = (sqFt: number, wastePct: number, sqFtPerBox: number) =>
   Math.ceil((sqFt * (1 + wastePct / 100)) / sqFtPerBox - 1e-9);
 
-export const coverFor = (room: Room, face: Face): Cover | undefined => room.cover[face.id] ?? room.cover.walls;
+export const coverFor = (room: Room, face: { id: string }): Cover | undefined => room.cover[face.id] ?? room.cover.walls;
 
 /** The face of the wall right behind a point, looking along a direction. */
 export function faceBehind(h: House, roomId: string, x: number, y: number, dir: { x: number; y: number }): Face | undefined {
@@ -149,7 +149,7 @@ export function computeBudget(project: Project, only?: string): Budget {
       if (t.category === WALL_AREA) cover({ optionId: t.optionId }, room.id, (s.w * coveredHeight(project, t, s.h)) / 144);
       else each(t.optionId, room.id, t.qty, t.repeat?.count);
       const top = lookup(t.topId);
-      if (top) add(top, room.id, top.unit === 'sq ft' ? (s.w * (s.d + 1)) / 144 : 1, 0);
+      if (top) add(top, room.id, top.unit === 'sq ft' ? (s.w * (s.d + 1) + (t.leg ? t.leg.w * t.leg.d : 0)) / 144 : 1, 0);
     }
     for (const e of room.extras) each(e.optionId, room.id, e.qty);
   }

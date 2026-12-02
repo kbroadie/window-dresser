@@ -198,6 +198,7 @@ export function frontView(shape: Shape, w: number, h: number, look: Look): React
           <path d={`M${w * 0.36} ${h * 0.55}H${w * 0.64}L${w} ${h * 0.88}V${h}H0V${h * 0.88}Z`} fill={color} {...line} />
         </>
       );
+    case 'microwave':
     case 'dishwasher':
       return (
         <>

@@ -117,7 +117,7 @@ export type Mount = 'floor' | 'wall' | 'ceiling' | 'top';
 
 export type Shape =
   | 'toilet' | 'vanity' | 'tub' | 'tubDoor' | 'surround' | 'panel' | 'trim' | 'faucet' | 'mirror' | 'sconce' | 'fan'
-  | 'cabinetBase' | 'cabinetUpper' | 'cabinetTall' | 'sink' | 'fridge' | 'range' | 'hood' | 'dishwasher'
+  | 'cabinetBase' | 'cabinetUpper' | 'cabinetTall' | 'sink' | 'fridge' | 'range' | 'hood' | 'microwave' | 'dishwasher'
   | 'washer' | 'dryer' | 'ceilingFan' | 'ceilingLight' | 'ledge' | 'box'
   | 'sofa' | 'armchair' | 'coffeeTable' | 'diningTable' | 'chair' | 'bed' | 'nightstand' | 'dresser' | 'bookcase' | 'desk'
   | 'tv' | 'rug' | 'plant' | 'floorLamp' | 'tableLamp' | 'curtain' | 'art';
@@ -152,6 +152,8 @@ export interface Opening {
   sloped?: boolean;
   /** Height of a bar across the glass. */
   rail?: number;
+  /** Glass you can't see through. */
+  frosted?: boolean;
   optionId?: string | null;
 }
 
@@ -184,6 +186,12 @@ export interface Thing {
   /** Left and right swapped, such as a tub with its drain at the other end. */
   flip?: boolean;
   locked?: boolean;
+  /** What to call it until a product is picked. */
+  name?: string;
+  /** Runs into the corner on its right, or on its left when flipped. Hung cabinets get a front cut across the corner. */
+  corner?: boolean;
+  /** A narrower piece off the back of one end of a bar, which makes it an L. */
+  leg?: { w: number; d: number };
   /** Countertop product. */
   topId?: string;
   /** Units to buy for it, when it isn't the product's own number. */
@@ -195,7 +203,7 @@ export interface Extra { optionId: string; qty?: number }
 
 export type RoomType = 'bath' | 'bedroom' | 'living' | 'kitchen' | 'laundry' | 'hall' | 'patio' | 'outside' | 'other';
 
-export type NowFloor = 'carpet' | 'tile' | 'vinyl' | 'concrete';
+export type NowFloor = 'carpet' | 'tile' | 'bath-tile' | 'vinyl' | 'concrete';
 
 export interface Room {
   id: string;
@@ -256,6 +264,8 @@ export interface House {
 
 export interface Project extends House {
   version: 2;
+  /** Which measuring of the house it started from. */
+  plan: number;
   catalog: Option[];
   sets: ProductSet[];
   combos: Combo[];
