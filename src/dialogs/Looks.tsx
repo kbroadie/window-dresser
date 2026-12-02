@@ -137,7 +137,7 @@ export function ShareDialog({ onClose }: { onClose: () => void }) {
 }
 
 const MOVES: [string, string][] = [
-  ['W A S D', 'Walk'], ['Drag', 'Look around'], ['Q, E', 'Turn left, turn right'], ['Shift', 'Hold to walk faster'], ['V', 'Roof off, or back on your feet'], ['M', 'Rooms'], ['B', 'Switch between Build and Showroom'],
+  ['W A S D', 'Walk'], ['Drag', 'Look around'], ['Q, E', 'Turn left, turn right'], ['Shift', 'Hold to walk faster'], ['V', 'Roof off, or back on your feet'], ['M', 'Rooms'], ['O', 'Hold every door open, or let them shut'], ['H', 'Shading on or off'], ['T', 'Move the sun'], ['B', 'Switch between Build and Showroom'],
 ];
 const BUILDS: [string, string][] = [
   ['Click', 'Pick something, or set down what you hold'], ['Drag', 'Move what is picked'], ['Space', 'The same as a click, then picks it up'], ['Up, Down', 'Change the kind of product'], ['Left, Right', 'Change the product'], ['Scroll', 'Change the product, or turn what you hold'],

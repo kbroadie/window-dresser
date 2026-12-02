@@ -107,25 +107,28 @@ export class Materials {
   private cache = new Map<string, THREE.MeshStandardMaterial>();
   private white = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
   /** Soft shade where things meet the floor: walls in red, furniture in green. */
-  private corners = { uAo: { value: this.white as THREE.Texture }, uAoBox: { value: new THREE.Vector4(0, 0, 1, 1) } };
+  private corners = { uAo: { value: this.white as THREE.Texture }, uAoBox: { value: new THREE.Vector4(0, 0, 1, 1) }, uShade: { value: 1 } };
 
   /** `loaded` is called when a picture arrives after its material is already in use. */
   constructor(private loaded: () => void, private anisotropy: number, private most: number) { this.white.needsUpdate = true; }
 
   setCorners(map: THREE.Texture, box: THREE.Vector4) { this.corners.uAo.value = map; this.corners.uAoBox.value = box; }
 
+  /** Draw the shade where surfaces meet, or leave every color as it is. */
+  setShade(on: boolean) { this.corners.uShade.value = on ? 1 : 0; }
+
   private shaded(m: THREE.MeshStandardMaterial, shading: Shading) {
     if (shading === 'plain') return;
     m.onBeforeCompile = (s) => {
+      Object.assign(s.uniforms, this.corners);
       if (shading === 'wall') {
         s.vertexShader = s.vertexShader.replace(COMMON, `${COMMON}\nattribute vec4 edge;\nvarying vec4 vEdge;`).replace('#include <begin_vertex>', '#include <begin_vertex>\nvEdge = edge;');
-        s.fragmentShader = s.fragmentShader.replace(COMMON, `${COMMON}\nvarying vec4 vEdge;`)
-          .replace(COLOR, `${COLOR}\nvec4 near = exp(-max(vEdge, 0.0) / vec4(9.0, 9.0, 7.0, 10.0));\ndiffuseColor.rgb *= (1.0 - 0.2 * near.x) * (1.0 - 0.2 * near.y) * (1.0 - 0.2 * near.z) * (1.0 - 0.14 * near.w);`);
+        s.fragmentShader = s.fragmentShader.replace(COMMON, `${COMMON}\nvarying vec4 vEdge;\nuniform float uShade;`)
+          .replace(COLOR, `${COLOR}\nvec4 near = exp(-max(vEdge, 0.0) / vec4(9.0, 9.0, 7.0, 10.0)) * uShade;\ndiffuseColor.rgb *= (1.0 - 0.2 * near.x) * (1.0 - 0.2 * near.y) * (1.0 - 0.2 * near.z) * (1.0 - 0.14 * near.w);`);
       } else {
-        Object.assign(s.uniforms, this.corners);
         s.vertexShader = s.vertexShader.replace(COMMON, `${COMMON}\nvarying vec2 vPlan;`).replace('#include <begin_vertex>', '#include <begin_vertex>\nvPlan = (modelMatrix * vec4(position, 1.0)).xz;');
-        s.fragmentShader = s.fragmentShader.replace(COMMON, `${COMMON}\nvarying vec2 vPlan;\nuniform sampler2D uAo;\nuniform vec4 uAoBox;`)
-          .replace(COLOR, `${COLOR}\nvec3 ao = texture2D(uAo, (vPlan - uAoBox.xy) / uAoBox.zw).rgb;\ndiffuseColor.rgb *= ${shading === 'floor' ? '(1.0 - 0.42 * ao.r) * (1.0 - 0.62 * ao.g)' : '(1.0 - 0.3 * ao.r)'};`);
+        s.fragmentShader = s.fragmentShader.replace(COMMON, `${COMMON}\nvarying vec2 vPlan;\nuniform sampler2D uAo;\nuniform vec4 uAoBox;\nuniform float uShade;`)
+          .replace(COLOR, `${COLOR}\nvec3 ao = texture2D(uAo, (vPlan - uAoBox.xy) / uAoBox.zw).rgb * uShade;\ndiffuseColor.rgb *= ${shading === 'floor' ? '(1.0 - 0.42 * ao.r) * (1.0 - 0.62 * ao.g)' : '(1.0 - 0.3 * ao.r)'};`);
       }
     };
     m.customProgramCacheKey = () => shading;

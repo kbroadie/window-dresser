@@ -78,6 +78,16 @@ The target button lets you look with the mouse alone, like a game. Esc gives the
 
 The compass turns the view from above. Click it for a quarter turn, or drag the needle to where you want north. The starting plan is drawn with south at the top. For a house that faces another way, change `NORTH` in [`src/data/house.ts`](src/data/house.ts).
 
+## Doors and light
+
+Three buttons on the left work in Build and the Showroom, on foot and from above.
+
+- **Doors** (O) holds every door open. Otherwise each one opens as you walk up to it and shuts behind you.
+- **Shading** (H) turns off sun, shadows and dark corners, so everything gets the same light. Use it to compare colors.
+- **Sun** (T) sets the date and time in Palm Springs, CA, and puts the sun where it is then. The strip under the time shows night, sunrise and sunset. The clock button uses the date and time there now.
+
+The settings stay on your device. They aren't part of the project, and they don't change what you share. To use another place, change the latitude, longitude and time zone at the top of [`src/model/sun.ts`](src/model/sun.ts).
+
 ## Change finishes
 
 Click a wall, floor, ceiling, door, window or object. What it can be made of shows along the bottom, and one click changes it.

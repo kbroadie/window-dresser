@@ -4,8 +4,11 @@ import { makeLookup } from '../model/budget';
 import { elevOf, middle, mountOf, roomOf, shapeOf, thingSize } from '../model/things';
 import { walkSolids, walkTo, type Aim, type Measure } from '../model/place';
 import { faces, formatIn, inShape, isFlat, middleOf, roomAt, shapeBox, wallLine, type Solid } from '../model/structure';
+import { NORTH } from '../data/house';
+import { FIRST_SUN, moment, sunAt, toSun } from '../model/sun';
 import type { Lookup, Option, Project, Target, Textures, Thing } from '../model/types';
 import { HouseView } from './house';
+import { lightAt, Sky } from './light';
 import { discard, type Hole } from './kit';
 import { Marks, type Mark } from './marks';
 import { Materials } from './materials';
@@ -27,7 +30,7 @@ export interface WorldEvents {
   turned: (deg: number) => void;
 }
 
-const EYE = 63, TAU = Math.PI * 2;
+const EYE = 63, TAU = Math.PI * 2, EVEN = 'hsl(0, 0%, 100%)';
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
 const ease = (t: number) => t * t * (3 - 2 * t);
 const near = (a: number, b: number) => a + ((((b - a) % TAU) + TAU * 1.5) % TAU) - Math.PI;
@@ -40,7 +43,11 @@ export class World {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(62, 1, 1.5, 9000);
-  private sun = new THREE.DirectionalLight('hsl(40, 100%, 94%)', 3.4);
+  private sun = new THREE.DirectionalLight();
+  private fill = new THREE.HemisphereLight();
+  private sky = new Sky();
+  /** Where the sun is, on a clock in Palm Springs, and whether it makes light and dark sides. */
+  private lit = { at: FIRST_SUN, shade: true };
   private mats: Materials;
   private files: Files;
   private house: HouseView;
@@ -103,20 +110,13 @@ export class World {
     this.scene.add(this.house.group, this.thingGroup);
     const env = new THREE.PMREMGenerator(this.renderer), room = new RoomEnvironment();
     this.scene.environment = env.fromScene(room, 0.04).texture;
-    this.scene.environmentIntensity = 0.42;
     this.mats.shine = this.scene.environment;
     env.dispose();
-    this.scene.add(new THREE.HemisphereLight('hsl(205, 50%, 97%)', 'hsl(40, 22%, 93%)', 1.5));
-    // Afternoon sun from the south-west, which is up and to the right on the plan.
-    this.sun.position.set(450 + 620, 860, 190 - 760);
-    this.sun.target.position.set(450, 0, 190);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.setScalar(phone ? 2048 : 4096);
-    Object.assign(this.sun.shadow.camera, { left: -640, right: 640, top: 420, bottom: -420, near: 100, far: 2200 });
     this.sun.shadow.normalBias = 1.2;
-    this.sun.shadow.bias = -0.0004;
-    this.scene.add(this.sun, this.sun.target);
-    this.sky();
+    this.scene.add(this.fill, this.sun, this.sun.target, this.sky.mesh);
+    this.light();
     this.lines = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 'hsl(42, 95%, 60%)', depthTest: false, transparent: true }));
     this.lines.renderOrder = 10; this.lines.frustumCulled = false;
     this.scene.add(this.lines);
@@ -141,13 +141,42 @@ export class World {
     this.labels.remove();
   }
 
-  private sky() {
-    const g = new THREE.SphereGeometry(6000, 24, 16), top = new THREE.Color('hsl(208, 62%, 62%)'), low = new THREE.Color('hsl(200, 40%, 88%)'), c = new THREE.Color(), p = g.attributes.position, col: number[] = [];
-    for (let i = 0; i < p.count; i++) { c.lerpColors(low, top, clamp(p.getY(i) / 3200, 0, 1) ** 0.6); col.push(c.r, c.g, c.b); }
-    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, depthWrite: false, toneMapped: false }));
-    m.raycast = () => {};
-    this.scene.add(m);
+  /* ---------- Light ---------- */
+
+  /** Put the sun where it is at a time in Palm Springs, or light everything evenly. */
+  setLight(at: string, shade: boolean) {
+    if (at === this.lit.at && shade === this.lit.shade) return;
+    this.lit = { at, shade };
+    this.light();
+    this.redraw();
+  }
+
+  private light() {
+    const { sun, fill, scene, lit } = this, where = sunAt(moment(lit.at)), d = toSun(where, NORTH), toward = new THREE.Vector3(d.x, d.z, d.y), day = lightAt(lit.shade ? where.altitude : 90);
+    this.sky.set(day, toward, lit.shade);
+    this.mats.setShade(lit.shade);
+    if (lit.shade) { fill.color.copy(day.sky); fill.groundColor.copy(day.ground); fill.intensity = 1.5 * day.fill; scene.environmentIntensity = 0.42 * day.fill; }
+    else { fill.color.set(EVEN); fill.groundColor.set(EVEN); fill.intensity = 2.5; scene.environmentIntensity = 0.3; }
+    sun.color.copy(day.warm);
+    // With the roof off there is so much more of it.
+    sun.intensity = lit.shade ? (this.house.lid.visible ? 3.4 : 2.3) * day.sun : 0;
+    if (sun.intensity) this.aimShadow(toward);
+    this.renderer.shadowMap.needsUpdate = true;
+  }
+
+  /** Fit the shadows closely around the house from where the sun is, so they stay sharp. */
+  private aimShadow(toward: THREE.Vector3) {
+    const { sun } = this, box = shapeBox(this.project?.walls.flatMap((w) => [w.a, w.b]) ?? []), [x0, y0, x1, y1] = Number.isFinite(box.x0) ? [box.x0 - 60, box.y0 - 60, box.x1 + 60, box.y1 + 80] : [-60, -60, 1000, 440], away = 1500;
+    sun.target.position.set((x0 + x1) / 2, 0, (y0 + y1) / 2);
+    sun.position.copy(sun.target.position).addScaledVector(toward, away);
+    sun.updateMatrixWorld(); sun.target.updateMatrixWorld();
+    const cam = sun.shadow.camera, side = new THREE.Vector3(0, 1, 0).cross(toward).normalize(), up = toward.clone().cross(side), p = new THREE.Vector3();
+    let w = 0, h = 0, near = 1e9;
+    for (const x of [x0, x1]) for (const z of [y0, y1]) for (const y of [-5, 150]) { p.set(x, y, z).sub(sun.target.position); w = Math.max(w, Math.abs(p.dot(side))); h = Math.max(h, Math.abs(p.dot(up))); near = Math.min(near, away - p.dot(toward)); }
+    // Long evening shadows reach far past the house.
+    Object.assign(cam, { left: -w, right: w, top: h, bottom: -h, near: near - 20, far: away + Math.min(5000, 900 + 150 / Math.max(0.02, toward.y)) });
+    cam.updateProjectionMatrix();
+    sun.shadow.bias = -0.84 / (cam.far - cam.near);
   }
 
   /* ---------- What is drawn ---------- */
@@ -162,6 +191,7 @@ export class World {
     this.textures = textures;
     const built = this.house.update(p, this.lookup, textures, changed);
     if (was?.things !== p.things || built || changed) { this.furnish(p); this.solids = walkSolids(p, this.lookup); }
+    if (built) this.light();
     this.renderer.shadowMap.needsUpdate = true;
     this.redraw();
   }
@@ -386,6 +416,9 @@ export class World {
     return { x: Math.round(Math.sin(yaw)), y: -Math.round(Math.cos(yaw)) };
   }
 
+  /** Hold every door open, or let them shut behind you. */
+  setDoors(open: boolean) { this.house.hold(open); this.redraw(); }
+
   /** Go to the best place to see a room from. */
   goto(roomId: string) {
     const p = this.project, r = p?.rooms.find((q) => q.id === roomId);
@@ -488,8 +521,7 @@ export class World {
     const above = camera.position.y > 96;
     if (this.house.lid.visible === above) {
       this.house.lid.visible = !above;
-      this.sun.intensity = above ? 2.3 : 3.4;
-      this.renderer.shadowMap.needsUpdate = true;
+      this.light();
     }
   }
 

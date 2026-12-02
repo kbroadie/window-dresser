@@ -35,6 +35,7 @@ export class HouseView {
   private doors = new THREE.Group();
   private yard = new THREE.Group();
   leaves: Leaf[] = [];
+  private held = false;
   private wallMesh = new Map<string, THREE.Mesh>();
   private floorMesh = new Map<string, THREE.Mesh>();
   private ceilingMesh = new Map<string, THREE.Mesh>();
@@ -190,7 +191,7 @@ export class HouseView {
     const open = new Map(this.leaves.map((l) => [l.node.userData.id as string, l.open]));
     this.leaves = [];
     for (const o of h.openings) { const w = h.walls.find((x) => x.id === o.wall); if (w) this.doorway(h, o, w, lookup, textures); }
-    for (const l of this.leaves) { l.open = l.want = open.get(l.node.userData.id as string) ?? 0; l.move(l.open); }
+    for (const l of this.leaves) { l.open = l.want = open.get(l.node.userData.id as string) ?? (this.held ? 1 : 0); l.move(l.open); }
   }
 
   private doorway(h: House, o: Opening, w: Wall, lookup: Lookup, textures: Textures) {
@@ -267,13 +268,16 @@ export class HouseView {
     }
   }
 
-  shut() { for (const l of this.leaves) l.open = l.want = 0; for (const l of this.leaves) l.move(0); }
+  shut() { if (!this.held) for (const l of this.leaves) { l.open = l.want = 0; l.move(0); } }
+
+  /** Hold every door open, or shut them all. */
+  hold(open: boolean) { if (open !== this.held) for (const l of this.leaves) l.want = open ? 1 : 0; this.held = open; }
 
   /** Doors open for whoever walks up to them. Returns true while something is moving. */
   swing(at: { x: number; y: number } | null, dt: number, walking: boolean): boolean {
     let moving = false;
     for (const l of this.leaves) {
-      if (!at || walking) l.want = at && Math.hypot(at.x - l.x, at.y - l.y) < (l.open > 0.5 ? l.reach + 12 : l.reach) ? 1 : 0;
+      if (!this.held && (!at || walking)) l.want = at && Math.hypot(at.x - l.x, at.y - l.y) < (l.open > 0.5 ? l.reach + 12 : l.reach) ? 1 : 0;
       if (Math.abs(l.want - l.open) < 0.001) continue;
       l.open = Math.abs(l.want - l.open) < 0.01 ? l.want : l.open + (l.want - l.open) * (1 - Math.exp(-dt * 7));
       l.move(l.open);

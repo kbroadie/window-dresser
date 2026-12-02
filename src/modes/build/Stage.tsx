@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import { Compass } from '../../components/Compass';
 import { Icon, IconButton, useMedia } from '../../components/ui';
 import { camera, lookOf } from '../../dialogs/Looks';
 import { asTurn } from '../../render/turn';
+import { clockAt, daylight, readClock, sayTime, writeClock } from '../../model/sun';
 import { lastPose, savePose, useStore } from '../../store';
 import { World } from '../../world/World';
 import { Bar } from './Bar';
@@ -22,6 +23,7 @@ export default function Stage() {
   const [turned, setTurned] = useState<number>(useStore.getState().turn);
   const [locked, setLocked] = useState(false);
   const mode = useStore((s) => s.mode), view = useStore((s) => s.view), goto = useStore((s) => s.goto), shared = useStore((s) => s.shared), list = useStore((s) => s.list);
+  const doors = useStore((s) => s.doors), shade = useStore((s) => s.shade), sun = useStore((s) => s.sun);
   const build = mode === 'build' && !shared;
 
   useEffect(() => {
@@ -45,6 +47,8 @@ export default function Stage() {
   }, []);
 
   useEffect(() => { rig?.world.setView(view); }, [rig, view]);
+  useEffect(() => { rig?.world.setDoors(doors); }, [rig, doors]);
+  useEffect(() => { rig?.world.setLight(sun, shade); }, [rig, sun, shade]);
   useEffect(() => { if (rig && goto && goto.key > been) { been = goto.key; rig.world.goto(goto.roomId); } }, [rig, goto]);
   useEffect(() => (rig ? keyboard(rig) : undefined), [rig]);
 
@@ -56,6 +60,7 @@ export default function Stage() {
         <RigContext value={rig}>
           {shared && <SharedBar />}
           {build ? <BuildTools locked={locked} /> : <LookTools />}
+          <LightTools />
           {view === 'over' && <Compass turn={turned} letter={build} onTurn={(d) => rig.world.turn(d)} />}
           {view === 'walk' && <Stick />}
           {locked && <span className="reticle" aria-hidden="true" />}
@@ -89,6 +94,42 @@ function BuildTools({ locked }: { locked: boolean }) {
         <IconButton size={20} icon="list" label="Everything in this room" pressed={list} onClick={() => useStore.setState({ list: !list })} />
       </div>
     </>
+  );
+}
+
+/** Doors, shading and the sun, in Build and the Showroom alike. */
+function LightTools() {
+  const doors = useStore((s) => s.doors), shade = useStore((s) => s.shade), open = useStore((s) => s.sunOpen);
+  const { setDoors, setShade } = useStore.getState();
+  const button = useRef<HTMLDivElement>(null), close = () => { useStore.setState({ sunOpen: false }); button.current?.querySelector<HTMLButtonElement>('button:last-child')?.focus(); };
+  return (
+    <>
+      <div className="hud light-tools" role="toolbar" aria-label="Doors and light" aria-orientation="vertical" ref={button}>
+        <IconButton size={20} icon="doorOpen" label="Hold every door open" pressed={doors} onClick={() => setDoors(!doors)} />
+        <IconButton size={20} icon="shade" label="Shading" pressed={shade} onClick={() => setShade(!shade)} />
+        <IconButton size={20} icon="sunUp" label="Move the sun" pressed={open} onClick={() => useStore.setState({ sunOpen: !open })} />
+      </div>
+      {open && <SunPanel onClose={close} />}
+    </>
+  );
+}
+
+/** The sun's place in the sky, by the date and time in Palm Springs. */
+function SunPanel({ onClose }: { onClose: () => void }) {
+  const { date, minutes } = readClock(useStore((s) => s.sun)), day = useMemo(() => daylight(date), [date]);
+  const { setSun } = useStore.getState(), first = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (matchMedia('(hover: hover)').matches) first.current?.focus(); }, []);
+  return (
+    <div className="hud sun-panel" role="group" aria-label="The sun in Palm Springs, CA" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
+      <div className="sun-day">
+        <input type="date" aria-label="Date in Palm Springs, CA" required value={date} onChange={(e) => { if (e.target.value) setSun(writeClock({ date: e.target.value, minutes })); }} />
+        <IconButton size={20} icon="clock" label="Now in Palm Springs, CA" onClick={() => setSun(clockAt(new Date()))} />
+      </div>
+      <div className="sun-time">
+        <output>{sayTime(minutes)}</output>
+        <input ref={first} type="range" min={0} max={1435} step={5} value={minutes} aria-label="Time in Palm Springs, CA" aria-valuetext={sayTime(minutes)} style={{ '--rise': day.rise / 1435, '--set': day.set / 1435 } as CSSProperties} onChange={(e) => setSun(writeClock({ date, minutes: Number(e.target.value) }))} />
+      </div>
+    </div>
   );
 }
 
@@ -162,13 +203,19 @@ const ARROW_WALK: Record<string, string> = { ArrowUp: 'KeyW', ArrowDown: 'KeyS',
 function keyboard({ world, hands }: Rig) {
   const down = (e: KeyboardEvent) => {
     const s = useStore.getState(), on = e.target as HTMLElement;
-    if (s.dialogs.length || on.closest?.('input, textarea')) return;
+    // A slider only needs the keys that move it, so you can walk around while you change the light.
+    const slider = on.closest?.('input[type="range"]');
+    if (s.dialogs.length || (slider ? !/^(Key|Shift)/.test(e.code) : on.closest?.('input, textarea'))) return;
     if (e.ctrlKey || e.metaKey) return;
     const build = s.mode === 'build' && !s.shared, button = on.closest?.('button, a, summary, [role="button"]');
     if (WALK.has(e.code)) { world.press(e.code, true); return; }
     const stop = () => e.preventDefault();
     switch (e.code) {
       case 'KeyV': s.setView(s.view === 'walk' ? 'over' : 'walk'); return;
+      case 'KeyO': if (!e.repeat) s.setDoors(!s.doors); return;
+      case 'KeyH': if (!e.repeat) s.setShade(!s.shade); return;
+      case 'KeyT': if (!e.repeat) { e.preventDefault(); useStore.setState({ sunOpen: !s.sunOpen }); } return;
+      case 'Escape': if (s.sunOpen && !s.tool && !s.sel) { useStore.setState({ sunOpen: false }); return; } break;
       case 'KeyM': if (build) s.open({ kind: 'rooms' }); return;
       case 'KeyB': if (!s.shared) s.setMode(build ? 'showroom' : 'build'); return;
     }
