@@ -1,0 +1,88 @@
+import { useDndContext, useDroppable } from '@dnd-kit/core';
+import { useId, useMemo } from 'react';
+import { isDecided, makeLookup } from '../model/budget';
+import type { Room, SurfaceSlot } from '../model/types';
+import { safeId, surfaceFill, UNDECIDED_FLOOR } from '../render/common';
+import { useRoom, useStore } from '../store';
+import { Icon } from './ui';
+
+/** Lettered the way the old plan sheets were. */
+function mapLabel(r: Room): string {
+  switch (r.type) {
+    case 'bath': return 'Bath';
+    case 'laundry': return 'Ldry';
+    case 'bedroom': return /\d/.test(r.name) ? `Bed ${r.name.match(/\d+/)![0]}` : 'Bed';
+    case 'hall': return 'Hall';
+    default: return r.name.split(' ')[0];
+  }
+}
+
+function MapRoom({ room, active }: { room: Room; active: boolean }) {
+  const uid = safeId(useId());
+  const { setNodeRef, isOver } = useDroppable({ id: `map:${room.id}`, data: { type: 'room', roomId: room.id } });
+  const { active: dragging } = useDndContext();
+  const catalog = useStore((s) => s.project.catalog);
+  const textures = useStore((s) => s.textures);
+  const openRoom = useStore((s) => s.openRoom);
+  const lookup = useMemo(() => makeLookup(catalog), [catalog]);
+  const { x, y, w, h } = room.map;
+  const surface = (k: SurfaceSlot['surface']) => room.slots.find((s): s is SurfaceSlot => s.kind === 'surface' && s.surface === k);
+  const floor = surfaceFill(`${uid}-f`, surface('floor'), lookup, textures, UNDECIDED_FLOOR, { x, y });
+  const wall = lookup(surface('N')?.optionId);
+  const t = 9;
+  return (
+    <g
+      ref={setNodeRef as unknown as (el: SVGGElement | null) => void} className="map-room" role="button" tabIndex={0}
+      aria-label={`Open ${room.name}`} aria-pressed={active} onClick={() => openRoom(room.id)}
+      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openRoom(room.id); } }}
+    >
+      <title>{room.name}</title>
+      <defs>{floor.defs}</defs>
+      <rect x={x} y={y} width={w} height={h} fill={floor.fill} />
+      {wall && !wall.isNone && <rect x={x + t / 2} y={y + t / 2} width={w - t} height={h - t} fill="none" stroke={wall.swatch} strokeWidth={t} />}
+      <rect x={x} y={y} width={w} height={h} fill={isOver ? 'hsla(42, 85%, 55%, 0.45)' : 'none'} stroke="hsl(168, 28%, 16%)" strokeWidth={active ? 8 : 4} />
+      {active && <rect x={x + 7} y={y + 7} width={w - 14} height={h - 14} fill="none" stroke="hsl(42, 72%, 55%)" strokeWidth={6} />}
+      {dragging && <rect x={x + 5} y={y + 5} width={w - 10} height={h - 10} fill="none" stroke="hsl(42, 90%, 42%)" strokeWidth={4} strokeDasharray="12 8" />}
+      <text x={x + w / 2} y={y + h / 2 + 9} textAnchor="middle" className="map-label">{mapLabel(room)}</text>
+    </g>
+  );
+}
+
+export function HouseMap() {
+  const rooms = useStore((s) => s.project.rooms);
+  const current = useRoom();
+  const right = Math.max(...rooms.map((r) => r.map.x + r.map.w)), bottom = Math.max(...rooms.map((r) => r.map.y + r.map.h));
+  return (
+    <svg className="house-map" viewBox={`-8 -8 ${right + 16} ${bottom + 16}`} role="group" aria-label="House map. Choose a room.">
+      {rooms.map((r) => <MapRoom key={r.id} room={r} active={r.id === current.id} />)}
+    </svg>
+  );
+}
+
+function RoomRow({ room, active }: { room: Room; active: boolean }) {
+  const { setNodeRef, isOver } = useDroppable({ id: `row:${room.id}`, data: { type: 'room', roomId: room.id } });
+  const openRoom = useStore((s) => s.openRoom);
+  const done = room.slots.filter(isDecided).length;
+  return (
+    <li ref={setNodeRef}>
+      <button className={`room-row${isOver ? ' over' : ''}`} aria-current={active || undefined} onClick={() => openRoom(room.id)}>
+        <span>{room.name}</span>
+        <span className="count" aria-label={`${done} of ${room.slots.length} decided`}>{done}/{room.slots.length}</span>
+      </button>
+    </li>
+  );
+}
+
+export function RoomPanel({ hint }: { hint: string }) {
+  const rooms = useStore((s) => s.project.rooms);
+  const open = useStore((s) => s.open);
+  const current = useRoom();
+  return (
+    <div className="room-panel">
+      <HouseMap />
+      <p className="hint">{hint}</p>
+      <ul className="room-list">{rooms.map((r) => <RoomRow key={r.id} room={r} active={r.id === current.id} />)}</ul>
+      <button className="btn quiet" onClick={() => open({ kind: 'room', id: '' })}><Icon name="plus" size={16} /> Add a room</button>
+    </div>
+  );
+}

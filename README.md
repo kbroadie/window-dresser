@@ -1,5 +1,101 @@
-﻿# Window Dresser
+# Window Dresser
 
-A desktop-first, responsive web app for choosing and visualizing remodel finishes, fixtures and appliances room by room.
+Choose finishes, fixtures and appliances for a remodel one room at a time, see them drawn to scale, and watch the budget.
 
-Work in progress.
+**Open it: https://kbroadie.github.io/window-dresser/**
+
+- **Buy** is the catalog. Add, import, compare and sort products there, and make textures for them.
+- **Build** is the house. Pick a room, then click or drag products onto the drawing, the list or the house map.
+
+Everything is saved in your browser. There is no account and no server, and the app never reads a store's website by itself.
+
+## Run it on your computer
+
+You need [Node.js](https://nodejs.org) 22 or newer.
+
+```
+npm install
+npm run dev
+```
+
+Open the address it prints, normally http://localhost:5173.
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Runs the app and reloads as you edit |
+| `npm test` | Checks the quantities, budget, import and share links |
+| `npm run build` | Type-checks and builds the site into `dist` |
+| `npm run preview` | Serves the built site |
+
+## Deploy
+
+Push to `main`. [The workflow](.github/workflows/deploy.yml) tests, builds and publishes to GitHub Pages in a minute or two.
+
+For a fork, turn it on once under **Settings > Pages > Source > GitHub Actions**. Paths are relative, so any repository name works.
+
+## Add products
+
+Choose **Import** in Buy and paste. The app works out what you pasted and shows what will change before anything is saved.
+
+| Paste | What you get |
+| --- | --- |
+| Product links, one per line | Store, name, category, and any size or color in the address. Price needs filling in. |
+| Pages copied with the bookmark | Name, price, model, size, coverage and photo link |
+| CSV or JSON | Whatever is in the file. **CSV template** gives you the columns. |
+| A Specifications section | Size, coverage, model and price |
+| A backup file | The whole project, replacing what is there |
+
+A product that is already in the catalog is updated, not repeated. Matches are made by id, then model number, then link. Blank fields never erase what you have.
+
+### The bookmark
+
+Store websites don't let other sites read them, so the bookmark runs on the page you are looking at.
+
+1. In **Import**, drag **Copy to Window Dresser** to your bookmarks bar.
+2. Open a product page and click the bookmark.
+3. Paste into **Import**. You can paste several pages at once.
+
+If a store changes its pages and the bookmark misses something, copy the Specifications section by hand. Paste it into **Import**, or into **Fill in from listing text** while editing a product.
+
+### Starting products
+
+A new project starts from [`src/data/seed.json`](src/data/seed.json) and the rooms in [`src/data/rooms.ts`](src/data/rooms.ts). Changing them doesn't affect a project already saved in a browser.
+
+## Textures
+
+Choose **Texture** on any product.
+
+- **From a photo**: mark the four corners of one tile or one pattern repeat, and enter its real width. The app straightens it, evens out the light and blends the edges so it repeats.
+- **Draw one**: terrazzo, limestone, marble, checker, wood, palm leaves and others, in your colors.
+
+Textures repeat at their real size. A 24 x 12 in. tile is always 24 x 12 in. next to a 60 in. tub.
+
+Drawn textures travel in share links. Photo textures stay on your device and in backup files.
+
+## Quantities and budget
+
+- Flooring is square feet plus 10% for waste, rounded up to whole boxes. The same floor in several rooms is added up first, then rounded once.
+- Paint assumes 350 sq ft per gallon and 2 coats.
+- Sales tax starts at 9.25%. Tax, waste, coats and budgets are under **Budget**.
+
+Room sizes marked as scaled from the floor plan are estimates. Measure before you order.
+
+## Backup and sharing
+
+- **Settings > Download backup** saves everything in one file. Clearing your browser's data deletes the project, so do this now and then.
+- **Share** in Build copies a link to one room. The whole room is in the link itself.
+- On an iPhone, use Share > Add to Home Screen. Safari can clear a website's data after a week without a visit, and an app on the Home Screen is exempt.
+
+## How the code is laid out
+
+| Folder | Contents |
+| --- | --- |
+| `src/model` | Rooms, products, quantities, budget and fit checks, all in inches |
+| `src/io` | Import, backup, share links and the bookmark |
+| `src/textures` | Photo and drawn textures, and tile layouts |
+| `src/render` | The drawings |
+| `src/modes`, `src/dialogs`, `src/components` | The screens |
+
+### Adding a 3D view
+
+Nothing in the model knows how it is drawn. A view is a component that takes the props in [`RoomRenderer.ts`](src/render/RoomRenderer.ts): a room in inches, a way to look up products, and textures. Write one for 3D, add it to `RENDERERS` in [`src/render/index.ts`](src/render/index.ts), and give it a button in [`BuildMode.tsx`](src/modes/build/BuildMode.tsx). Wall heights, ceiling slopes, openings, depths and rotations are already stored.

@@ -1,0 +1,115 @@
+import { useBudget } from '../components/FundsBar';
+import { OptionThumb } from '../components/OptionThumb';
+import { priceText, sizeText } from '../components/ProductCard';
+import { Dialog, download, NumberField } from '../components/ui';
+import { defaultProject } from '../data/defaultProject';
+import { today } from '../io/schema';
+import { houseBudget, usd } from '../model/budget';
+import { categoryRank } from '../model/categories';
+import type { Option, Settings } from '../model/types';
+import { STATUSES } from '../modes/buy/BuyMode';
+import { useStore } from '../store';
+
+const setSetting = <K extends keyof Settings>(k: K, v: Settings[K]) =>
+  useStore.getState().edit((p) => { if (v === undefined) delete p.settings[k]; else p.settings[k] = v; }, `set-${k}`);
+
+export function BudgetDialog({ onClose }: { onClose: () => void }) {
+  const project = useStore((s) => s.project);
+  const { edit, open } = useStore.getState();
+  const b = useBudget();
+  const ceiling = houseBudget(project);
+  const roomName = (id: string) => project.rooms.find((r) => r.id === id)?.name ?? '';
+  const lines = [...b.lines].sort((x, y) => categoryRank(x.option.category) - categoryRank(y.option.category));
+  return (
+    <Dialog title="Budget" size="wide" onClose={onClose}>
+      <div className="totals">
+        <div><span>Subtotal</span><strong>{usd(b.subtotal)}</strong></div>
+        <div><span>Tax</span><strong>{usd(b.tax)}</strong></div>
+        <div><span>Total</span><strong>{usd(b.total)}</strong></div>
+        <div><span>Ordered or installed</span><strong>{usd(b.committed)}</strong></div>
+        <div><span>{ceiling && b.total > ceiling ? 'Over budget' : 'Left'}</span><strong className={ceiling && b.total > ceiling ? 'over' : ''}>{ceiling ? usd(Math.abs(ceiling - b.total)) : 'No budget set'}</strong></div>
+      </div>
+      <div className="form four">
+        <NumberField label="Sales tax" suffix="%" max={100} value={project.settings.taxPct} required onChange={(n) => n !== undefined && setSetting('taxPct', n)} />
+        <NumberField label="Extra for waste" suffix="%" max={100} value={project.settings.wastePct} required onChange={(n) => n !== undefined && setSetting('wastePct', n)} />
+        <NumberField label="Coats of paint" min={1} max={10} value={project.settings.paintCoats} required onChange={(n) => n && setSetting('paintCoats', n)} />
+        <NumberField label="Whole-house budget" prefix="$" value={project.settings.budget} placeholder={String(project.rooms.reduce((a, r) => a + (r.budget ?? 0), 0))} onChange={(n) => setSetting('budget', n)} hint={project.settings.budget === undefined ? 'Adds up the room budgets until you set one.' : undefined} />
+      </div>
+      <h3>Rooms</h3>
+      <div className="table-wrap"><table>
+        <thead><tr><th scope="col">Room</th><th scope="col">With tax</th><th scope="col">Budget</th><th scope="col">Left</th></tr></thead>
+        <tbody>{project.rooms.map((r) => {
+          const t = (b.byRoom[r.id] ?? 0) * (1 + project.settings.taxPct / 100);
+          return <tr key={r.id}><th scope="row"><button className="link" onClick={() => open({ kind: 'room', id: r.id })}>{r.name}</button></th><td>{usd(t)}</td><td>{r.budget ? usd(r.budget) : 'None'}</td><td className={r.budget && t > r.budget ? 'over' : ''}>{r.budget ? usd(r.budget - t) : ''}</td></tr>;
+        })}</tbody>
+      </table></div>
+      <h3>Shopping list</h3>
+      <p className="hint">Flooring and paint are added up across rooms, then rounded up once. Type a quantity to set your own, or clear it to go back.</p>
+      <div className="table-wrap"><table className="lines">
+        <thead><tr><th scope="col">Product</th><th scope="col">Price</th><th scope="col">Quantity</th><th scope="col">Cost</th></tr></thead>
+        <tbody>{lines.map((l) => (
+          <tr key={l.option.id}>
+            <th scope="row">
+              <button className="link" onClick={() => open({ kind: 'edit', id: l.option.id })}>{l.option.name}</button>
+              <span className="meta">{[l.rooms.map((r) => roomName(r.roomId)).join(', '), l.sqFt && `${Math.round(l.sqFt)} sq ft`, STATUSES.find((s) => s.value === l.option.status)?.label].filter(Boolean).join(' · ')}</span>
+              {l.issue && <span className="tag warn">{l.issue}</span>}
+            </th>
+            <td>{usd(l.option.price)}</td>
+            <td className="qty"><NumberField label={`Quantity of ${l.option.name}`} value={project.qtyOverrides[l.option.id]} placeholder={String(l.autoQty)} suffix={l.option.unit} onChange={(n) => edit((p) => { if (n === undefined) delete p.qtyOverrides[l.option.id]; else p.qtyOverrides[l.option.id] = n; }, `qty-${l.option.id}`)} /></td>
+            <td>{usd(l.cost)}</td>
+          </tr>
+        ))}</tbody>
+      </table></div>
+      {!lines.length && <p className="empty">Nothing chosen yet.</p>}
+    </Dialog>
+  );
+}
+
+export function CompareProducts({ onClose }: { onClose: () => void }) {
+  const ids = useStore((s) => s.compareIds);
+  const catalog = useStore((s) => s.project.catalog);
+  const { open } = useStore.getState();
+  const items = ids.map((id) => catalog.find((o) => o.id === id)).filter((o): o is Option => !!o);
+  const perSqFt = (o: Option) => (o.sqFtPerUnit ? `${usd(o.price / o.sqFtPerUnit)} / sq ft` : '');
+  const rows: [string, (o: Option) => string | undefined][] = [
+    ['Price', priceText], ['By area', perSqFt], ['Size', sizeText], ['Category', (o) => o.category], ['Store', (o) => o.store], ['Brand', (o) => o.brand],
+    ['Model', (o) => o.model], ['Status', (o) => STATUSES.find((s) => s.value === o.status)?.label], ['Notes', (o) => o.notes], ['Price from', (o) => o.priceAsOf],
+  ];
+  return (
+    <Dialog title="Compare products" size="wide" onClose={() => { onClose(); }} footer={<><button className="btn" onClick={() => { useStore.setState({ compareIds: [] }); onClose(); }}>Clear comparison</button><span className="spacer" /><button className="btn primary" onClick={onClose}>Done</button></>}>
+      <div className="table-wrap"><table className="compare">
+        <thead><tr><td />{items.map((o) => <th scope="col" key={o.id}><OptionThumb option={o} /><button className="link" onClick={() => open({ kind: 'edit', id: o.id })}>{o.name}</button></th>)}</tr></thead>
+        <tbody>{rows.filter(([, f]) => items.some((o) => f(o))).map(([label, f]) => <tr key={label}><th scope="row">{label}</th>{items.map((o) => <td key={o.id}>{f(o)}</td>)}</tr>)}</tbody>
+      </table></div>
+    </Dialog>
+  );
+}
+
+export function SettingsDialog({ onClose }: { onClose: () => void }) {
+  const project = useStore((s) => s.project);
+  const textures = useStore((s) => s.textures);
+  const { open, replaceAll, say } = useStore.getState();
+  const stamp = today();
+  const last = project.settings.lastBackup;
+  return (
+    <Dialog title="Settings and backup" onClose={onClose}>
+      <h3>Backup</h3>
+      <p>Your project is saved in this browser only. A backup file holds everything, including photo textures, and can be opened on another device.</p>
+      <p className="meta">{last ? `Last backup: ${new Date(last).toLocaleDateString()}` : 'No backup yet.'}</p>
+      <div className="choice-row">
+        <button className="btn primary" onClick={() => {
+          const at = new Date().toISOString();
+          download(`window-dresser-backup-${stamp}.json`, JSON.stringify({ app: 'window-dresser', project: { ...project, settings: { ...project.settings, lastBackup: at } }, textures }));
+          setSetting('lastBackup', at);
+        }}>Download backup</button>
+        <button className="btn" onClick={() => { onClose(); open({ kind: 'import' }); }}>Restore from a file</button>
+      </div>
+      <p className="hint">On an iPhone, use Share, then Add to Home Screen. Safari can clear a website's data after a week without a visit, and an app on the Home Screen is exempt.</p>
+      <h3>Export products only</h3>
+      <button className="btn" onClick={() => download(`window-dresser-products-${stamp}.json`, JSON.stringify(project.catalog, null, 2))}>Download products as JSON</button>
+      <h3>Start over</h3>
+      <p>Puts back the starting rooms and products. You can undo it until you close the app.</p>
+      <button className="btn danger" onClick={() => { replaceAll(defaultProject(), {}); say('Back to the starting project.', true); onClose(); }}>Reset everything</button>
+    </Dialog>
+  );
+}

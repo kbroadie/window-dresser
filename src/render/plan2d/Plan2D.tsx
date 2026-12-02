@@ -1,0 +1,115 @@
+import { useId } from 'react';
+import { copies, formatIn, isDrawn, objectSize, wallLength } from '../../model/geometry';
+import { SIDES, type ObjectSlot, type Room, type Side, type SurfaceSlot, type ZoneSlot } from '../../model/types';
+import { MUTED, objectLook, openingRoomRect, safeId, slotText, surfaceFill, UNDECIDED_FLOOR, UNDECIDED_WALL } from '../common';
+import type { RoomRendererProps } from '../RoomRenderer';
+import { topView } from '../shapes';
+import { Target } from '../Target';
+
+const T = 5;
+const M = 17;
+
+export const planExtent = (room: Room) => ({ w: room.w + M * 2, h: room.d + M * 2 });
+
+const wallShape = (r: Room, s: Side) => ({
+  N: `M${-T} ${-T}H${r.w + T}L${r.w} 0H0Z`,
+  E: `M${r.w + T} ${-T}V${r.d + T}L${r.w} ${r.d}V0Z`,
+  S: `M${r.w + T} ${r.d + T}H${-T}L0 ${r.d}H${r.w}Z`,
+  W: `M${-T} ${r.d + T}V${-T}L0 0V${r.d}Z`,
+})[s];
+
+const LINE = 'hsla(165, 25%, 14%, 0.65)';
+
+/** Looking straight down, with the floor at true size. */
+export function Plan2D({ room, lookup, textures, interact, title, dims = true }: RoomRendererProps) {
+  const uid = safeId(useId());
+  const { w, d } = room;
+  const surface = (s: SurfaceSlot['surface']) => room.slots.find((x): x is SurfaceSlot => x.kind === 'surface' && x.surface === s);
+  const floor = surface('floor');
+  const floorFill = surfaceFill(`${uid}-floor`, floor, lookup, textures, UNDECIDED_FLOOR);
+  const rank = { floor: 0, wall: 1, ceiling: 2 };
+  const tall = (s: ObjectSlot) => rank[s.mount] * 1000 + s.elev + (s.attachTo ? 1 : 0);
+  const objects = room.slots
+    .filter((s): s is ObjectSlot => s.kind === 'object' && isDrawn(s, lookup(s.optionId)))
+    .sort((a, b) => tall(a) - tall(b));
+  const zones = room.slots.filter((s): s is ZoneSlot => s.kind === 'zone');
+
+  return (
+    <svg className="drawing" viewBox={`${-M} ${-M} ${w + M * 2} ${d + M * 2}`} role={interact ? 'group' : 'img'} aria-label={title ?? `${room.name}, floor plan`}>
+      <defs>{floorFill.defs}</defs>
+      {floor && (
+        <Target slot={floor} roomId={room.id} interact={interact} label={slotText(floor, lookup(floor.optionId))} outline={<rect x={0.4} y={0.4} width={w - 0.8} height={d - 0.8} />}>
+          <rect width={w} height={d} fill={floorFill.fill} data-part="floor" />
+        </Target>
+      )}
+
+      {SIDES.map((s) => {
+        const slot = surface(s);
+        const opt = lookup(slot?.optionId);
+        const shape = <path d={wallShape(room, s)} />;
+        const body = <path d={wallShape(room, s)} fill={opt && !opt.isNone ? opt.swatch : UNDECIDED_WALL} stroke={LINE} strokeWidth={0.4} />;
+        return slot
+          ? <Target key={s} slot={slot} roomId={room.id} interact={interact} label={slotText(slot, opt)} outline={shape}>{body}</Target>
+          : <g key={s}>{body}</g>;
+      })}
+
+      {zones.map((z) => {
+        const opt = lookup(z.optionId);
+        if (!opt || opt.isNone) return null;
+        return z.rects.map((r, i) => {
+          const b = openingRoomRect(room, r, 1.8);
+          return <rect key={z.id + i} x={b.x} y={b.y} width={b.w} height={b.h} fill={opt.swatch} stroke={LINE} strokeWidth={0.25} pointerEvents="none" />;
+        });
+      })}
+
+      {room.openings.map((o) => {
+        const b = openingRoomRect(room, o, T);
+        const flat = o.wall === 'N' || o.wall === 'S';
+        const a = { N: 0, E: 90, S: 180, W: 270 }[o.wall];
+        // Draw the swing in wall coordinates, then turn it into place.
+        const origin = { N: [o.x, 0], E: [w, o.x], S: [w - o.x, d], W: [0, wallLength(room, 'W') - o.x] }[o.wall];
+        return (
+          <g key={o.id} pointerEvents="none">
+            <rect x={b.x} y={b.y} width={b.w} height={b.h} fill={o.kind === 'window' ? 'hsl(190, 45%, 88%)' : 'hsl(150, 8%, 96%)'} stroke={LINE} strokeWidth={0.3} />
+            {o.kind === 'window' && <path d={flat ? `M${b.x} ${b.y + T / 2}h${b.w}` : `M${b.x + T / 2} ${b.y}v${b.h}`} stroke={LINE} strokeWidth={0.4} />}
+            {o.kind === 'door' && (
+              <g transform={`translate(${origin[0]} ${origin[1]}) rotate(${a})`} fill="none" stroke={LINE}>
+                <path d={`M0 0V${o.w}`} strokeWidth={1} />
+                <path d={`M0 ${o.w}A${o.w} ${o.w} 0 0 0 ${o.w} 0`} strokeWidth={0.35} strokeDasharray="1.6 1.2" />
+              </g>
+            )}
+          </g>
+        );
+      })}
+
+      {objects.map((s) => {
+        const opt = lookup(s.optionId);
+        const size = objectSize(s, opt);
+        const { defs, look } = objectLook(`${uid}-${safeId(s.id)}`, s, room, lookup, textures);
+        const place = `translate(${s.x} ${s.y}) rotate(${s.rot})`;
+        return (
+          <Target
+            key={s.id} slot={s} roomId={room.id} interact={interact} movable={!s.locked} label={slotText(s, opt)}
+            outline={<g transform={place}>{copies(s).map((a) => <rect key={a} x={a - size.w / 2 - 0.6} y={-0.6} width={size.w + 1.2} height={Math.max(2, size.d) + 1.2} />)}</g>}
+          >
+            <defs>{defs}</defs>
+            <g transform={place} opacity={look.ghost ? 0.75 : 1}>
+              {copies(s).map((a) => <g key={a} transform={`translate(${a - size.w / 2} 0)`}>{topView(s.shape, size.w, size.d, look)}</g>)}
+            </g>
+          </Target>
+        );
+      })}
+
+      {dims && (
+        <g fill={MUTED} fontSize={5} fontFamily="'Jost Variable', Futura, sans-serif" fontWeight={500} textAnchor="middle" pointerEvents="none">
+          <text x={w / 2} y={-T - 3.5}>{formatIn(w)}</text>
+          <text transform={`translate(${-T - 3.5} ${d / 2}) rotate(-90)`}>{formatIn(d)}</text>
+          <g fontSize={4} opacity={0.75}>
+            <text x={w / 2} y={d + T + 6}>South</text>
+            <text transform={`translate(${w + T + 6} ${d / 2}) rotate(-90)`}>East</text>
+          </g>
+        </g>
+      )}
+    </svg>
+  );
+}
