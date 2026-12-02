@@ -104,8 +104,9 @@ export const NOW_FLOOR: Record<NowFloor, Option> = {
   concrete: real('concrete', 'Floor', 'hsl(40, 5%, 67%)', 96, 96),
 };
 export const NOW_WALL = now('wall', 'Wall paint', 'hsl(42, 22%, 89%)');
-/** Smooth in the baths and where the ducts make the ceiling low. Popcorn everywhere else. */
+/** Smooth in the baths and laundry, sprayed like the walls where the ducts make the ceiling low, and popcorn everywhere else. */
 export const NOW_CEILING = now('ceiling', 'Ceiling', 'hsl(45, 16%, 93%)');
+export const NOW_LOW = now('low', 'Ceiling', 'hsl(45, 16%, 93%)');
 export const NOW_POPCORN = real('popcorn', 'Ceiling', 'hsl(43, 15%, 91%)', 40, 40, 'popcorn-bumps');
 export const NOW_BLOCK = real('block', 'Wall paint', 'hsl(22, 13%, 84%)', 96, 48);
 /** The block facing the street, with every other square set back. */
@@ -117,6 +118,13 @@ export const NOW_FRAME_OUT = now('frame-out', 'Wall paint', 'hsl(18, 22%, 33%)')
 export const NOW_BEAM = real('beam', 'Other', 'hsl(18, 19%, 34%)', 26.25, 8);
 export const NOW_SAND = real('sand', 'Other', 'hsl(37, 21%, 59%)', 144, 144);
 export const NOW_GRAVEL = real('gravel', 'Other', 'hsl(40, 2%, 51%)', 96, 96);
+
+/** Plaster with a grain that shows through paint: the pictures of it, how many inches they cover, how much of the bumps to use, and the average color to paint over. */
+interface Grain { id: string; w: number; much: number; base: string }
+const SPRAYED: Grain = { id: 'wall', w: 10, much: 0.4, base: 'hsl(0, 0%, 95%)' };
+const GRAIN: Record<string, Grain> = { 'now-wall': SPRAYED, 'now-low': SPRAYED, 'now-popcorn': { id: 'popcorn', w: 40, much: 1, base: 'hsl(43, 15%, 91%)' } };
+/** A coat of paint with no pattern of its own. */
+const isPaint = (o: Option) => (o.category === 'Wall paint' || o.category === 'Ceiling') && !o.gen && !o.textureId && !o.look?.maps;
 
 const COMMON = '#include <common>', COLOR = '#include <color_fragment>';
 
@@ -192,13 +200,27 @@ export class Materials {
   }
 
   /** A product at its real size. */
-  product(option: Option, textures: Textures, cover: Partial<Cover> = {}, alt?: Option, shading: Shading = 'plain', rough = roughOf(option)) {
+  product(option: Option, textures: Textures, cover: Partial<Cover> = {}, alt?: Option, shading: Shading = 'plain', rough = roughOf(option), under = option) {
     const layout = option.checker ? 'grid' : cover.layout ?? (option.category === 'Floor' ? 'half' : 'grid');
     const look = (o: Option) => [o.swatch, o.gen, o.textureId && textures[o.textureId]?.src.length, o.textureId, o.textureWidthIn, o.textureHeightIn, o.textureMode, o.halfDrop, o.look?.maps, isTiled(o) && o.sizeIn];
-    const key = JSON.stringify([look(option), layout, cover.turned, alt && look(alt), shading, rough]);
+    const grain = isPaint(option) ? GRAIN[under.id] : undefined, key = JSON.stringify([look(option), layout, cover.turned, alt && look(alt), shading, rough, grain?.id]);
     const hit = this.cache.get(key);
     if (hit) return hit;
     const m = this.make(key, shading, { color: option.swatch, roughness: rough });
+    if (grain) void Promise.all([`${grain.id}-bumps`, grain.id].map((f) => picture(`library/home/${f}.webp`))).then((imgs) => {
+      [m.normalMap, m.map] = imgs.map((img, i) => {
+        const t = new THREE.Texture(img);
+        if (i) t.colorSpace = THREE.SRGBColorSpace;
+        t.wrapS = t.wrapT = THREE.RepeatWrapping;
+        t.repeat.setScalar(1 / grain.w); t.anisotropy = this.anisotropy; t.needsUpdate = true;
+        return t;
+      });
+      // The picture is a little darker than white, so make up for it.
+      const base = new THREE.Color(grain.base);
+      m.color.setRGB(m.color.r / base.r, m.color.g / base.g, m.color.b / base.b);
+      m.normalScale.setScalar(grain.much); m.needsUpdate = true;
+      this.loaded();
+    }).catch(() => { /* it stays smooth */ });
     if (option.gen || option.textureId || option.look?.maps || isTiled(option)) void lay(option, textures, { layout, turned: cover.turned }, alt, this.most).then((laid) => {
       if (!laid) return;
       const map = new THREE.CanvasTexture(laid.canvas);
@@ -230,7 +252,7 @@ export class Materials {
   cover(c: Cover | undefined, today: Option, lookup: Lookup, textures: Textures, shading: Shading) {
     const o = lookup(c?.optionId);
     if (!c || !o || o.isNone) return this.product(today, textures, {}, undefined, shading);
-    return this.product(o, textures, c, c.layout === 'checker' ? lookup(c.altOptionId) : undefined, shading);
+    return this.product(o, textures, c, c.layout === 'checker' ? lookup(c.altOptionId) : undefined, shading, undefined, today);
   }
 
   dispose() { for (const m of this.cache.values()) { for (const t of [m.map, m.normalMap, m.roughnessMap]) t?.dispose(); m.dispose(); } this.cache.clear(); }

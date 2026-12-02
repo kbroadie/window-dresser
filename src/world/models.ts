@@ -124,7 +124,7 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
       }
       break;
     }
-    case 'panel': k.box(option ? mats.product(option, textures) : mats.product(NOW_WALL, textures), w, h, 0.2, 0, 0, 0.12); break;
+    case 'panel': k.box(mats.product(option ?? NOW_WALL, textures, {}, undefined, 'plain', undefined, NOW_WALL), w, h, 0.2, 0, 0, 0.12); break;
     case 'trim': {
       const y = h - 2;
       k.rod(face, 0.45, [0, y, 0.2], [0, y, 0.6], 1.1).pipe(face, 0.36, [[0, y, 0], [0, y + 1.2, d * 0.45], [0, y, d * 0.8], [0, y - 2, d * 1.05]]).rod(face, 0.7, [0, y - 1.6, d], [0, y - 4, d * 1.25], 2.4);
