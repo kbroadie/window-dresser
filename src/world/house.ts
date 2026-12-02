@@ -198,13 +198,15 @@ export class HouseView {
     this.baseboards(p, lookup, textures);
   }
 
+  /** There are none today, so only where someone picked some. */
   private boards = new THREE.Group();
   private baseboards(p: Project, lookup: Lookup, textures: Textures) {
     this.boards.children.slice().forEach(discard);
     if (!this.boards.parent) this.group.add(this.boards);
     for (const r of p.rooms) {
-      if (r.sky || !r.shape.length || (r.id === 'laundry' && !r.trimId)) continue;
-      const o = lookup(r.trimId), tall = o?.sizeIn?.h && o.sizeIn.h < 14 ? o.sizeIn.h : o ? 4 : 3, pos: number[] = [], uv: number[] = [];
+      const o = lookup(r.trimId);
+      if (r.sky || !r.shape.length || !o || o.isNone) continue;
+      const tall = o.sizeIn?.h && o.sizeIn.h < 14 ? o.sizeIn.h : 4, pos: number[] = [], uv: number[] = [];
       for (const f of faces(p)) {
         if (f.room !== r.id) continue;
         const flat = isFlat(f.wall), s = f.side === '+' ? 1 : -1, n = f.at + s * 0.55, right = flat ? s : -s;
@@ -223,7 +225,7 @@ export class HouseView {
         quad(pos, uv, [at(a, tall), at(b, tall), at(b, tall, e.at), at(a, tall, e.at)], [[0, a], [0, b], [1, b], [1, a]]);
       }
       if (!pos.length) continue;
-      const m = new THREE.Mesh(geometry(pos, uv), o ? this.mats.product(o, textures, {}, undefined, 'plain', 0.45) : this.mats.flat('hsl(45, 12%, 94%)', 0.5));
+      const m = new THREE.Mesh(geometry(pos, uv), this.mats.product(o, textures, {}, undefined, 'plain', 0.45));
       m.receiveShadow = true;
       m.userData.pass = true;
       this.boards.add(m);
@@ -246,7 +248,7 @@ export class HouseView {
     const top0 = openingTop(o, w, h.roof, o.at), top1 = openingTop(o, w, h.roof, o.at + o.w), tall = Math.min(top0, top1) - o.sill;
     /** Built along x with the wall's middle at z 0, then turned to the wall. */
     const set = (g: THREE.Object3D) => { g.position.set(flat ? o.at + o.w / 2 : line, 0, flat ? line : o.at + o.w / 2); if (!flat) g.rotation.y = -Math.PI / 2; g.userData.target = target; this.doors.add(g); return g; };
-    const trim = mats.flat('hsl(45, 12%, 93%)', 0.5);
+    const trim = mats.product(NOW_FRAME, {});
     const frameM = option ? mats.product(option, textures, {}, undefined, 'plain', 0.4) : o.kind === 'window' || o.kind === 'slider' ? (street ? mats.product(NOW_FRAME, {}) : mats.flat('hsl(205, 4%, 72%)', 0.35, 0.7)) : trim;
 
     // The front is painted white on the inside and brown on the side that faces the street.
@@ -276,7 +278,7 @@ export class HouseView {
       k.box(trim, jamb, tall, deep, -o.w / 2 + jamb / 2, o.sill, 0).box(trim, jamb, tall, deep, o.w / 2 - jamb / 2, o.sill, 0).box(trim, o.w, jamb, deep, 0, o.sill + tall - jamb, 0);
     }
     // Plaster inside the hole in the wall.
-    const reveal = o.kind === 'door' || o.kind === 'closet' ? trim : mats.flat(outer ? 'hsl(42, 14%, 84%)' : 'hsl(43, 16%, 88%)', 0.85), slope = (top1 - top0) / o.w, hw = o.w / 2, z4: [number, number][] = [[0, 0], [1, 0], [1, 1], [0, 1]];
+    const reveal = o.kind === 'door' || o.kind === 'closet' ? trim : outer ? mats.flat('hsl(42, 14%, 84%)', 0.85) : trim, slope = (top1 - top0) / o.w, hw = o.w / 2, z4: [number, number][] = [[0, 0], [1, 0], [1, 1], [0, 1]];
     const line4 = (m: THREE.Material, z0: number, z1: number) => {
       const pos: number[] = [], uv: number[] = [];
       quad(pos, uv, [[-hw, o.sill, z1], [-hw, o.sill, z0], [-hw, top0, z0], [-hw, top0, z1]], z4);

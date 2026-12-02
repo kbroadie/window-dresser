@@ -26,7 +26,7 @@ const LIKES_A_WALL = new Set<Shape>(['toilet', 'vanity', 'tub', 'cabinetBase', '
 const HOSTS = new Set<Shape>(['vanity', 'cabinetBase', 'coffeeTable', 'diningTable', 'nightstand', 'dresser', 'desk', 'bookcase', 'ledge', 'washer', 'dryer', 'box']);
 /** These are meant to be around, under or over other things. */
 const NEVER_IN_THE_WAY = new Set<Shape>(['rug', 'surround', 'panel', 'curtain', 'tubDoor', 'trim', 'sink', 'faucet']);
-const ROUND = new Set<Shape>(['fan', 'ceilingFan', 'ceilingLight', 'plant', 'floorLamp', 'tableLamp']);
+const ROUND = new Set<Shape>(['fan', 'ceilingFan', 'ceilingLight', 'heatLamp', 'plant', 'floorLamp', 'tableLamp']);
 
 export const canTurn = (t: Thing) => !ROUND.has(shapeOf(t)) && mountOf(t) !== 'wall';
 export const canFlip = (t: Thing) => ['tub', 'tubDoor', 'toilet', 'sofa'].includes(shapeOf(t));

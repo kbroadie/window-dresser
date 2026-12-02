@@ -207,6 +207,12 @@ describe('saving and sharing', () => {
       expect(byId(p.things)).toEqual(byId(now.things.map((t) => (t.id === 'fridge' ? { ...t, x: t.x + 6 } : t))));
       expect(p.things.find((t) => t.id === 'living-cooler')).toMatchObject({ size: { w: 22, h: 15 }, rot: 270 });
     });
+    it('turns the light in the primary bath into a heat lamp, unless a product was picked for it', () => {
+      const old = { ...defaultProject(), ...houseAt(6), plan: 6 }, light = (q: typeof old) => raw(q).things.find((t) => t.id === 'primary-light')!;
+      expect(light(old)).toEqual(defaultProject().things.find((t) => t.id === 'primary-light'));
+      old.things.find((t) => t.id === 'primary-light')!.optionId = 'my-light';
+      expect(light(old)).toMatchObject({ category: 'Ceiling light', optionId: 'my-light', size: { w: 8, d: 8, h: 1.5 } });
+    });
   });
   it('shares the whole house, including products of your own but not your photos', () => {
     const p = defaultProject();

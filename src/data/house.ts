@@ -11,7 +11,7 @@ import type { Combo, House, NowFloor, Opening, OpeningKind, Pt, Room, RoomType, 
 export const NORTH = 180;
 
 /** Goes up when the house is measured again, so saved projects can be brought up to date. */
-export const PLAN = 6;
+export const PLAN = 7;
 
 const wall = (id: string, x0: number, y0: number, x1: number, y1: number, t = 5.5, h?: number): Wall =>
   ({ id, a: [x0, y0], b: [x1, y1], t, ...(h ? { h } : {}) });
@@ -115,7 +115,7 @@ const light = (room: string, x: number, y: number) => thing('Ceiling light', x, 
 
 const PRIMARY_TUB = thing('Tub', 293.25, 35.5, 270, { id: 'primary-tub', size: TUB, locked: true });
 const PRIMARY_BARS = [
-  thing('Towel bar', 337, 5.5, 0, { id: 'primary-towel-bar', size: { w: 26, d: 3, h: 2 }, elev: 46 }),
+  thing('Towel bar', 339.25, 5.5, 0, { id: 'primary-towel-bar', size: { w: 26, d: 3, h: 2 }, elev: 46 }),
   thing('Toilet paper holder', 357, 65.5, 180, { id: 'primary-paper' }),
 ];
 
@@ -131,7 +131,7 @@ const THINGS: Thing[] = [
   thing('Mirror', 392.25, 56.5, 90, { id: 'primary-cabinet', name: 'Medicine cabinet', size: { w: 16, d: 4.5, h: 28 }, elev: 43, now: 'hsl(41, 50%, 56%)' }),
   thing('Sconces', 378, 65.5, 180, { id: 'primary-vanity-light', name: 'Vanity light', on: 'primary-vanity', size: { w: 14, d: 7, h: 9 }, elev: 72 }),
   ...PRIMARY_BARS,
-  thing('Ceiling light', 334, 31, 0, { id: 'primary-light', size: { w: 8, d: 8, h: 1.5 } }),
+  thing('Heat lamp', 339.25, 31.5, 0, { id: 'primary-light' }),
   // Hall bath
   thing('Tub', 392.25, 106.25, 90, { id: 'hall-tub', size: TUB }),
   thing('Tub surround', 392.25, 106.25, 90, { id: 'hall-surround', on: 'hall-tub', size: { ...AROUND, h: 54.5 } }),

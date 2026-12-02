@@ -35,7 +35,7 @@ const PORCELAIN = 'hsl(45, 18%, 95%)', CHROME = 'hsl(205, 5%, 78%)', STEEL = 'hs
 /** What is there today, by shape. */
 const TODAY: Partial<Record<Shape, string>> = {
   vanity: 'hsl(19, 36%, 34%)', cabinetBase: 'hsl(40, 16%, 88%)', cabinetUpper: 'hsl(40, 16%, 88%)', cabinetTall: 'hsl(40, 16%, 88%)', ledge: 'hsl(38, 18%, 84%)', fridge: 'hsl(45, 8%, 92%)', range: 'hsl(45, 8%, 92%)', hood: 'hsl(45, 8%, 92%)', microwave: 'hsl(45, 12%, 92%)', dishwasher: 'hsl(215, 6%, 12%)',
-  faucet: CHROME, trim: CHROME, mirror: CHROME, sconce: CHROME, sink: PORCELAIN, ceilingFan: 'hsl(40, 12%, 90%)', ceilingLight: 'hsl(45, 12%, 94%)', surround: 'hsl(40, 14%, 90%)', towelBar: CHROME, paperHolder: CHROME, vent: 'hsl(48, 16%, 74%)', cooler: 'hsl(43, 24%, 75%)',
+  faucet: CHROME, trim: CHROME, mirror: CHROME, sconce: CHROME, sink: PORCELAIN, ceilingFan: 'hsl(40, 12%, 90%)', ceilingLight: 'hsl(45, 12%, 94%)', surround: 'hsl(40, 14%, 90%)', towelBar: CHROME, paperHolder: CHROME, vent: 'hsl(48, 16%, 74%)', cooler: 'hsl(43, 24%, 75%)', heatLamp: 'hsl(45, 16%, 91%)',
 };
 const METAL = new Set<Shape>(['faucet', 'trim', 'sconce', 'towelBar', 'paperHolder', 'floorLamp', 'ceilingLight']);
 
@@ -196,6 +196,13 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
         k.box(dark, each, h - 2.6, 0.05, x, 1.3, d + 0.01);
         for (let i = 0; i < n; i++) k.box(face, 0.2, h - 2.6, 0.25, x - each / 2 + (i + 0.5) * (each / n), 1.3, d + 0.1);
       }
+      break;
+    }
+    case 'heatLamp': {
+      // A red bulb standing out of a round plate.
+      const c = d / 2, r = w / 2, b = r * 0.625, plate = 0.4, low = h - plate;
+      k.turned(option ? metal() : body, [[b, h - 0.02], [b, low + 0.1], [b + 0.15, low], [r - 0.25, low], [r, low + 0.15], [r, h]], 0, 0, c);
+      k.turned(mats.glow('hsl(8, 82%, 40%)', 0.45), [0, 0.15, 0.3, 0.45, 0.6, 0.75, 0.9, 1].map((q): [number, number] => [Math.max(0.05, (b - 0.15) * Math.sin((q * Math.PI) / 2)), h * (1 - Math.cos((q * Math.PI) / 2))]), 0, 0, c);
       break;
     }
     case 'cooler': {

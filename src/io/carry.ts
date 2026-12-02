@@ -4,6 +4,7 @@ import second from '../data/house-2.json';
 import third from '../data/house-3.json';
 import fourth from '../data/house-4.json';
 import fifth from '../data/house-5.json';
+import sixth from '../data/house-6.json';
 import { rotFrom } from '../model/place';
 import { faces, isFlat, wallSpan } from '../model/structure';
 import { roomOf } from '../model/things';
@@ -16,7 +17,7 @@ import { asJson, diff, patch, same } from './change';
  */
 
 /** The starting house as it was. */
-export const houseAt = (plan: number): House => (plan >= PLAN ? defaultHouse() : (structuredClone([first, second, third, fourth, fifth][plan - 1] ?? first) as unknown as House));
+export const houseAt = (plan: number): House => (plan >= PLAN ? defaultHouse() : (structuredClone([first, second, third, fourth, fifth, sixth][plan - 1] ?? first) as unknown as House));
 /** Which measurements something saved started from. The first ones weren't marked. */
 export const planOf = (plan: unknown) => (typeof plan === 'number' ? plan : 1);
 
@@ -64,6 +65,8 @@ function thingsIn(list: Thing[], then: House, now: House, room?: string): Thing[
     const d = diff(asJson(a), asJson(t));
     if (!b) return Object.keys(d).length ? [follow(t)] : [];
     const n = patch(asJson(b), d) as unknown as Thing;
+    // A product stays the kind of thing it was picked for.
+    if (t.optionId && t.category !== n.category) return [follow(t)];
     return ['x', 'y', 'rot'].some((k) => k in d) ? [follow(n)] : [n];
   });
   const has = (id?: string) => kept.some((t) => t.id === id);

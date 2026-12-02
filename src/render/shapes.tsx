@@ -145,6 +145,8 @@ export function frontView(shape: Shape, w: number, h: number, look: Look): React
       return <><rect width={w} height={h} rx={0.4} fill={color} {...line} /><rect x={w * 0.14} y={h * 0.2} width={w * 0.72} height={h * 0.7} rx={0.3} fill={WHITE} {...soft} /></>;
     case 'vent':
       return <><rect width={w} height={h} rx={0.3} fill={color} {...line} /><path d={Array.from({ length: Math.floor((w - 3) / 0.7) }, (_, i) => `M${1.6 + i * 0.7} ${h * 0.2}V${h * 0.8}`).join('')} stroke={LINE} strokeWidth={0.3} /></>;
+    case 'heatLamp':
+      return <><rect width={w} height={h * 0.3} rx={h * 0.1} fill={color} {...line} /><path d={`M${w * 0.19} ${h * 0.3}C${w * 0.22} ${h * 1.15} ${w * 0.78} ${h * 1.15} ${w * 0.81} ${h * 0.3}Z`} fill="hsl(8, 74%, 44%)" {...line} /></>;
     case 'cooler':
       return <><rect width={w} height={h} rx={0.6} fill={color} {...line} /><rect x={w * 0.04} y={h * 0.6} width={w * 0.76} height={h * 0.11} rx={h * 0.05} fill={shade(color, -8)} {...soft} /></>;
     case 'fan':

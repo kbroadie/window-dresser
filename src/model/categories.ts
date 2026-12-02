@@ -22,6 +22,7 @@ export interface CategoryDef {
 export const CATEGORIES: CategoryDef[] = [
   // The height is how far the bottom of the dome is above the ceiling.
   { name: 'Skylight', group: 'Doors & windows', kind: 'object', unit: 'each', shape: 'skylight', mount: 'ceiling', size: { w: 22.5, d: 22.5, h: 13 }, hints: /sky ?light/ },
+  { name: 'Heat lamp', group: 'Lighting & air', kind: 'object', unit: 'each', shape: 'heatLamp', mount: 'ceiling', size: { w: 8, d: 8, h: 2 }, hints: /heat lamp|infrared.*(bulb|light|heater)/ },
   // Goes through an outside wall. The size is the panel inside.
   { name: 'Evaporative cooler', group: 'Lighting & air', kind: 'object', unit: 'each', shape: 'cooler', mount: 'wall', size: { w: 22, d: 2, h: 15 }, elev: 68, hints: /evaporative|swamp cooler/ },
   { name: 'Air vent', group: 'Lighting & air', kind: 'object', unit: 'each', shape: 'vent', mount: 'wall', size: { w: 11.5, d: 0.6, h: 8 }, elev: 87, hints: /air vent|vent cover|\bregister\b|return (air )?grille/ },
