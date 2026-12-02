@@ -296,15 +296,20 @@ export class HouseView {
     set(k.build());
 
     const x = flat ? o.at + o.w / 2 : line, y = flat ? line : o.at + o.w / 2, add = (node: THREE.Object3D, id: string, reach: number, move: Leaf['move']) => { node.userData.target = target; node.userData.id = id; this.doors.add(node); this.leaves.push({ node, open: 0, want: 0, move, x, y, reach }); };
+    /** The shadow where two painted edges meet, so they can be told apart. */
+    const seam = mats.flat('hsl(40, 9%, 62%)', 0.9);
     const leafM = option ? mats.product(option, textures, {}, undefined, 'plain', 0.45) : undefined, swing = o.swing === '+' ? 1 : -1;
     if (o.kind === 'door') {
-      const front = o.id === 'front-door', lw = o.w - 0.25, lh = tall - 0.65, m = leafM ?? mats.flat('hsl(43, 14%, 91%)', 0.5), d = new Kit(), knob = mats.flat('hsl(41, 45%, 55%)', 0.25, 0.95);
+      const front = o.id === 'front-door', lw = o.w - 0.25, lh = tall - 0.65, m = leafM ?? trim, d = new Kit(), knob = mats.flat('hsl(41, 45%, 55%)', 0.25, 0.95);
       if (front && !option) {
-        // Hinged on the right, so its back is to the street: brown with pale panels there, and white inside.
+        // Hinged on the right, so its back is to the street: brown with pale panels there, and painted like the walls inside.
         const out = o.hinge === 'hi' ? -1 : 1;
         for (const s of [-1, 1]) {
           d.box(s === out ? mats.flat('hsl(22, 34%, 21%)', 0.5) : m, lw, lh, 0.7, lw / 2, 0.5, s * 0.35);
-          for (const px of [0.3, 0.7]) for (const [py, ph] of [[0.09, 0.29], [0.44, 0.3], [0.79, 0.13]]) d.box(mats.flat(s === out ? 'hsl(40, 18%, 78%)' : 'hsl(43, 14%, 88%)', 0.6), lw * 0.29, lh * ph, 0.2, lw * px, 0.5 + lh * py, s * 0.72);
+          for (const px of [0.3, 0.7]) for (const [py, ph] of [[0.09, 0.29], [0.44, 0.3], [0.79, 0.13]]) {
+            d.box(s === out ? mats.flat('hsl(40, 18%, 78%)', 0.6) : m, lw * 0.29, lh * ph, 0.2, lw * px, 0.5 + lh * py, s * 0.72);
+            if (s !== out) d.box(seam, lw * 0.29 + 0.5, lh * ph + 0.5, 0.06, lw * px, 0.25 + lh * py, s * 0.7);
+          }
         }
       } else if (o.id === 'bath-back-door' && !option) {
         // A window in the top half.
@@ -319,11 +324,11 @@ export class HouseView {
       if (by > Math.PI) by -= Math.PI * 2; if (by < -Math.PI) by += Math.PI * 2;
       add(leaf, o.id, 46, (q) => { leaf.rotation.y = shut + by * 0.97 * q; });
     } else if (o.kind === 'slider' || o.kind === 'closet') {
-      const glass = o.kind === 'slider', pw = o.w / 2 + 0.6, lh = tall - 1.4, m = leafM ?? (glass ? frameM : mats.flat('hsl(43, 14%, 91%)', 0.5));
+      const glass = o.kind === 'slider', pw = o.w / 2 + 0.6, lh = tall - 1.4, m = leafM ?? (glass ? frameM : trim);
       for (const s of [-1, 1]) {
         const d = new Kit();
         if (glass) d.box(m, 2, lh, 1.2, -pw / 2 + 1, 0.6, 0).box(m, 2, lh, 1.2, pw / 2 - 1, 0.6, 0).box(m, pw, 2, 1.2, 0, 0.6, 0).box(m, pw, 2, 1.2, 0, lh - 1.4, 0).box(mats.glass(), pw - 3, lh - 3, 0.2, 0, 2, 0);
-        else d.box(m, pw, lh, 1, 0, 0.6, 0).rod(mats.flat('hsl(41, 45%, 55%)', 0.3, 0.9), 1, [s * (pw / 2 - 3), 36, -0.55], [s * (pw / 2 - 3), 36, 0.55]);
+        else d.box(m, pw, lh, 1, 0, 0.6, 0).box(seam, 0.22, lh, 1.04, -s * (pw / 2 - 0.1), 0.6, 0).rod(mats.flat('hsl(41, 45%, 55%)', 0.3, 0.9), 1, [s * (pw / 2 - 3), 36, -0.55], [s * (pw / 2 - 3), 36, 0.55]);
         const leaf = d.build(), home = s * (o.w / 4 - 0.35), z = s * 0.75;
         if (!flat) leaf.rotation.y = -Math.PI / 2;
         const go = (c: number) => leaf.position.set(flat ? x + c : line - z, 0, flat ? line + z : y + c);

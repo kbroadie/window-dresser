@@ -112,7 +112,7 @@ export const NOW_BLOCK = real('block', 'Wall paint', 'hsl(22, 13%, 84%)', 96, 48
 /** The block facing the street, with every other square set back. */
 export const NOW_FRONT = real('front', 'Wall paint', 'hsl(22, 13%, 84%)', 96, 32);
 export const NOW_STUCCO = real('stucco', 'Wall paint', 'hsl(38, 9%, 83%)', 63, 63);
-/** Window framing, from inside and from the street. Inside, all the trim is the same paint as the walls. */
+/** Window framing, from inside and from the street. Inside, all the trim and doors are the same paint as the walls. */
 export const NOW_FRAME = now('frame', 'Wall paint', NOW_WALL.swatch);
 export const NOW_FRAME_OUT = now('frame-out', 'Wall paint', 'hsl(18, 22%, 33%)');
 export const NOW_BEAM = real('beam', 'Other', 'hsl(18, 19%, 34%)', 26.25, 8);
