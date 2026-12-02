@@ -177,6 +177,16 @@ export class Materials {
     return this.flat('hsl(195, 14%, 90%)', 0.5, 0, { transparent: true, opacity: 0.72, depthWrite: false, side: THREE.DoubleSide });
   }
 
+  /** Milky plastic with the sky behind it, as bright as the day is. */
+  dome() {
+    const m = this.flat('hsl(200, 10%, 92%)', 0.4, 0, { transparent: true, opacity: 0.9, side: THREE.DoubleSide, emissive: 'hsl(204, 45%, 94%)' });
+    m.emissiveIntensity = this.day;
+    return m;
+  }
+
+  private day = 0.8;
+  setDay(k: number) { this.day = k * k * 0.8; this.dome(); }
+
   glow(color = 'hsl(40, 100%, 88%)', strength = 1.2) {
     return this.flat(color, 0.5, 0, { emissive: color, emissiveIntensity: strength });
   }

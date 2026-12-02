@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { ROOFS } from '../data/house';
 import { coverFor } from '../model/budget';
-import { ceilingAt, faces, inShape, isFlat, isWay, openingTop, OUTSIDE, roofAt, shapeBox, wallBox, wallEnds, wallLine, type Face } from '../model/structure';
-import { mountOf, thingSize } from '../model/things';
+import { ceilingAt, faces, inShape, isFlat, isWay, openingTop, OUTSIDE, roofAt, shapeBox, wallBox, wallEnds, wallLine, type Box, type Face } from '../model/structure';
+import { mountOf, skylights, thingSize } from '../model/things';
 import type { House, Lookup, Opening, Option, Project, Room, Target, Textures, Wall } from '../model/types';
 import { discard, Kit } from './kit';
 import { NOW_BEAM, NOW_BLOCK, NOW_CEILING, NOW_FLOOR, NOW_FRAME, NOW_FRAME_OUT, NOW_FRONT, NOW_GRAVEL, NOW_POPCORN, NOW_SAND, NOW_STUCCO, NOW_WALL, type Materials } from './materials';
@@ -48,13 +48,15 @@ export class HouseView {
   private was?: House;
   private textures?: Textures;
   private shade?: THREE.CanvasTexture;
+  /** Skylights, which go through the ceiling and the roof. */
+  private lights: Box[] = [];
 
   constructor(private mats: Materials) { this.group.add(this.shell, this.lid, this.caps, this.doors, this.yard); this.ground(); }
 
   /** Redraws only what changed. Returns true when something did. */
   update(p: Project, lookup: Lookup, textures: Textures, optionsChanged: boolean): boolean {
-    const was = this.was, sameShape = (a?: Room[], b?: Room[]) => !!a && !!b && a.length === b.length && a.every((r, i) => r.shape === b[i].shape && r.sky === b[i].sky && r.now === b[i].now && r.id === b[i].id);
-    const built = !was || was.walls !== p.walls || was.openings !== p.openings || was.low !== p.low || was.roof !== p.roof || !sameShape(was.rooms, p.rooms);
+    const was = this.was, relit = this.relit(p, lookup, optionsChanged), sameShape = (a?: Room[], b?: Room[]) => !!a && !!b && a.length === b.length && a.every((r, i) => r.shape === b[i].shape && r.sky === b[i].sky && r.now === b[i].now && r.id === b[i].id);
+    const built = !was || relit || was.walls !== p.walls || was.openings !== p.openings || was.low !== p.low || was.roof !== p.roof || !sameShape(was.rooms, p.rooms);
     const finished = built || optionsChanged || textures !== this.textures || was.rooms !== p.rooms;
     if (built) this.build(p);
     if (built || optionsChanged || textures !== this.textures) this.hang(p, lookup, textures);
@@ -63,6 +65,14 @@ export class HouseView {
     this.was = { walls: p.walls, openings: p.openings, rooms: p.rooms, low: p.low, roof: p.roof, things: p.things };
     this.textures = textures;
     return finished || was?.things !== p.things;
+  }
+
+  /** True when a skylight has come, gone or moved. */
+  private relit(p: Project, lookup: Lookup, optionsChanged: boolean) {
+    if (this.was?.things === p.things && !optionsChanged) return false;
+    const next = skylights(p, lookup), moved = JSON.stringify(next) !== JSON.stringify(this.lights);
+    this.lights = next;
+    return moved;
   }
 
   mesh(t: Target): THREE.Mesh | undefined {
@@ -148,11 +158,11 @@ export class HouseView {
 
   private ceiling(h: House, r: Room): THREE.BufferGeometry {
     const b = shapeBox(r.shape), uniq = (n: number[]) => [...new Set(n)].sort((p, q) => p - q), parts = [{ pos: [] as number[], uv: [] as number[] }, { pos: [] as number[], uv: [] as number[] }];
-    const xs = uniq([...r.shape.map((p) => p[0]), h.roof.x, ...h.low.flatMap((l) => [l.x0, l.x1])]).filter((x) => x >= b.x0 && x <= b.x1);
-    const ys = uniq([...r.shape.map((p) => p[1]), ...h.low.flatMap((l) => [l.y0, l.y1])]).filter((y) => y >= b.y0 && y <= b.y1);
+    const xs = uniq([...r.shape.map((p) => p[0]), h.roof.x, ...[...h.low, ...this.lights].flatMap((l) => [l.x0, l.x1])]).filter((x) => x >= b.x0 && x <= b.x1);
+    const ys = uniq([...r.shape.map((p) => p[1]), ...[...h.low, ...this.lights].flatMap((l) => [l.y0, l.y1])]).filter((y) => y >= b.y0 && y <= b.y1);
     for (let i = 0; i + 1 < xs.length; i++) for (let j = 0; j + 1 < ys.length; j++) {
       const [x0, x1, y0, y1] = [xs[i], xs[i + 1], ys[j], ys[j + 1]], mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
-      if (!inShape(r.shape, mx, my)) continue;
+      if (!inShape(r.shape, mx, my) || this.lights.some((l) => mx > l.x0 && mx < l.x1 && my > l.y0 && my < l.y1)) continue;
       const low = h.low.some((l) => mx > l.x0 && mx < l.x1 && my > l.y0 && my < l.y1), c = ceilingAt(h, mx, my)!, z = (x: number) => (low ? c : roofAt(h.roof, x));
       const { pos, uv } = parts[low || r.type === 'bath' ? 0 : 1];
       quad(pos, uv, [[x0, z(x0), y0], [x1, z(x1), y0], [x1, z(x1), y1], [x0, z(x0), y1]], [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]);
@@ -348,10 +358,17 @@ export class HouseView {
       const cuts = [x0, ...(x0 < h.roof.x && x1 > h.roof.x ? [h.roof.x] : []), x1], pos: number[] = [], uv: number[] = [], z4: [number, number][] = [[0, 0], [1, 0], [1, 1], [0, 1]];
       // Pictures run along the edge, with their bottom at its bottom.
       const side = (a: number, b: number): [number, number][] => [[a, 0], [b, 0], [b, thick], [a, thick]];
+      // The top and bottom, around any skylights.
+      const holes = this.lights.filter((l) => l.x1 > x0 && l.x0 < x1 && l.y1 > y0 && l.y0 < y1), between = (n: number[], from: number, to: number) => [...new Set([from, ...n.filter((v) => v > from && v < to), to])].sort((p, q) => p - q);
+      const xs = between([...cuts, ...holes.flatMap((l) => [l.x0, l.x1])], x0, x1), ys = between(holes.flatMap((l) => [l.y0, l.y1]), y0, y1);
+      for (let i = 0; i + 1 < xs.length; i++) for (let j = 0; j + 1 < ys.length; j++) {
+        const [a, b, c, d] = [xs[i], xs[i + 1], ys[j], ys[j + 1]], mx = (a + b) / 2, my = (c + d) / 2;
+        if (holes.some((l) => mx > l.x0 && mx < l.x1 && my > l.y0 && my < l.y1)) continue;
+        quad(pos, uv, [[a, low(a) + thick, c], [a, low(a) + thick, d], [b, low(b) + thick, d], [b, low(b) + thick, c]], z4);
+        quad(pos, uv, [[a, low(a), c], [b, low(b), c], [b, low(b), d], [a, low(a), d]], z4);
+      }
       for (let i = 0; i + 1 < cuts.length; i++) {
         const [a, b] = [cuts[i], cuts[i + 1]], [la, lb, ta, tb] = [low(a), low(b), low(a) + thick, low(b) + thick];
-        quad(pos, uv, [[a, ta, y0], [a, ta, y1], [b, tb, y1], [b, tb, y0]], z4);
-        quad(pos, uv, [[a, la, y0], [b, lb, y0], [b, lb, y1], [a, la, y1]], z4);
         quad(pos, uv, [[a, la, y1], [b, lb, y1], [b, tb, y1], [a, ta, y1]], side(a, b));
         quad(pos, uv, [[b, lb, y0], [a, la, y0], [a, ta, y0], [b, tb, y0]], side(b, a));
         if (i === 0) quad(pos, uv, [[a, la, y0], [a, la, y1], [a, ta, y1], [a, ta, y0]], side(y0, y1));

@@ -1,5 +1,6 @@
 import { categoryDef } from './categories';
 import { cellsArea, ceilingAt, floorCells, OUTSIDE, roomAt, type Solid } from './structure';
+import type { Box } from './structure';
 import type { House, Lookup, Mount, Option, Room, Shape, Thing } from './types';
 
 /** Sizes and positions of everything that stands, hangs or sits in the house. */
@@ -10,6 +11,8 @@ export const mountOf = (t: Pick<Thing, 'category'>): Mount => categoryDef(t.cate
 /** Products bring their own size; anything they leave out falls back to the thing's. */
 export function thingSize(t: Thing, option?: Option): { w: number; d: number; h: number } {
   if (t.custom || !option) return t.size;
+  // Skylights are sold by the size of their opening.
+  if (shapeOf(t) === 'skylight') return { w: option.sizeIn?.w ?? t.size.w, d: option.sizeIn?.h ?? t.size.d, h: t.size.h };
   return { w: option.sizeIn?.w ?? t.size.w, h: option.sizeIn?.h ?? t.size.h, d: option.depthIn ?? t.size.d };
 }
 
@@ -37,15 +40,25 @@ export const spanOf = (t: Thing, w: number) => w + (t.repeat ? (t.repeat.count -
 export function elevOf(h: House, t: Thing, size: { d: number; h: number }): number {
   if (mountOf(t) !== 'ceiling') return t.elev;
   const m = middle(t, size.d);
-  return (ceilingAt(h, m.x, m.y) ?? 96) - size.h;
+  return (ceilingAt(h, m.x, m.y) ?? 96) - (shapeOf(t) === 'skylight' ? 0 : size.h);
+}
+
+/** From its bottom to its top. Skylights reach down past the ceiling, to keep clear of walls and whatever hangs near them. */
+export function reachOf(h: House, t: Thing, size: { d: number; h: number }): [number, number] {
+  const z = elevOf(h, t, size);
+  return [shapeOf(t) === 'skylight' ? z - 12 : z, z + size.h];
 }
 
 /** Top-down box around a thing, whichever way it is turned. */
 export function thingSolid(h: House, t: Thing, lookup: Lookup): Solid {
   const s = thingSize(t, lookup(t.optionId)), m = middle(t, s.d), f = frontOf(t.rot), a = alongOf(t.rot), w = spanOf(t, s.w);
-  const rx = (Math.abs(a.x) * w + Math.abs(f.x) * s.d) / 2, ry = (Math.abs(a.y) * w + Math.abs(f.y) * s.d) / 2, z0 = elevOf(h, t, s);
-  return { id: t.id, kind: 'thing', x0: m.x - rx, x1: m.x + rx, y0: m.y - ry, y1: m.y + ry, z0, z1: z0 + s.h };
+  const rx = (Math.abs(a.x) * w + Math.abs(f.x) * s.d) / 2, ry = (Math.abs(a.y) * w + Math.abs(f.y) * s.d) / 2, [z0, z1] = reachOf(h, t, s);
+  return { id: t.id, kind: 'thing', x0: m.x - rx, x1: m.x + rx, y0: m.y - ry, y1: m.y + ry, z0, z1 };
 }
+
+/** Openings in the ceiling and roof. */
+export const skylights = (h: House, lookup: Lookup): Box[] =>
+  h.things.filter((t) => shapeOf(t) === 'skylight' && !lookup(t.optionId)?.isNone).map((t) => { const { x0, x1, y0, y1 } = thingSolid(h, t, lookup); return { x0, x1, y0, y1 }; });
 
 /** Four corners on the plan. */
 export function corners(t: Thing, lookup: Lookup): [number, number][] {

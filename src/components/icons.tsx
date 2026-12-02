@@ -84,6 +84,7 @@ const PATHS = {
   vanity: 'M3 9h18M5 9v11h14V9M12 12v8M10 14.500v2M14 14.500v2M12 9V5H8v1.500',
   toilet: 'M6 3h5v8H6zM4 11h15.500a6 6 0 0 1-6 6H9zM9 17l-1 4h7l-1-4',
   tub: 'M3 12h18v2a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5zM6 12V6a2.500 2.500 0 0 1 5 0M7 19l-1 2M17 19l1 2',
+  skylight: 'M3 17h18v3H3zM5.500 17c0-5 2.500-7 6.500-7s6.500 2 6.500 7M12 3v3M5 5.500l2 2M19 5.500l-2 2',
   exhaust: 'M4 4h16v16H4zM8 8.500h8M8 12h8M8 15.500h8',
   hood: 'M9 3h6v7l5 5v3H4v-3l5-5z',
   floor: 'M3 19L7 5h10l4 14zM5 12h14M12 5v7M9 12l-1.500 7M15 12l1.500 7',
@@ -159,7 +160,7 @@ const CATEGORY_ICONS: Record<string, IconName> = {
   'Tall cabinet': 'tallCabinet', 'Wall area': 'patch', 'Raised bar': 'countertop',
   Sofa: 'sofa', Armchair: 'armchair', 'Coffee table': 'coffeeTable', 'Dining table': 'diningTable', Chair: 'chair', Bed: 'bed', Nightstand: 'nightstand', Dresser: 'dresser', Bookcase: 'bookcase',
   Desk: 'desk', TV: 'tv', Rug: 'rug', Plant: 'plant', 'Floor lamp': 'floorLamp', 'Table lamp': 'tableLamp', Curtains: 'curtain', 'Wall art': 'art',
-  'Interior door': 'door', 'Closet door': 'closet', Window: 'window', Hardware: 'handle', Decor: 'vase', Other: 'box',
+  'Interior door': 'door', 'Closet door': 'closet', Window: 'window', Skylight: 'skylight', Hardware: 'handle', Decor: 'vase', Other: 'box',
 };
 export const categoryIcon = (name: string): IconName => CATEGORY_ICONS[name] ?? 'tag';
 

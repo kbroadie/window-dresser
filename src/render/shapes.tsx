@@ -137,6 +137,8 @@ export function frontView(shape: Shape, w: number, h: number, look: Look): React
         </>
       );
     }
+    case 'skylight':
+      return <><rect width={w} height={h} rx={1} fill={color} {...line} /><rect x={1.5} y={1.5} width={w - 3} height={h - 3} rx={Math.min(w, h) * 0.18} fill="hsl(200, 52%, 82%)" {...soft} /><path d={`M${w * 0.24} ${h * 0.4}L${w * 0.44} ${h * 0.2}`} stroke={WHITE} strokeWidth={1} strokeLinecap="round" /></>;
     case 'fan':
       return <rect width={w} height={h} rx={h * 0.45} fill={color} {...line} />;
     case 'cabinetBase': {

@@ -4,7 +4,7 @@ import { SEED_OPTIONS } from '../data/defaultProject';
 import { FILE } from '../library/address';
 import { usedIn } from '../model/apply';
 import type { House, Option, Project } from '../model/types';
-import { carry, firstHouse } from './carry';
+import { carry, houseAt, planOf } from './carry';
 import { asJson, diff, patch, same, type Json } from './change';
 import { parseHouse, parseOption } from './schema';
 
@@ -61,10 +61,10 @@ export function decodeShare(code: string, mine: Project): Shared | 'old' | null 
     const raw = JSON.parse(decompressFromEncodedURIComponent(code) ?? '');
     if (raw?.v === 1) return 'old';
     if (raw?.v !== 2) return null;
-    // Links made before the house was measured again only say what differed from the first measurements.
-    const older = raw.p !== PLAN, base = older ? firstHouse() : defaultHouse(), h = raw.h as Record<string, unknown>;
+    // Links made before the house was measured again only say what differed from the measurements of the time.
+    const from = planOf(raw.p), base = houseAt(from), h = raw.h as Record<string, unknown>;
     const sentHouse: House = parseHouse({ ...Object.fromEntries(LISTS.map((k) => [k, patchList(base[k], h[k] as ListDiff | undefined)])), roof: h.roof ?? base.roof });
-    const house = older ? carry(sentHouse).house : sentHouse;
+    const house = from < PLAN ? carry(sentHouse, [], from).house : sentHouse;
     const sent = new Map<string, Json>((raw.o as Json[]).map((o) => [String(o.id), o]));
     const ids = new Set([...SEED_OPTIONS.map((s) => s.id), ...sent.keys()]);
     const catalog = [...ids].map((id) => { const seed = SEED_OPTIONS.find((s) => s.id === id); return parseOption(seed ? patch(asJson(seed), sent.get(id) ?? {}) : sent.get(id)); });

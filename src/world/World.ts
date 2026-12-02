@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { makeLookup } from '../model/budget';
-import { elevOf, middle, mountOf, roomOf, shapeOf, thingSize } from '../model/things';
+import { alongOf, elevOf, frontOf, middle, mountOf, roomOf, shapeOf, thingSize, thingSolid } from '../model/things';
 import { walkSolids, walkTo, type Aim, type Measure } from '../model/place';
-import { faces, formatIn, inShape, isFlat, middleOf, roomAt, shapeBox, wallLine, type Solid } from '../model/structure';
-import { NORTH } from '../data/house';
+import { ceilingAt, faces, formatIn, inShape, isFlat, middleOf, roomAt, roofAt, shapeBox, wallLine, type Solid } from '../model/structure';
+import { NORTH, ROOFS } from '../data/house';
 import { FIRST_SUN, moment, sunAt, toSun } from '../model/sun';
 import type { Lookup, Option, Project, Target, Textures, Thing } from '../model/types';
 import { HouseView } from './house';
@@ -13,7 +13,7 @@ import { discard, type Hole } from './kit';
 import { Marks, type Mark } from './marks';
 import { Materials } from './materials';
 import { Files, letIn } from './files';
-import { buildThing } from './models';
+import { buildThing, type Well } from './models';
 
 /** The 3D view: what is drawn, where you are, and what you are pointing at. It knows nothing about tools or menus. */
 
@@ -155,6 +155,7 @@ export class World {
     const { sun, fill, scene, lit } = this, where = sunAt(moment(lit.at)), d = toSun(where, NORTH), toward = new THREE.Vector3(d.x, d.z, d.y), day = lightAt(lit.shade ? where.altitude : 90);
     this.sky.set(day, toward, lit.shade);
     this.mats.setShade(lit.shade);
+    this.mats.setDay(day.fill);
     if (lit.shade) { fill.color.copy(day.sky); fill.groundColor.copy(day.ground); fill.intensity = 1.5 * day.fill; scene.environmentIntensity = 0.42 * day.fill; }
     else { fill.color.set(EVEN); fill.groundColor.set(EVEN); fill.intensity = 2.5; scene.environmentIntensity = 0.3; }
     sun.color.copy(day.warm);
@@ -200,20 +201,22 @@ export class World {
     const seen = new Set<string>();
     for (const t of p.things) {
       seen.add(t.id);
-      const option = this.lookup(t.optionId), top = this.lookup(t.topId), size = thingSize(t, option), holes = this.holes(p, t, size), bays = this.bays(p, t, size);
-      const shape = shapeOf(t), tall = shape === 'panel' ? Math.min(size.h, Math.max(1, (this.ceiling(t) ?? size.h + t.elev) - t.elev)) : size.h, real = { ...size, h: tall };
+      const option = this.lookup(t.optionId), top = this.lookup(t.topId), size = thingSize(t, option), holes = this.holes(p, t, size), bays = this.bays(p, t, size), well = this.well(p, t, size), gap = this.gap(p, t);
+      const shape = shapeOf(t), tall = shape === 'panel' ? Math.min(size.h, Math.max(1, (this.ceiling(t) ?? size.h + t.elev) - t.elev)) : size.h + (well?.up ?? 0), real = { ...size, w: shape === 'tubDoor' ? Math.min(size.w, this.tubOf(p, t)?.w ?? size.w) : size.w, h: tall };
       const look = (o?: Option) => o && [o.id, o.name, o.swatch, o.gen, o.textureId, o.textureWidthIn, o.textureHeightIn, o.textureMode, o.halfDrop, o.sizeIn, o.isNone, o.look, this.files.state(o.look), o.textureId ? this.textures[o.textureId]?.src.length : 0];
-      const key = JSON.stringify([t.category, real, t.repeat, t.flip, t.corner, t.leg, look(option), look(top), holes, bays]);
+      const key = JSON.stringify([t.category, real, t.repeat, t.flip, t.corner, t.leg, look(option), look(top), holes, bays, well, gap]);
       let b = this.things.get(t.id);
       if (!b || b.key !== key) {
         if (b) discard(b.node);
-        const node = buildThing(t, real, { mats: this.mats, files: this.files, textures: this.textures, lookup: this.lookup, option, top, holes, bays });
+        const node = buildThing(t, real, { mats: this.mats, files: this.files, textures: this.textures, lookup: this.lookup, option, top, holes, bays, well, gap });
         node.userData.target = { kind: 'thing', id: t.id } satisfies Target;
         this.thingGroup.add(node);
         this.things.set(t.id, b = { thing: t, key, node });
       }
       b.thing = t;
-      b.node.position.set(t.x, elevOf(p, t, size) + (t.category === 'Rug' ? 0.05 : 0), t.y);
+      // Taps go on the front of what covers the wall.
+      const out = shape === 'trim' ? gap : 0, f = frontOf(t.rot);
+      b.node.position.set(t.x + f.x * out, elevOf(p, t, size) + (t.category === 'Rug' ? 0.05 : 0), t.y + f.y * out);
       b.node.rotation.y = (-t.rot * Math.PI) / 180;
       letIn(b.node, holes[0], real.h);
     }
@@ -225,6 +228,28 @@ export class World {
     if (!r || r.sky) return undefined;
     const low = p.low.find((l) => t.x >= l.x0 && t.x <= l.x1 && t.y >= l.y0 && t.y <= l.y1);
     return low?.h ?? p.roof.low + Math.abs(t.x - p.roof.x) * (t.x < p.roof.x ? p.roof.left : p.roof.right);
+  }
+
+  private tubOf(p: Project, t: Thing) {
+    const tub = t.on ? p.things.find((x) => x.id === t.on && shapeOf(x) === 'tub') : undefined;
+    return tub && { ...thingSize(tub, this.lookup(tub.optionId)), rot: tub.rot };
+  }
+
+  /** How thick a tub surround is at each end, to close in on a tub that is shorter than its alcove. */
+  private gap(p: Project, t: Thing): number {
+    const shape = shapeOf(t), tub = shape === 'surround' || shape === 'trim' ? this.tubOf(p, t) : undefined;
+    if (!tub || (shape === 'trim' && (t.rot - tub.rot) % 180 === 0)) return 0;
+    const s = shape === 'surround' ? t : p.things.find((x) => x.on === t.on && shapeOf(x) === 'surround'), left = s ? (thingSize(s, this.lookup(s.optionId)).w - tub.w) / 2 : 0;
+    return left > 0.4 && left < 4 ? left : 0;
+  }
+
+  /** How a skylight's shaft meets the ceiling: how far it has to go past a lowered one, and the slope along and across it. */
+  private well(p: Project, t: Thing, size: { d: number }): Well | undefined {
+    if (shapeOf(t) !== 'skylight') return undefined;
+    const m = middle(t, size.d), at = ceilingAt(p, m.x, m.y), roof = roofAt(p.roof, m.x);
+    if (at === null || m.x > ROOFS.house.x1) return { up: 0, along: 0, across: 0 };
+    const low = Math.abs(roof - at) > 0.01, slope = low ? 0 : m.x < p.roof.x ? -p.roof.left : p.roof.right;
+    return { up: low ? roof - at : 0, along: slope * alongOf(t.rot).x, across: slope * frontOf(t.rot).x };
   }
 
   /** Sinks let into a counter. */
@@ -294,7 +319,8 @@ export class World {
 
   /** What is at a point on the screen. Anything in `skip` is seen through. */
   at(x: number, y: number, skip?: Set<string>, things = true): Hit | null {
-    const list = this.hits(x, y, skip, things), first = list.find((h) => h.target) ?? list[0];
+    const list = this.hits(x, y, skip, things), first = list.find((h) => h.target) ?? list[0], open = skip && this.throughSkylight(skip);
+    if (open) return open;
     if (!first) return null;
     const { point } = first.hit, t = first.target, aim: Aim = { x: point.x, y: point.z, z: point.y };
     if (t?.kind === 'wall') aim.face = faces(this.project!).find((f) => f.id === t.face && f.room === t.room);
@@ -306,6 +332,18 @@ export class World {
     }
     if (t?.kind === 'thing') aim.thing = t.id;
     return { target: t, aim };
+  }
+
+  /** A skylight being moved leaves a hole behind it. Pointing through that still counts as pointing at the ceiling. */
+  private throughSkylight(skip: Set<string>): Hit | undefined {
+    const p = this.project!, { origin: o, direction: d } = this.ray.ray;
+    for (const id of skip) {
+      const t = p.things.find((q) => q.id === id);
+      if (!t || shapeOf(t) !== 'skylight') continue;
+      const s = thingSolid(p, t, this.lookup), z = elevOf(p, t, thingSize(t, this.lookup(t.optionId))), k = (z - o.y) / d.y, x = o.x + d.x * k, y = o.z + d.z * k, room = roomAt(p.rooms, x, y);
+      if (k > 0 && z > o.y && room && x > s.x0 && x < s.x1 && y > s.y0 && y < s.y1) return { target: { kind: 'ceiling', room: room.id }, aim: { x, y, z } };
+    }
+    return undefined;
   }
 
   /** The side of a wall you can see. */

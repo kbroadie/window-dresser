@@ -71,7 +71,7 @@ function MenuRow() {
 function describe(p: Project, t: Target): { name: string; note?: string } {
   const lookup = makeLookup(p.catalog), room = 'room' in t ? p.rooms.find((r) => r.id === t.room) : undefined;
   switch (t.kind) {
-    case 'thing': { const x = p.things.find((q) => q.id === t.id); if (!x) return { name: '' }; const z = thingSize(x, lookup(x.optionId)); return { name: nameOf(x, lookup), note: `${formatIn(z.w)} wide, ${formatIn(z.d)} deep, ${formatIn(z.h)} high` }; }
+    case 'thing': { const x = p.things.find((q) => q.id === t.id); if (!x) return { name: '' }; const z = thingSize(x, lookup(x.optionId)); return { name: nameOf(x, lookup), note: `${formatIn(z.w)} wide, ${formatIn(z.d)} deep, ${formatIn(z.h)} ${x.category === 'Skylight' ? 'up to the dome' : 'high'}` }; }
     case 'opening': { const o = p.openings.find((q) => q.id === t.id); return o ? { name: lookup(o.optionId)?.name ?? OPENING_NAMES[o.kind], note: `${formatIn(o.w)} wide, ${formatIn(o.h)} high` } : { name: '' }; }
     default: { const c = room && coverOf(room, t), at = t.kind === 'wall' ? 'Wall' : t.kind === 'floor' ? 'Floor' : 'Ceiling'; return { name: lookup(c?.optionId)?.name ?? `${at} as it is now`, note: `${at}, ${room?.name}` }; }
   }

@@ -1,6 +1,6 @@
 import { categoryDef, RAISED_BAR, WALL_AREA } from './categories';
 import { ceilingAt, faces, isFlat, isWay, openingTop, roomAt, wallBox, wallLine, wallSolids, wallSpan, type Face, type Solid } from './structure';
-import { alongOf, backFrom, boxCorners, corners, elevOf, family, into, middle, mountOf, shapeOf, thingSize, thingSolid } from './things';
+import { alongOf, backFrom, boxCorners, corners, elevOf, family, into, middle, mountOf, reachOf, shapeOf, thingSize, thingSolid } from './things';
 import type { House, Lookup, Opening, OpeningKind, Shape, Thing, Wall } from './types';
 
 /** Where things go when you point somewhere. Everything is in inches, so any view can use it. */
@@ -201,7 +201,7 @@ function hostOf(h: House, id: string): Thing | undefined {
 export function blockedBy(h: House, t: Thing, lookup: Lookup): string | undefined {
   const shape = shapeOf(t), mount = mountOf(t);
   if (shape === 'rug' || shape === 'surround' || shape === 'curtain' || mount === 'top' || shape === 'trim' || shape === 'tubDoor') return undefined;
-  const me = corners(t, lookup), s = thingSize(t, lookup(t.optionId)), z0 = elevOf(h, t, s), z1 = z0 + s.h;
+  const me = corners(t, lookup), s = thingSize(t, lookup(t.optionId)), [z0, z1] = reachOf(h, t, s);
   if (mount === 'floor') {
     if (wallSolids(h).some((w) => meets([z0, z1], [w.z0, w.z1]) && into(me, boxCorners(w)) > 1)) return 'A wall is in the way';
     const way = openingSolids(h).find((o) => o.way && into(me, boxCorners(o)) > 2 && meets([z0, z1], [o.z0, o.z1]));
@@ -212,8 +212,8 @@ export function blockedBy(h: House, t: Thing, lookup: Lookup): string | undefine
   }
   for (const o of h.things) {
     if (o.id === t.id || related(h, t, o) || NEVER_IN_THE_WAY.has(shapeOf(o))) continue;
-    const os = thingSize(o, lookup(o.optionId)), oz = elevOf(h, o, os);
-    if (meets([z0, z1], [oz, oz + os.h], 0.6) && into(me, corners(o, lookup)) > 0.6) return `${nameOf(o, lookup)} is in the way`;
+    const os = thingSize(o, lookup(o.optionId)), oz = reachOf(h, o, os);
+    if (meets([z0, z1], oz, 0.6) && into(me, corners(o, lookup)) > 0.6) return `${nameOf(o, lookup)} is in the way`;
   }
   return undefined;
 }
@@ -234,7 +234,7 @@ export function fitIssues(h: House, things: Thing[], lookup: Lookup): { id: stri
 /** How far something is from its neighbors, for showing while it moves. */
 export function measures(h: House, t: Thing, lookup: Lookup): Measure[] {
   const me = thingSolid(h, t, lookup), hung = mountOf(t) === 'wall';
-  return gaps(me, around(h, t, lookup), mountOf(t) === 'floor' ? 2 : (me.z0 + me.z1) / 2, t.rot % 90 === 0 && hung ? (t.rot % 180 === 0 ? 'y' : 'x') : undefined, hung);
+  return gaps(me, around(h, t, lookup), mountOf(t) === 'floor' ? 2 : shapeOf(t) === 'skylight' ? me.z0 + 11 : (me.z0 + me.z1) / 2, t.rot % 90 === 0 && hung ? (t.rot % 180 === 0 ? 'y' : 'x') : undefined, hung);
 }
 
 /** The same for a door or window in its wall, or for a whole wall. */
@@ -278,8 +278,9 @@ export function movedTo(things: Thing[], from: Thing, to: Thing): Thing[] {
   });
 }
 
-/** Turn on the spot. */
+/** Turn on the spot. Skylights stay in line with the roof. */
 export function turnThing(t: Thing, by: number, lookup: Lookup): Thing {
+  if (shapeOf(t) === 'skylight') by = Math.sign(by) * 90;
   const d = thingSize(t, lookup(t.optionId)).d, c = middle(t, d), rot = normRot(t.rot + by);
   return { ...t, rot, ...backFrom(c, d, rot) };
 }

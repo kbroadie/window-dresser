@@ -19,7 +19,14 @@ export interface Stuff {
   holes: Hole[];
   /** Where dishwashers go under a counter, from left to right. */
   bays: [number, number][];
+  /** For a skylight. */
+  well?: Well;
+  /** Between a tub and the walls at its ends. */
+  gap: number;
 }
+
+/** How far up a skylight's shaft goes past a lowered ceiling, and how much the ceiling rises for every inch along and across it. */
+export interface Well { up: number; along: number; across: number }
 
 const PORCELAIN = 'hsl(45, 18%, 95%)', CHROME = 'hsl(205, 5%, 78%)', STEEL = 'hsl(205, 4%, 70%)', DARK = 'hsl(215, 6%, 13%)', BRASS = 'hsl(41, 50%, 56%)';
 
@@ -54,7 +61,7 @@ export function buildThing(t: Thing, size: { w: number; d: number; h: number }, 
   return out;
 }
 
-function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mats, textures, option, top, holes, bays }: Stuff): THREE.Group {
+function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mats, textures, option, top, holes, bays, well, gap }: Stuff): THREE.Group {
   const k = new Kit(), shape = shapeOf(t), color = option?.swatch ?? TODAY[shape] ?? PORCELAIN;
   if (option?.isNone) return new THREE.Group();
   const flat = (c: string, rough = 0.55, metal = 0) => mats.flat(c, rough, metal), both = { side: THREE.DoubleSide };
@@ -108,7 +115,13 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
     }
     case 'surround': {
       const m = option ? mats.product(option, textures) : flat(color, 0.3);
-      k.box(m, w, h, 0.35, 0, 0, 0.18).box(m, 0.35, h, d, -w / 2 + 0.18, 0, d / 2).box(m, 0.35, h, d, w / 2 - 0.18, 0, d / 2);
+      const end = Math.max(0.35, gap);
+      k.box(m, w, h, 0.35, 0, 0, 0.18);
+      for (const s of [-1, 1]) {
+        k.box(m, end, h, d, s * (w / 2 - end / 2), 0, d / 2);
+        // The wall beside a short tub comes forward as well.
+        if (gap) k.box(mats.product(NOW_WALL, textures), end, t.elev, d, s * (w / 2 - end / 2), -t.elev, d / 2);
+      }
       break;
     }
     case 'panel': k.box(option ? mats.product(option, textures) : mats.product(NOW_WALL, textures), w, h, 0.2, 0, 0, 0.12); break;
@@ -147,6 +160,22 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
     case 'fan': {
       k.soft(body, w, 0.8, d, 0, 0, d / 2, 0.35);
       for (let z = 2; z < d - 1.5; z += 1.1) k.box(dark, w - 3, 0.1, 0.35, 0, -0.04, z);
+      break;
+    }
+    case 'skylight': {
+      // A white shaft from the ceiling up through the roof, and a dome on a curb. The dome starts at h.
+      const { along, across } = well ?? { along: 0, across: 0 }, frame = flat(option ? color : 'hsl(205, 4%, 74%)', 0.4, 0.6), shaft = mats.flat('hsl(45, 14%, 94%)', 0.9, 0, both), curb = flat('hsl(42, 8%, 84%)', 0.85);
+      const c = ([[-1, 0], [1, 0], [1, 1], [-1, 1]] as const).map(([x, z]) => ({ x: (x * w) / 2, z: z * d, y: (along * x * w) / 2 + across * (z - 0.5) * d })), pos: number[] = [];
+      c.forEach((a, i) => { const b = c[(i + 1) % 4]; pos.push(a.x, a.y, a.z, b.x, b.y, b.z, b.x, h, b.z, a.x, a.y, a.z, b.x, h, b.z, a.x, h, a.z); });
+      const walls = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      walls.computeVertexNormals();
+      k.add(shaft, walls);
+      const ring = (m: THREE.Material, wide: number, y: number, tall: number) => k.slab(m, w + wide * 2, tall, d + wide * 2, 0, y, d / 2, 0.2, [{ x: 0, z: d / 2, w: w + 0.1, d: d + 0.1, r: 0.01 }]);
+      ring(curb, 1.5, h - 6, 6); ring(frame, 2, h, 0.6);
+      const n = 16, rise = Math.min(w, d) * 0.26, dome = new THREE.PlaneGeometry(w + 2, d + 2, n, n).rotateX(-Math.PI / 2), at = dome.attributes.position;
+      for (let i = 0; i < at.count; i++) { const u = Math.abs(at.getX(i)) / (w / 2 + 1), v = Math.abs(at.getZ(i)) / (d / 2 + 1); at.setY(i, rise * Math.sqrt(Math.max(0, (1 - u ** 4) * (1 - v ** 4)))); }
+      dome.computeVertexNormals();
+      k.add(mats.dome(), dome.translate(0, h + 0.6, d / 2));
       break;
     }
     case 'cabinetBase': {

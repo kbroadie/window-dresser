@@ -86,6 +86,7 @@ export const SAMPLES: Option[] = [
 
   sample('Interior door', 'White door', 'hsl(45, 16%, 95%)'), sample('Interior door', 'Walnut door', WALNUT, walnut), sample('Interior door', 'Teal door', 'hsl(184, 38%, 34%)'), sample('Interior door', 'Orange door', 'hsl(18, 66%, 50%)'), sample('Interior door', 'Yellow door', 'hsl(44, 76%, 56%)'),
   sample('Closet door', 'White closet door', 'hsl(45, 16%, 95%)'), sample('Closet door', 'Walnut closet door', WALNUT, walnut), sample('Closet door', 'Cane closet door', OAK, { gen: gen('cane', 4, 1, 'hsl(36, 52%, 68%)', 'hsl(33, 42%, 46%)') }),
+  sized('Skylight', 'White skylight', WHITE, 22.5, 4, 22.5), sized('Skylight', 'Bronze skylight', 'hsl(28, 18%, 26%)', 14.5, 4, 22.5),
   sample('Window', 'White frame', 'hsl(0, 0%, 96%)'), sample('Window', 'Black frame', BLACK), sample('Window', 'Wood frame', TEAK), sample('Window', 'Bronze frame', 'hsl(28, 18%, 26%)'),
   sized('Other', 'Box', 'hsl(34, 36%, 62%)', 18, 18, 18),
 ];

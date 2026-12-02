@@ -8,7 +8,7 @@ import { computeBudget, computeRoomAlone, floorBoxes, makeLookup, withCombo } fr
 import { formatHsl, parseColor, toHsl, toInputColor } from './color';
 import { blockedBy, fitIssues, flipThing, measures, measuresIn, movedTo, moveWall, placeAt, placeOpening, placeWall, removeWall, turnThing, walkSolids, walkTo } from './place';
 import { ceilingAt, faces, facesOf, isFlat, middleOf, roomAt, shapeArea, wallEnds, wallLine } from './structure';
-import { middle, roomOf, thingSize, thingSolid } from './things';
+import { middle, roomOf, skylights, thingSize, thingSolid } from './things';
 import type { Project } from './types';
 
 const start = () => { const p = defaultProject(); return { p, lookup: makeLookup(p.catalog), at: (id: string, q: Project = p) => q.things.find((t) => t.id === id)!, room: (id: string, q: Project = p) => q.rooms.find((r) => r.id === id)! }; };
@@ -136,6 +136,19 @@ describe('placing', () => {
     expect([b.x, b.y].map(Math.round)).toEqual([a.x, a.y].map(Math.round));
     expect(f.rot).toBe((at('primary-faucet').rot + 90) % 360);
     expect(Math.hypot(f.x - next.x, f.y - next.y)).toBeCloseTo(Math.hypot(at('primary-faucet').x - v.x, at('primary-faucet').y - v.y), 3);
+  });
+  it('cuts skylights into the ceiling, square with the roof', () => {
+    const { p, lookup, at } = start(), [hole] = skylights(p, lookup), sky = at('hall-skylight');
+    expect([hole.x1 - hole.x0, hole.y1 - hole.y0]).toEqual([13, 21]);
+    const turned = turnThing(sky, 45, lookup);
+    expect(turned.rot).toBe(180);
+    // A product's two sizes are its opening. How high the dome is depends on the roof.
+    const size = thingSize(sky, { ...SEED_OPTIONS[0], category: 'Skylight', sizeIn: { w: 30, h: 46 } });
+    expect(size).toEqual({ w: 30, d: 46, h: 13 });
+    expect(measures(p, sky, lookup).length).toBe(4);
+    const fan = middle(at('hall-fan'), 10.75);
+    expect(placeAt(p, sky, { ...fan, z: 100 }, lookup, { snap: false }).problem).toContain('in the way');
+    expect(placeAt(p, sky, { x: 660, y: 250, z: 100 }, lookup).problem).toBe('No ceiling here');
   });
   it('flips a tub end for end, with its shower', () => {
     const { p, at } = start(), once = flipThing(p.things, 'hall-tub'), twice = flipThing(once, 'hall-tub'), y = (l: typeof p.things) => l.find((t) => t.id === 'hall-trim')!.y;

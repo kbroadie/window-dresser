@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { compressToEncodedURIComponent } from 'lz-string';
 import { defaultProject, SEED_OPTIONS } from '../data/defaultProject';
-import { firstHouse } from './carry';
+import { houseAt } from './carry';
 import { findPeriod } from '../textures/photo';
 import { parseImport, planImport } from './importer';
 import { parseProject } from './schema';
@@ -117,7 +117,7 @@ describe('saving and sharing', () => {
     expect(p.things.find((t) => t.id === 'hall-toilet')!.optionId).toBe('toilet-cadet3');
   });
   describe('a house from the first measurements', () => {
-    const before = () => { const { plan: _, ...p } = { ...defaultProject(), ...firstHouse() }; return p; };
+    const before = () => { const { plan: _, ...p } = { ...defaultProject(), ...houseAt(1) }; return p; };
     const raw = (p: object) => parseProject(JSON.parse(JSON.stringify(p)));
     const blank = (p: ReturnType<typeof defaultProject>) => ({ walls: p.walls, openings: p.openings, rooms: p.rooms, low: p.low, roof: p.roof });
     const byId = (l: { id: string }[]) => [...l].sort((a, b) => (a.id < b.id ? -1 : 1));
@@ -152,11 +152,34 @@ describe('saving and sharing', () => {
       expect(p.walls.filter((x) => x.id.startsWith('front')).map((x) => x.id)).toEqual(['front-stucco', 'front', 'front-block']);
       for (const o of p.openings) expect(p.walls.some((x) => x.id === o.wall), o.id).toBe(true);
     });
+    it('keeps what was changed since the second measurements', () => {
+      const old = { ...defaultProject(), ...houseAt(2), plan: 2 }, now = defaultProject(), get = (id: string, q: typeof now) => q.things.find((t) => t.id === id);
+      const same = raw(old);
+      expect(blank(same)).toEqual(blank(now));
+      expect(byId(same.things)).toEqual(byId(now.things));
+      get('hall-tub', old)!.optionId = 'my-tub';
+      old.things.push({ id: 'my-shelf', category: 'Bookcase', optionId: null, x: 310, y: 71, rot: 0, elev: 0, size: { w: 12, d: 8, h: 40 } });
+      old.rooms.find((r) => r.id === 'living')!.cover = { 'front-': { optionId: 'my-paint' } };
+      const extra = { id: 'my-wall', a: [20, 200], b: [80, 200], t: 5.5 } as (typeof old.walls)[number];
+      old.walls.push(extra);
+      const p = raw(old);
+      expect(get('hall-tub', p)).toEqual({ ...get('hall-tub', now), optionId: 'my-tub' });
+      expect(get('my-shelf', p)!.y).toBe(76.25);
+      expect(get('hall-skylight', p)).toBeTruthy();
+      expect(p.walls).toEqual([...now.walls, extra]);
+      expect(p.rooms.find((r) => r.id === 'living')!.cover).toEqual({ 'front-': { optionId: 'my-paint' } });
+      // The bathroom stays as it is when someone has moved its walls.
+      old.walls.find((w) => w.id === 'bath-2')!.t = 6;
+      expect(raw(old).walls).toEqual(old.walls);
+    });
     it('still opens links that were made then', () => {
       const code = compressToEncodedURIComponent(JSON.stringify({ v: 2, n: 'Then', h: { things: { c: { fridge: { optionId: 'x' } } } }, o: [] })), back = decodeShare(code, defaultProject());
       if (!back || back === 'old') throw new Error('unreadable');
       expect(back.project.walls).toEqual(defaultProject().walls);
       expect(back.project.things.find((t) => t.id === 'fridge')!.optionId).toBe('x');
+      const next = decodeShare(compressToEncodedURIComponent(JSON.stringify({ v: 2, p: 2, n: 'Later', h: { things: { x: ['hall-mirror'] } }, o: [] })), defaultProject());
+      if (!next || next === 'old') throw new Error('unreadable');
+      expect(byId(next.project.things)).toEqual(byId(defaultProject().things.filter((t) => t.id !== 'hall-mirror')));
     });
   });
   it('shares the whole house, including products of your own but not your photos', () => {

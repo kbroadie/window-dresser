@@ -20,6 +20,8 @@ export interface CategoryDef {
 }
 
 export const CATEGORIES: CategoryDef[] = [
+  // The height is how far the bottom of the dome is above the ceiling.
+  { name: 'Skylight', group: 'Doors & windows', kind: 'object', unit: 'each', shape: 'skylight', mount: 'ceiling', size: { w: 22.5, d: 22.5, h: 13 }, hints: /sky ?light/ },
   { name: 'Tub surround', group: 'Bath', kind: 'object', unit: 'kit', shape: 'surround', mount: 'wall', size: { w: 60, d: 30, h: 80 }, elev: 16, hints: /tub surround|shower surround|shower wall|surround/ },
   { name: 'Tub door', group: 'Bath', kind: 'object', unit: 'each', shape: 'tubDoor', mount: 'floor', size: { w: 60, d: 2, h: 60 }, elev: 16, hints: /(tub|shower|bathtub).*door/ },
   { name: 'Shower valve', group: 'Bath', kind: 'item', unit: 'each', hints: /rough.?in.*valve|valve.*rough/ },

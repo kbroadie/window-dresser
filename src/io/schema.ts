@@ -5,7 +5,7 @@ import { defaultQty } from '../model/budget';
 import { categoryDef } from '../model/categories';
 import { toHsl } from '../model/color';
 import type { Combo, House, Option, Project, Room, Textures, Thing } from '../model/types';
-import { carry } from './carry';
+import { carry, planOf } from './carry';
 import { fromOld, type OldRoom } from './old';
 import { safeUrl, storeName } from './urls';
 
@@ -156,8 +156,8 @@ const oldSchema = z.object({
 /** True for projects saved before there was a house to walk through. */
 export const isOld = (raw: unknown) => (raw as { version?: unknown } | null)?.version === 1;
 
-/** True for projects that started from the first measurements of the house. */
-export const isRough = (raw: unknown) => { const p = raw as { version?: unknown; plan?: unknown } | null; return p?.version === 2 && p.plan !== PLAN; };
+/** True for projects that started from older measurements of the house. */
+export const isRough = (raw: unknown) => { const p = raw as { version?: unknown; plan?: unknown } | null; return p?.version === 2 && planOf(p.plan) < PLAN; };
 
 export function parseProject(raw: unknown): Project {
   if (isOld(raw)) {
@@ -172,7 +172,7 @@ export function parseProject(raw: unknown): Project {
     })),
   }).parse(raw);
   const combos = p.combos.map((c) => ({ ...compact(c), things: c.things.map(compact) })) as Combo[], house = parseHouse(raw);
-  const now = isRough(raw) ? carry(house, combos) : { house, combos };
+  const now = isRough(raw) ? carry(house, combos, planOf((raw as { plan?: unknown }).plan)) : { house, combos };
   return { ...now.house, ...p, plan: PLAN, catalog: p.catalog.map(parseOption), combos: now.combos };
 }
 

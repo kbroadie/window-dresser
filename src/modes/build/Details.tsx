@@ -43,10 +43,10 @@ function ThingSize({ t }: { t: Thing }) {
       <div className="nums">
         <NumberField lazy required label="Wide" suffix="in." min={0.5} max={600} value={z.w} onChange={(n) => size('w', n)} />
         {t.category !== 'Wall area' && <NumberField lazy required label="Deep" suffix="in." min={0.1} max={600} value={z.d} onChange={(n) => size('d', n)} />}
-        {t.category !== 'Rug' && <NumberField lazy required label="High" suffix="in." min={0.5} max={200} value={z.h} onChange={(n) => size('h', n)} />}
+        {t.category !== 'Rug' && <NumberField lazy required label={t.category === 'Skylight' ? 'Up to the dome' : 'High'} suffix="in." min={0.5} max={200} value={z.h} onChange={(n) => size('h', n)} />}
         {mount !== 'ceiling' && <NumberField lazy required label="Off the floor" suffix="in." max={200} value={t.elev} onChange={(n) => n !== undefined && change((x) => { x.elev = n; }, 'elev')} />}
       </div>
-      {(mount === 'wall' || mount === 'ceiling') && t.category !== 'Wall area' && t.category !== 'Tub surround' && (
+      {(mount === 'wall' || mount === 'ceiling') && !['Wall area', 'Tub surround', 'Skylight'].includes(t.category) && (
         <div className="nums">
           <div className="field"><span className="field-label">How many</span><Stepper label="How many" min={1} max={12} value={t.repeat?.count} auto={1} onChange={(n) => change((x) => { if (!n || n < 2) delete x.repeat; else x.repeat = { count: n, spacing: x.repeat?.spacing ?? Math.max(12, Math.ceil(z.w * 2)) }; }, 'count')} /></div>
           {t.repeat && <NumberField lazy required label="Apart" suffix="in." min={1} max={240} value={t.repeat.spacing} hint="Center to center" onChange={(n) => n && change((x) => { x.repeat!.spacing = n; }, 'apart')} />}
