@@ -1,27 +1,24 @@
 /**
- * Everything here is in real inches and knows nothing about how it is drawn.
+ * The house in real inches. Nothing here knows how it is drawn.
  *
- * N, E, S and W are the top, right, bottom and left of the plan as drawn. `NORTH` in data/rooms.ts says which of them really faces north.
- * Room coordinates: origin at the top left inside corner of the plan, x grows right, y grows down.
- * Wall coordinates: origin at the bottom-left corner as you stand inside facing the wall,
- * x grows to the right, y grows up from the floor.
+ * Plan coordinates: x grows to the right and y grows down the plan as drawn. `NORTH` in data/house.ts says which way really is north.
+ * Heights are measured up from the floor.
  */
 
-export type Side = 'N' | 'E' | 'S' | 'W';
-export const SIDES: Side[] = ['N', 'E', 'S', 'W'];
+export type Pt = [number, number];
 
 export type Unit =
   | 'each' | 'box' | 'case' | 'roll' | 'gallon' | 'kit' | 'allowance' | 'sq ft' | 'linear ft' | 'sheet';
 
 export type Status = 'considering' | 'chosen' | 'ordered' | 'installed';
 
-/** How many units to buy. A number is a fixed count; the others are worked out from room areas. */
+/** How many units to buy. A number is a fixed count; the others are worked out from areas. */
 export type QtyRule = number | 'floorBoxes' | 'coverage';
 
 export type TextureMode = 'seamless' | 'mirror' | 'single';
 
 export type GenKind =
-  | 'terrazzo' | 'limestone' | 'marble' | 'checker' | 'wood' | 'palm' | 'cane' | 'grasscloth' | 'diamond' | 'plaster';
+  | 'terrazzo' | 'limestone' | 'marble' | 'checker' | 'wood' | 'palm' | 'cane' | 'grasscloth' | 'diamond' | 'plaster' | 'carpet' | 'block';
 
 /** A texture drawn by code. Small enough to travel in a share link. */
 export interface GenTexture {
@@ -68,6 +65,8 @@ export interface Option {
   checker?: boolean;
   /** Means "leave this out": costs nothing and draws nothing. */
   isNone?: boolean;
+  /** Built in, to try things with. Not a real product, so it has no price. */
+  sample?: boolean;
   needsDetails?: boolean;
   status: Status;
   tags?: string[];
@@ -78,30 +77,9 @@ export interface Option {
 
 export type Layout = 'grid' | 'half' | 'diagonal' | 'checker';
 
-export type Mount = 'floor' | 'wall' | 'ceiling';
-
-export type Shape =
-  | 'toilet' | 'vanity' | 'tub' | 'tubDoor' | 'trim' | 'faucet' | 'mirror' | 'sconce' | 'fan'
-  | 'cabinetBase' | 'cabinetUpper' | 'sink' | 'fridge' | 'range' | 'hood' | 'dishwasher'
-  | 'washer' | 'dryer' | 'ceilingFan' | 'ceilingLight' | 'box';
-
-export interface WallRect { wall: Side; x: number; y: number; w: number; h: number }
-
-interface SlotBase {
-  id: string;
-  label: string;
-  category: string;
+/** A finish on a floor, wall or ceiling. */
+export interface Cover {
   optionId: string | null;
-  /** A decision that isn't a product. */
-  resolution?: 'keep' | 'none';
-  shortlist?: string[];
-  /** How many of the option's units this slot needs, when it isn't the option's own number. */
-  qty?: number;
-}
-
-export interface SurfaceSlot extends SlotBase {
-  kind: 'surface';
-  surface: 'floor' | 'ceiling' | Side;
   layout?: Layout;
   /** Turn the tile or plank 90 degrees. */
   turned?: boolean;
@@ -109,82 +87,124 @@ export interface SurfaceSlot extends SlotBase {
   altOptionId?: string;
 }
 
-/** Part of one or more walls with its own covering: accent paper, tub surround, backsplash. */
-export interface ZoneSlot extends SlotBase {
-  kind: 'zone';
-  rects: WallRect[];
-  layout?: Layout;
-  turned?: boolean;
+export type Mount = 'floor' | 'wall' | 'ceiling' | 'top';
+
+export type Shape =
+  | 'toilet' | 'vanity' | 'tub' | 'tubDoor' | 'surround' | 'panel' | 'trim' | 'faucet' | 'mirror' | 'sconce' | 'fan'
+  | 'cabinetBase' | 'cabinetUpper' | 'cabinetTall' | 'sink' | 'fridge' | 'range' | 'hood' | 'dishwasher'
+  | 'washer' | 'dryer' | 'ceilingFan' | 'ceilingLight' | 'ledge' | 'box'
+  | 'sofa' | 'armchair' | 'coffeeTable' | 'diningTable' | 'chair' | 'bed' | 'nightstand' | 'dresser' | 'bookcase' | 'desk'
+  | 'tv' | 'rug' | 'plant' | 'floorLamp' | 'tableLamp' | 'curtain' | 'art';
+
+/** Walls run straight along x or y. `a` is always the end with the smaller number. */
+export interface Wall {
+  id: string;
+  a: Pt;
+  b: Pt;
+  /** Thickness. */
+  t: number;
+  /** Unset goes up to the ceiling. */
+  h?: number;
 }
 
-export interface ObjectSlot extends SlotBase {
-  kind: 'object';
-  shape: Shape;
-  mount: Mount;
-  /** Middle of the back edge, in room coordinates. */
-  x: number;
-  y: number;
-  /** 0 = back against the north wall, 90 = east, 180 = south, 270 = west. */
-  rot: 0 | 90 | 180 | 270;
-  /** Height of the bottom edge above the floor. */
-  elev: number;
-  /** Size used until a product supplies its own. */
-  size: { w: number; d: number; h: number };
-  /** Keep the slot's size even when the product has one, for cabinet runs. */
-  fixedSize?: boolean;
-  /** Draw several, centered on the position, for pairs of sconces. */
-  repeat?: { count: number; spacing: number };
-  /** Moves along with this slot. */
-  attachTo?: string;
-  locked?: boolean;
-  /** Left and right swapped, such as a tub with its drain at the other end. */
-  flip?: boolean;
-}
-
-/** Costs money but has no place in the drawing. */
-export interface ItemSlot extends SlotBase { kind: 'item' }
-
-export type Slot = SurfaceSlot | ZoneSlot | ObjectSlot | ItemSlot;
+export type OpeningKind = 'door' | 'slider' | 'closet' | 'window' | 'cased' | 'garage';
 
 export interface Opening {
   id: string;
-  kind: 'door' | 'window' | 'cased';
-  wall: Side;
-  x: number;
+  wall: string;
+  kind: OpeningKind;
+  /** Where it starts, as an x or y on the plan. */
+  at: number;
   w: number;
   h: number;
   sill: number;
+  /** Which end the hinges are on: the smaller number, or the larger. */
+  hinge?: 'lo' | 'hi';
+  /** The side it opens toward: the smaller number, or the larger. */
+  swing?: '-' | '+';
+  /** Goes up with the roof instead of having a level top. */
+  sloped?: boolean;
+  /** Height of a bar across the glass. */
+  rail?: number;
+  optionId?: string | null;
 }
 
-export type RoomType = 'bath' | 'bedroom' | 'living' | 'kitchen' | 'laundry' | 'hall' | 'patio' | 'other';
+/** A level ceiling lower than the roof. */
+export interface LowCeiling { id: string; x0: number; y0: number; x1: number; y1: number; h: number }
+
+/** A butterfly roof: lowest along a line of constant x and rising both ways. Heights are to the underside. */
+export interface Roof { x: number; low: number; left: number; right: number }
+
+export interface Thing {
+  id: string;
+  category: string;
+  /** Null is what is there now. */
+  optionId: string | null;
+  /** Middle of the back edge. */
+  x: number;
+  y: number;
+  /** Degrees clockwise on the plan. At 0 the back is toward the top of it. */
+  rot: number;
+  /** Height of the bottom edge. Ignored for things that hang from the ceiling. */
+  elev: number;
+  /** Used when the product doesn't say. */
+  size: { w: number; d: number; h: number };
+  /** Use this size even when the product has one, for cabinets cut to fit. */
+  custom?: boolean;
+  /** Several of the same, centered on the position, for pairs of lights. */
+  repeat?: { count: number; spacing: number };
+  /** Moves along with this one. */
+  on?: string;
+  /** Left and right swapped, such as a tub with its drain at the other end. */
+  flip?: boolean;
+  locked?: boolean;
+  /** Countertop product. */
+  topId?: string;
+  /** Units to buy for it, when it isn't the product's own number. */
+  qty?: number;
+}
+
+/** A product a room needs that isn't drawn, such as a shower valve. */
+export interface Extra { optionId: string; qty?: number }
+
+export type RoomType = 'bath' | 'bedroom' | 'living' | 'kitchen' | 'laundry' | 'hall' | 'patio' | 'outside' | 'other';
+
+export type NowFloor = 'carpet' | 'tile' | 'vinyl' | 'concrete';
 
 export interface Room {
   id: string;
   name: string;
   type: RoomType;
-  w: number;
-  d: number;
-  ceiling: { low: number; high: number; rise: 'flat' | Side };
-  openings: Opening[];
-  slots: Slot[];
+  /** Corners, along the middle of the walls. Empty for the outside of the house. */
+  shape: Pt[];
+  /** No ceiling. */
+  sky?: boolean;
+  /** What is on the floor today. */
+  now: NowFloor;
+  /** Finishes: 'floor', 'ceiling', 'walls' for all of them, or one wall by its key. */
+  cover: Record<string, Cover>;
+  /** Baseboard product. */
+  trimId?: string;
+  extras: Extra[];
   /** Replace the calculated areas, in square feet. */
   floorSqFt?: number;
   wallSqFt?: number;
   budget?: number;
-  /** Sizes were scaled from a drawing, not measured. */
-  estimated?: boolean;
   notes?: string;
-  /** Position on the house map, in inches. */
-  map: { x: number; y: number; w: number; h: number };
 }
 
-/** A saved set of choices for one room. */
+/** A saved look for one room. */
 export interface Combo {
   id: string;
   roomId: string;
   name: string;
   savedAt: string;
-  room: Room;
+  cover: Room['cover'];
+  trimId?: string;
+  extras: Extra[];
+  things: Thing[];
+  /** A small picture, as a data URL. */
+  shot?: string;
 }
 
 export interface ProductSet { id: string; name: string }
@@ -198,10 +218,19 @@ export interface Settings {
   lastBackup?: string;
 }
 
-export interface Project {
-  version: 1;
-  catalog: Option[];
+/** Everything that makes up the house itself. */
+export interface House {
+  walls: Wall[];
+  openings: Opening[];
   rooms: Room[];
+  low: LowCeiling[];
+  roof: Roof;
+  things: Thing[];
+}
+
+export interface Project extends House {
+  version: 2;
+  catalog: Option[];
   sets: ProductSet[];
   combos: Combo[];
   settings: Settings;
@@ -211,3 +240,13 @@ export interface Project {
 
 export interface StoredTexture { src: string; w: number; h: number }
 export type Textures = Record<string, StoredTexture>;
+
+export type Lookup = (id: string | null | undefined) => Option | undefined;
+
+/** What you can point at. */
+export type Target =
+  | { kind: 'thing'; id: string }
+  | { kind: 'opening'; id: string }
+  | { kind: 'wall'; room: string; face: string }
+  | { kind: 'floor'; room: string }
+  | { kind: 'ceiling'; room: string };

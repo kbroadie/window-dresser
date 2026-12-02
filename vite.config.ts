@@ -14,7 +14,7 @@ export default defineConfig({
       manifest: {
         name: 'Window Dresser',
         short_name: 'Window Dresser',
-        description: 'Choose remodel finishes and fixtures, and see them to scale, room by room.',
+        description: 'Walk through your house in 3D, and try finishes, fixtures and furniture at their real size.',
         display: 'standalone',
         start_url: './',
         scope: './',

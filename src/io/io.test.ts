@@ -95,26 +95,45 @@ describe('saving and sharing', () => {
     const p = defaultProject();
     expect(parseProject(JSON.parse(JSON.stringify(p)))).toEqual(JSON.parse(JSON.stringify(p)));
   });
-  it('round-trips a changed room, including custom products', () => {
+  it('carries a project over from the version before 3D', () => {
+    const surface = (id: string, category: string, where: string, optionId: string | null, more = {}) => ({ id, label: category, category, kind: 'surface', surface: where, optionId, ...more });
+    const old = {
+      version: 1, catalog: [...SEED_OPTIONS, { ...SEED_OPTIONS[0], id: 'mine', name: 'My floor' }], sets: [], combos: [], settings: { ...defaultProject().settings, budget: 12345 }, qtyOverrides: {},
+      rooms: [{
+        id: 'hall-bath', name: 'Blue bath', type: 'bath', w: 110, d: 64, ceiling: { low: 96, high: 96, rise: 'flat' }, openings: [], budget: 900,
+        slots: [
+          surface('floor', 'Floor', 'floor', 'mine', { layout: 'half' }), ...['N', 'E', 'S', 'W'].map((w) => surface(w, 'Wall paint', w, 'paint-reef-green')),
+          { id: 'toilet', label: 'Toilet', category: 'Toilet', kind: 'object', optionId: 'toilet-cadet3', x: 40, y: 0, rot: 0, elev: 0, size: { w: 18, d: 28, h: 30 } },
+          { id: 'install', label: 'Surround install', category: 'Surround install', kind: 'item', optionId: 'install-allowance' },
+        ],
+      }],
+    };
+    const p = parseProject(JSON.parse(JSON.stringify(old))), r = p.rooms.find((x) => x.id === 'hall-bath')!;
+    expect(p.version).toBe(2);
+    expect(p.settings.budget).toBe(12345);
+    expect(r).toMatchObject({ name: 'Blue bath', budget: 900, cover: { floor: { optionId: 'mine', layout: 'half' }, walls: { optionId: 'paint-reef-green' } }, extras: [{ optionId: 'install-allowance' }] });
+    expect(p.things.find((t) => t.id === 'hall-toilet')!.optionId).toBe('toilet-cadet3');
+  });
+  it('shares the whole house, including products of your own but not your photos', () => {
     const p = defaultProject();
-    const r = p.rooms[0];
-    r.w = 140;
-    r.slots.find((s) => s.id === 'mirror')!.optionId = 'mirror-forclover';
-    r.slots.find((s) => s.id === 'toilet')!.optionId = null;
-    r.slots = r.slots.filter((s) => s.id !== 'hardware');
     p.catalog.push({ ...SEED_OPTIONS[0], id: 'mine', name: 'My floor', textureId: 'private-photo', status: 'considering' });
-    r.slots.find((s) => s.id === 'floor')!.optionId = 'mine';
-    const back = decodeShare(encodeShare(p, r, 'Option B'))!;
+    p.rooms.find((r) => r.id === 'living')!.cover.floor = { optionId: 'mine' };
+    p.things.find((t) => t.id === 'primary-vanity')!.x += 3;
+    p.things = p.things.filter((t) => t.id !== 'hall-mirror');
+    const back = decodeShare(encodeShare(p, 'Option B'), defaultProject());
+    if (!back || back === 'old') throw new Error('unreadable');
     expect(back.name).toBe('Option B');
-    expect(back.room).toEqual(JSON.parse(JSON.stringify(r)));
-    const mine = back.options.find((o) => o.id === 'mine')!;
+    expect(back.project.rooms).toEqual(p.rooms);
+    expect(back.project.things).toEqual(p.things);
+    expect(back.project.walls).toEqual(p.walls);
+    const mine = back.project.catalog.find((o) => o.id === 'mine')!;
     expect(mine.name).toBe('My floor');
     expect(mine.textureId).toBeUndefined();
   });
   it('keeps the link short enough to text and shrugs off junk', () => {
     const p = defaultProject();
-    expect(encodeShare(p, p.rooms[0]).length).toBeLessThan(200);
-    expect(decodeShare('not-a-real-code')).toBeNull();
+    expect(encodeShare(p, 'x').length).toBeLessThan(200);
+    expect(decodeShare('not-a-real-code', p)).toBeNull();
   });
 });
 

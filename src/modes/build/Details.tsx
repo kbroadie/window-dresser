@@ -1,0 +1,70 @@
+import { WALL_AREA } from '../../model/categories';
+import { useMemo } from 'react';
+import { Icon, IconButton, NumberField, Stepper } from '../../components/ui';
+import { makeLookup } from '../../model/budget';
+import { middle, mountOf, thingSize } from '../../model/things';
+import type { Opening, Thing } from '../../model/types';
+import { useStore } from '../../store';
+
+/** Exact numbers for whatever is picked, and its product's page. */
+export function Details({ thing, opening, onClose }: { thing?: Thing; opening?: Opening; onClose: () => void }) {
+  const catalog = useStore((s) => s.project.catalog), lookup = useMemo(() => makeLookup(catalog), [catalog]);
+  const { open } = useStore.getState();
+  const option = lookup(thing?.optionId ?? opening?.optionId);
+  return (
+    <div className="details" role="group" aria-label="Size and details">
+      <div className="details-head">
+        <h2>Size</h2>
+        <span className="icons">
+          {option?.url && <a className="icon-btn" href={option.url} target="_blank" rel="noopener noreferrer" aria-label={`Open at ${option.store}`} title={`Open at ${option.store}`}><Icon name="link" size={18} /></a>}
+          {option && !option.sample && <IconButton icon="edit" label={`Edit ${option.name}`} onClick={() => open({ kind: 'edit', id: option.id })} />}
+          {option && !option.sample && <IconButton icon="rooms" label="Use in other rooms" onClick={() => open({ kind: 'apply', id: option.id })} />}
+          <IconButton icon="close" label="Close" onClick={onClose} />
+        </span>
+      </div>
+      {thing && <ThingSize t={thing} />}
+      {opening && <OpeningSize o={opening} />}
+    </div>
+  );
+}
+
+function ThingSize({ t }: { t: Thing }) {
+  const catalog = useStore((s) => s.project.catalog), lookup = useMemo(() => makeLookup(catalog), [catalog]);
+  const { edit } = useStore.getState(), option = lookup(t.optionId), z = thingSize(t, option), mount = mountOf(t), own = t.custom && t.category !== WALL_AREA && option && (option.sizeIn || option.depthIn);
+  const change = (f: (x: Thing) => void, key: string) => edit((p) => f(p.things.find((x) => x.id === t.id)!), `size-${t.id}-${key}`);
+  const size = (k: 'w' | 'd' | 'h', n: number | undefined) => n && n !== z[k] && change((x) => {
+    const keep = middle(x, z.d);
+    x.size = { ...z, [k]: n }; x.custom = true;
+    // Something in the open grows from its middle, and something on a wall grows away from it.
+    if (k === 'd' && mount === 'ceiling') { const m = middle(x, n); x.x += keep.x - m.x; x.y += keep.y - m.y; }
+  }, k);
+  return (
+    <>
+      <div className="nums">
+        <NumberField lazy required label="Wide" suffix="in." min={0.5} max={600} value={z.w} onChange={(n) => size('w', n)} />
+        {t.category !== 'Wall area' && <NumberField lazy required label="Deep" suffix="in." min={0.1} max={600} value={z.d} onChange={(n) => size('d', n)} />}
+        {t.category !== 'Rug' && <NumberField lazy required label="High" suffix="in." min={0.5} max={200} value={z.h} onChange={(n) => size('h', n)} />}
+        {mount !== 'ceiling' && <NumberField lazy required label="Off the floor" suffix="in." max={200} value={t.elev} onChange={(n) => n !== undefined && change((x) => { x.elev = n; }, 'elev')} />}
+      </div>
+      {(mount === 'wall' || mount === 'ceiling') && t.category !== 'Wall area' && t.category !== 'Tub surround' && (
+        <div className="nums">
+          <div className="field"><span className="field-label">How many</span><Stepper label="How many" min={1} max={12} value={t.repeat?.count} auto={1} onChange={(n) => change((x) => { if (!n || n < 2) delete x.repeat; else x.repeat = { count: n, spacing: x.repeat?.spacing ?? Math.max(12, Math.ceil(z.w * 2)) }; }, 'count')} /></div>
+          {t.repeat && <NumberField lazy required label="Apart" suffix="in." min={1} max={240} value={t.repeat.spacing} hint="Center to center" onChange={(n) => n && change((x) => { x.repeat!.spacing = n; }, 'apart')} />}
+        </div>
+      )}
+      {own && <button className="btn" onClick={() => change((x) => { delete x.custom; }, 'own')}><Icon name="undo" size={16} /> Use the product's own size</button>}
+    </>
+  );
+}
+
+function OpeningSize({ o }: { o: Opening }) {
+  const { edit } = useStore.getState();
+  const change = (f: (x: Opening) => void, key: string) => edit((p) => f(p.openings.find((x) => x.id === o.id)!), `size-${o.id}-${key}`);
+  return (
+    <div className="nums">
+      <NumberField lazy required label="Wide" suffix="in." min={6} max={400} value={o.w} onChange={(n) => n && change((x) => { x.at += (x.w - n) / 2; x.w = n; }, 'w')} />
+      {!o.sloped && <NumberField lazy required label="High" suffix="in." min={6} max={140} value={o.h} onChange={(n) => n && change((x) => { x.h = n; }, 'h')} />}
+      {o.kind === 'window' && <NumberField lazy required label="Off the floor" suffix="in." max={130} value={o.sill} onChange={(n) => n !== undefined && change((x) => { x.sill = n; }, 'sill')} />}
+    </div>
+  );
+}

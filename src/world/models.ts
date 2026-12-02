@@ -1,0 +1,313 @@
+import * as THREE from 'three';
+import { lightness, shade } from '../model/color';
+import { shapeOf } from '../model/things';
+import type { Lookup, Option, Shape, Textures, Thing } from '../model/types';
+import { Kit, type Hole } from './kit';
+import { NOW_WALL, type Materials } from './materials';
+
+/** Every fixture and piece of furniture, built to its real size. The back is at z 0, the front at z d, and x 0 is the middle. */
+
+export interface Look {
+  mats: Materials;
+  textures: Textures;
+  lookup: Lookup;
+  option?: Option;
+  top?: Option;
+  /** Sinks let into the top, in the thing's own inches. */
+  holes: Hole[];
+}
+
+const PORCELAIN = 'hsl(45, 18%, 95%)', CHROME = 'hsl(205, 5%, 78%)', STEEL = 'hsl(205, 4%, 70%)', DARK = 'hsl(215, 6%, 13%)', BRASS = 'hsl(41, 50%, 56%)';
+
+/** What is there today, by shape. */
+const TODAY: Partial<Record<Shape, string>> = {
+  vanity: 'hsl(35, 22%, 82%)', cabinetBase: 'hsl(40, 16%, 88%)', cabinetUpper: 'hsl(40, 16%, 88%)', cabinetTall: 'hsl(40, 16%, 88%)', ledge: 'hsl(38, 18%, 84%)', fridge: 'hsl(45, 8%, 92%)', range: 'hsl(45, 8%, 92%)', hood: 'hsl(45, 8%, 92%)',
+  faucet: CHROME, trim: CHROME, mirror: CHROME, sconce: CHROME, sink: STEEL, ceilingFan: 'hsl(40, 12%, 90%)', ceilingLight: 'hsl(45, 12%, 94%)', surround: 'hsl(40, 14%, 90%)',
+};
+const METAL = new Set<Shape>(['faucet', 'trim', 'sconce', 'floorLamp', 'ceilingLight']);
+
+/** Doors or drawers across a width, each close to a target size. */
+const across = (w: number, target: number) => { const n = Math.max(1, Math.round(w / target)), each = w / n; return Array.from({ length: n }, (_, i) => ({ x: -w / 2 + each * (i + 0.5), w: each, i, n })); };
+
+export function buildThing(t: Thing, size: { w: number; d: number; h: number }, look: Look): THREE.Group {
+  const one = build(t, size, look);
+  if (!t.repeat || t.repeat.count < 2) return one;
+  const out = new THREE.Group();
+  for (let i = 0; i < t.repeat.count; i++) { const c = i ? one.clone() : one; c.position.x = (i - (t.repeat.count - 1) / 2) * t.repeat.spacing; out.add(c); }
+  return out;
+}
+
+function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mats, textures, option, top, holes }: Look): THREE.Group {
+  const k = new Kit(), shape = shapeOf(t), color = option?.swatch ?? TODAY[shape] ?? PORCELAIN;
+  if (option?.isNone) return new THREE.Group();
+  const flat = (c: string, rough = 0.55, metal = 0) => mats.flat(c, rough, metal), both = { side: THREE.DoubleSide };
+  const white = mats.flat(shape === 'toilet' || shape === 'tub' ? color : PORCELAIN, 0.14, 0, both), chrome = flat(CHROME, 0.16, 1), steel = flat(STEEL, 0.34, 0.9), dark = flat(DARK, 0.35), brass = flat(BRASS, 0.26, 0.95), black = flat(DARK, 0.08);
+  const face = option && (option.gen || option.textureId) ? mats.product(option, textures, {}, undefined, 'plain') : METAL.has(shape) ? flat(color, 0.24, 0.95) : flat(color, 0.5);
+  const body = flat(color, 0.5), deeper = flat(shade(color, -9), 0.6), legs = flat(option?.gen?.kind === 'wood' ? shade(color, -6) : 'hsl(24, 34%, 28%)', 0.5);
+  const metal = (c = color) => flat(c, 0.3, 0.75);
+  const counter = top ? mats.product(top, textures) : undefined;
+  /** A door or drawer front, standing a little proud. */
+  const front = (x: number, y: number, fw: number, fh: number, z: number, m: THREE.Material = face) => k.box(m, fw - 0.3, fh - 0.3, 0.75, x, y + 0.15, z + 0.37);
+  const pull = (x: number, y: number, z: number, tall = true) => (tall ? k.rod(brass, 0.22, [x, y - 2, z + 1.6], [x, y + 2, z + 1.6]).rod(brass, 0.18, [x, y - 1.7, z + 0.6], [x, y - 1.7, z + 1.6]).rod(brass, 0.18, [x, y + 1.7, z + 0.6], [x, y + 1.7, z + 1.6]) : k.rod(brass, 0.22, [x - 2, y, z + 1.6], [x + 2, y, z + 1.6]).rod(brass, 0.18, [x - 1.7, y, z + 0.6], [x - 1.7, y, z + 1.6]).rod(brass, 0.18, [x + 1.7, y, z + 0.6], [x + 1.7, y, z + 1.6]));
+  /** Sides, back and bottom, left open on top for a sink. */
+  const carcass = (cw: number, ch: number, cd: number, y: number, z0 = 0, m: THREE.Material = body) => k.box(m, 0.75, ch, cd, -cw / 2 + 0.375, y, z0 + cd / 2).box(m, 0.75, ch, cd, cw / 2 - 0.375, y, z0 + cd / 2).box(m, cw - 1.5, ch, 0.5, 0, y, z0 + 0.25).box(m, cw - 1.5, 0.75, cd, 0, y, z0 + cd / 2).box(m, cw - 1.5, ch, 0.5, 0, y, z0 + cd - 0.25);
+  const splayed = (x: number, z: number, y: number, lean = 1.6) => k.rod(legs, 0.5, [x + Math.sign(x) * lean * 0.5, 0, z + (z > d / 2 ? lean : -lean) * 0.4], [x, y, z], 0.85);
+  const fourLegs = (y: number, inX = 3, inZ = 3) => { for (const x of [-w / 2 + inX, w / 2 - inX]) for (const z of [inZ, d - inZ]) splayed(x, z, y); };
+
+  switch (shape) {
+    case 'toilet': {
+      const tank = h * 0.5, zc = d * 0.62, rx = w * 0.41, rz = d * 0.36;
+      k.soft(white, w * 0.96, tank - 1.6, 7.5, 0, h - tank, 4, 1.4).soft(white, w, 1.7, 8.4, 0, h - 1.7, 4.3, 0.7);
+      k.turned(white, [[rx * 0.62, 0], [rx * 0.6, 1], [rx * 0.5, 4], [rx * 0.56, 8], [rx * 0.9, h * 0.43], [rx, h * 0.5], [rx * 0.98, h * 0.52], [rx * 0.76, h * 0.52], [rx * 0.6, h * 0.42], [0.1, h * 0.34]], 0, 0, zc, rz / rx);
+      k.box(white, rx * 1.1, h * 0.47, d * 0.34, 0, 0, d * 0.26);
+      k.turned(white, [[0.1, 0], [rx * 1.02, 0], [rx * 1.04, 0.5], [rx, 1.1], [0.1, 1.3]], 0, h * 0.525, zc, rz / rx);
+      k.rod(chrome, 0.3, [-w * 0.36, h - 4, 7.6], [-w * 0.36, h - 4, 8.8]).rod(chrome, 0.25, [-w * 0.36, h - 4, 8.8], [-w * 0.22, h - 4.5, 8.8]);
+      break;
+    }
+    case 'vanity': {
+      const foot = Math.min(6, h * 0.18), slab = 1.2, ch = h - foot - slab, cw = w - 1, cd = d - 1;
+      const basin: Hole = holes[0] ?? { x: 0, z: d * 0.54, w: Math.min(17, w * 0.62), d: Math.min(12, d * 0.58), r: 5 };
+      carcass(cw, ch, cd - 0.8, foot);
+      for (const c of across(cw - 1, 14)) { front(c.x, foot + 0.6, c.w, ch - 1.2, cd - 0.8); pull(c.x + (c.n === 1 || c.i < c.n / 2 ? 1 : -1) * (c.w / 2 - 1.8), foot + ch * 0.68, cd - 0.8); }
+      for (const x of [-cw / 2 + 2, cw / 2 - 2]) for (const z of [2, cd - 2.5]) splayed(x, z, foot, 0.6);
+      k.slab(counter ?? white, w, slab, d, 0, h - slab, d / 2, 0.3, [basin]).bowl(white, basin, h - 0.05, 5.5);
+      k.box(counter ?? white, w, 2.6, 0.7, 0, h, 0.35).post(chrome, 0.8, 0.8, 0.15, basin.x, h - 5.5, basin.z);
+      break;
+    }
+    case 'tub': {
+      const rim = { x: 0, z: d / 2, w: w - 5.5, d: d - 6, r: 9 }, end = t.flip ? -1 : 1;
+      k.slab(white, w, 1.4, d, 0, h - 1.4, d / 2, 1, [rim]).bowl(white, rim, h - 0.1, Math.min(h - 2, 14), 0.86);
+      k.box(white, w, h - 1.2, 0.8, 0, 0, d - 0.5).box(white, 0.8, h - 1.2, d - 0.2, -w / 2 + 0.4, 0, d / 2).box(white, 0.8, h - 1.2, d - 0.2, w / 2 - 0.4, 0, d / 2);
+      k.post(chrome, 1.2, 1.2, 0.15, end * (w / 2 - 12), h - Math.min(h - 2, 14) + 0.02, d / 2);
+      break;
+    }
+    case 'tubDoor': {
+      const g = mats.flat(option ? shade(option.swatch, 0) : 'hsl(183, 30%, 90%)', 0.05, 0, { transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide });
+      k.box(chrome, w, 1.2, 2, 0, h - 1.2, d / 2).box(chrome, w, 0.7, 2, 0, 0, d / 2).box(chrome, 0.9, h, 1.6, -w / 2 + 0.45, 0, d / 2).box(chrome, 0.9, h, 1.6, w / 2 - 0.45, 0, d / 2);
+      k.box(g, w * 0.53, h - 2, 0.3, -w * 0.23, 0.8, d / 2 - 0.5).box(g, w * 0.53, h - 2, 0.3, w * 0.23, 0.8, d / 2 + 0.5);
+      k.rod(chrome, 0.4, [-w * 0.1, h * 0.52, d / 2 - 1.8], [-w * 0.4, h * 0.52, d / 2 - 1.8]).rod(chrome, 0.4, [w * 0.1, h * 0.52, d / 2 + 1.8], [w * 0.4, h * 0.52, d / 2 + 1.8]);
+      break;
+    }
+    case 'surround': {
+      const m = option ? mats.product(option, textures) : flat(color, 0.3);
+      k.box(m, w, h, 0.35, 0, 0, 0.18).box(m, 0.35, h, d, -w / 2 + 0.18, 0, d / 2).box(m, 0.35, h, d, w / 2 - 0.18, 0, d / 2);
+      break;
+    }
+    case 'panel': k.box(option ? mats.product(option, textures) : mats.product(NOW_WALL, textures), w, h, 0.2, 0, 0, 0.12); break;
+    case 'trim': {
+      const y = h - 2;
+      k.rod(face, 0.45, [0, y, 0.2], [0, y, 0.6], 1.1).pipe(face, 0.36, [[0, y, 0], [0, y + 1.2, d * 0.45], [0, y, d * 0.8], [0, y - 2, d * 1.05]]).rod(face, 0.7, [0, y - 1.6, d], [0, y - 4, d * 1.25], 2.4);
+      k.rod(face, 3.1, [0, h * 0.34, 0], [0, h * 0.34, 0.5]).rod(face, 0.9, [0, h * 0.34, 0.4], [0, h * 0.34, 2.4]).rod(face, 0.3, [0, h * 0.34, 2.1], [0, h * 0.34 - 3, 2.5]);
+      k.rod(face, 1.1, [0, 1.4, 0], [0, 1.2, d * 0.95]);
+      break;
+    }
+    case 'faucet':
+      if (h > 10) k.post(face, 0.9, 1.1, 1, 0, 0, 1.6).pipe(face, 0.5, [[0, 0.5, 1.6], [0, h * 0.7, 1.6], [0, h - 0.5, d * 0.4], [0, h * 0.85, d * 0.85], [0, h * 0.58, d * 0.95]]).rod(face, 0.34, [0.8, 3, 1.6], [3, 4.5, 1.6]);
+      else {
+        k.post(face, 0.85, 1, 0.5, 0, 0, 1).pipe(face, 0.42, [[0, 0.3, 1], [0, h * 0.75, 1.1], [0, h - 0.4, d * 0.5], [0, h * 0.62, d]]);
+        for (const x of [-w / 2 + 0.6, w / 2 - 0.6]) k.post(face, 0.6, 0.8, 1.6, x, 0, 1).rod(face, 0.24, [x, 1.7, 1], [x + Math.sign(x) * 1.2, 2.1, 1.3]);
+      }
+      break;
+    case 'mirror': {
+      const glass = flat('hsl(200, 8%, 92%)', 0.03, 1), round = option && /round|circle|oval|sunburst|starburst/i.test(option.name) ;
+      if (round) k.add(face, new THREE.CylinderGeometry(1, 1, d, 48).rotateX(Math.PI / 2).scale(w / 2, h / 2, 1).translate(0, h / 2, d / 2)).add(glass, new THREE.CylinderGeometry(1, 1, 0.2, 48).rotateX(Math.PI / 2).scale(w / 2 - 0.8, h / 2 - 0.8, 1).translate(0, h / 2, d + 0.02));
+      else k.slabUp(face, w, h, d, 0, 0, 0, option ? 2 : 0.3).slabUp(glass, w - 1.5, h - 1.5, 0.1, 0, 0.75, d, option ? 1.4 : 0.2);
+      break;
+    }
+    case 'sconce': {
+      k.rod(face, Math.min(2.4, w * 0.35), [0, h * 0.4, 0], [0, h * 0.4, 0.7]).rod(face, 0.35, [0, h * 0.4, 0.5], [0, h * 0.4, d * 0.55]).post(face, 0.9, 0.9, 1, 0, h * 0.34, d * 0.55);
+      if (w > 14) for (const x of [-w * 0.35, 0, w * 0.35]) k.ball(mats.glow(), 2.3, 2.3, 2.3, x, h * 0.6, d * 0.55).rod(face, 0.4, [-w * 0.35, h * 0.4, d * 0.55], [w * 0.35, h * 0.4, d * 0.55]);
+      else k.ball(mats.glow(), w * 0.42, Math.min(h * 0.3, w * 0.5), w * 0.42, 0, h * 0.64, d * 0.55);
+      break;
+    }
+    case 'fan': {
+      k.soft(body, w, 0.8, d, 0, 0, d / 2, 0.35);
+      for (let z = 2; z < d - 1.5; z += 1.1) k.box(dark, w - 3, 0.1, 0.35, 0, -0.04, z);
+      break;
+    }
+    case 'cabinetBase': {
+      const kick = 4, slab = 1.5, ch = h - kick - slab, cd = d - 1;
+      k.box(dark, w, kick, cd - 3, 0, 0, (cd - 3) / 2);
+      carcass(w, ch, cd - 0.8, kick);
+      const drawer = Math.min(6.5, ch * 0.25);
+      for (const c of across(w, 18)) {
+        front(c.x, h - slab - drawer, c.w, drawer, cd - 0.8); pull(c.x, h - slab - drawer / 2, cd - 0.8, false);
+        front(c.x, kick + 0.2, c.w, ch - drawer - 0.2, cd - 0.8); pull(c.x + (c.n === 1 || c.i % 2 === 0 ? 1 : -1) * (c.w / 2 - 1.8), h - slab - drawer - 4, cd - 0.8);
+      }
+      const m = counter ?? flat('hsl(38, 18%, 84%)', 0.35);
+      k.slab(m, w, slab, d, 0, h - slab, d / 2, 0.15, holes).box(m, w, 4, 0.75, 0, h, 0.375);
+      break;
+    }
+    case 'ledge': k.slab(counter ?? flat(color, 0.35), w, h, d, 0, 0, d / 2, 0.6); break;
+    case 'cabinetUpper': {
+      k.box(body, w, h, d - 0.8, 0, 0, (d - 0.8) / 2);
+      for (const c of across(w, 16)) { front(c.x, 0, c.w, h, d - 0.8); pull(c.x + (c.n === 1 || c.i % 2 === 0 ? 1 : -1) * (c.w / 2 - 1.8), h > 16 ? 4 : h / 2, d - 0.8); }
+      break;
+    }
+    case 'cabinetTall': {
+      k.box(dark, w, 4, d - 4, 0, 0, (d - 4) / 2).box(body, w, h - 4, d - 0.8, 0, 4, (d - 0.8) / 2);
+      for (const c of across(w, 20)) { front(c.x, 4, c.w, (h - 4) * 0.62, d - 0.8); front(c.x, 4 + (h - 4) * 0.62, c.w, (h - 4) * 0.38, d - 0.8); for (const y of [0.48, 0.74]) pull(c.x + (c.n === 1 || c.i % 2 === 0 ? 1 : -1) * (c.w / 2 - 1.8), h * y, d - 0.8); }
+      break;
+    }
+    case 'sink': {
+      const m = option && lightness(color) > 85 ? mats.flat(color, 0.15, 0, both) : mats.flat(color, 0.28, 0.9, both), two = w > 28;
+      const bowls: Hole[] = (two ? [-1, 1] : [0]).map((s) => ({ x: (s * w) / 4, z: d / 2 + 0.6, w: (two ? w / 2 : w) - 2.2, d: d - 4.5, r: 2.5 }));
+      k.slab(m, w, 0.35, d, 0, 0, d / 2, 1.5, bowls);
+      for (const b of bowls) k.bowl(m, b, 0.3, 7.5, 0.94).post(dark, 1.5, 1.5, 0.1, b.x, -7.3, b.z);
+      break;
+    }
+    case 'fridge': {
+      const split = h * 0.66, m = option ? (/steel|silver|gray/i.test(option.name + option.swatch) || lightness(color) < 80 && lightness(color) > 55 ? metal() : flat(color, 0.35)) : flat(color, 0.4);
+      k.box(dark, w - 1, 2, d - 4, 0, 0, (d - 4) / 2).box(m, w, h - 2.5, d - 3.2, 0, 2, (d - 3.2) / 2).soft(m, w, h - split - 0.6, 2.8, 0, split + 0.3, d - 1.5, 0.6).soft(m, w, split - 2.4, 2.8, 0, 2, d - 1.5, 0.6);
+      k.rod(steel, 0.45, [-w / 2 + 2.5, split + 3, d + 1.2], [-w / 2 + 2.5, Math.min(h - 3, split + 15), d + 1.2]).rod(steel, 0.45, [-w / 2 + 2.5, split - 3, d + 1.2], [-w / 2 + 2.5, split - 22, d + 1.2]);
+      break;
+    }
+    case 'range': {
+      const m = option && lightness(color) < 80 ? metal() : flat(color, 0.35);
+      k.box(dark, w, 3, d - 3, 0, 0, (d - 3) / 2).box(m, w, h - 3.6, d - 1.5, 0, 3, (d - 1.5) / 2).box(black, w, 0.5, d - 0.5, 0, h - 0.6, (d - 0.5) / 2).box(m, w, 5, 1.6, 0, h, 0.8);
+      for (const x of [-w * 0.24, w * 0.24]) for (const [z, r] of [[d * 0.3, 3.2], [d * 0.7, 4.1]] as const) k.add(flat('hsl(215, 5%, 34%)', 0.4), new THREE.RingGeometry(r - 0.25, r, 32).rotateX(-Math.PI / 2).translate(x, h - 0.07, z));
+      k.box(m, w - 0.6, h * 0.56, 1.4, 0, 8, d - 0.9).box(black, w * 0.6, h * 0.26, 0.2, 0, 8 + h * 0.16, d - 0.15).box(m, w - 0.6, 4.6, 1.4, 0, 3, d - 0.9);
+      k.rod(steel, 0.42, [-w / 2 + 3, 8 + h * 0.5, d + 1.2], [w / 2 - 3, 8 + h * 0.5, d + 1.2]);
+      for (const x of [-0.38, -0.2, 0, 0.2, 0.38]) k.rod(dark, 0.8, [x * w, h - 3.4, d - 1.2], [x * w, h - 3.4, d + 0.3]);
+      break;
+    }
+    case 'hood': {
+      const m = option ? metal() : flat(color, 0.4);
+      if (h < 12) k.box(m, w, h * 0.5, d, 0, 0, d / 2).box(m, w, h * 0.5, d * 0.7, 0, h * 0.5, d * 0.35);
+      else k.box(m, w, 2, d, 0, 0, d / 2).box(m, Math.min(12, w * 0.4), h - 2, Math.min(11, d * 0.6), 0, 2, Math.min(11, d * 0.6) / 2).box(m, w * 0.7, 2.4, d * 0.78, 0, 2, d * 0.39).box(m, w * 0.52, 2, d * 0.66, 0, 4.4, d * 0.33);
+      k.box(dark, w - 3, 0.1, d - 3, 0, -0.05, d / 2);
+      break;
+    }
+    case 'dishwasher': {
+      const m = option && lightness(color) < 80 ? metal() : flat(color, 0.35);
+      k.box(dark, w, 4, d - 3, 0, 0, (d - 3) / 2).box(m, w, h - 4, d - 1, 0, 4, (d - 1) / 2).box(m, w - 0.4, h - 4.4, 1.2, 0, 4.2, d - 0.6).rod(steel, 0.42, [-w / 2 + 3, h - 3.5, d + 1.2], [w / 2 - 3, h - 3.5, d + 1.2]);
+      break;
+    }
+    case 'washer': case 'dryer': {
+      const m = flat(color, 0.3), y = h * 0.46, r = w * 0.31;
+      k.soft(m, w, h - 0.5, d - 0.6, 0, 0.5, (d - 0.6) / 2, 0.8).box(dark, w - 2, h * 0.11, 0.3, 0, h * 0.85, d - 0.55);
+      const ring = (m2: THREE.Material, r1: number, r2: number, z: number, deep: number) => k.add(m2, new THREE.CylinderGeometry(r1, r2, deep, 40).rotateX(Math.PI / 2).translate(0, y, z));
+      ring(steel, r, r + 0.8, d - 0.2, 1); ring(shape === 'washer' ? black : flat('hsl(210, 5%, 30%)', 0.2), r - 1.5, r - 1.5, d + 0.2, 0.5);
+      k.rod(steel, 1.6, [w * 0.3, h * 0.905, d - 0.5], [w * 0.3, h * 0.905, d + 0.5]);
+      break;
+    }
+    case 'ceilingFan': {
+      const r = w / 2, y = h * 0.28, blade = option ? face : flat('hsl(30, 22%, 62%)', 0.6);
+      k.post(metal(option ? 'hsl(38, 14%, 50%)' : color), 2.6, 3, 1.6, 0, h - 1.6, d / 2).rod(metal(option ? 'hsl(38, 14%, 50%)' : color), 0.5, [0, h - 1.6, d / 2], [0, y + 3, d / 2]).turned(metal(option ? 'hsl(38, 14%, 50%)' : color), [[0.1, 0], [3.4, 0.3], [4.2, 2], [3.6, 4], [0.1, 4.6]], 0, y - 1, d / 2);
+      for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2, g = new THREE.BoxGeometry(r - 5, 0.35, 5.2).rotateX(0.2).translate(5 + (r - 5) / 2, y + 1.6, 0).rotateY(a).translate(0, 0, d / 2); k.add(blade, g); }
+      k.ball(mats.glow(), 3.4, 2.2, 3.4, 0, y - 1.2, d / 2);
+      break;
+    }
+    case 'ceilingLight': {
+      const c = d / 2, r = w / 2;
+      if (!option || h < 9) k.post(option ? face : flat(color, 0.5), r, r, 0.8, 0, h - 0.8, c).turned(mats.glow('hsl(42, 70%, 92%)', 0.8), [0, 0.14, 0.3, 0.45, 0.6, 0.75, 0.9, 1].map((q): [number, number] => [Math.max(0.1, r * 0.94 * Math.sin((q * Math.PI) / 2)), (h - 0.8) * (1 - Math.cos((q * Math.PI) / 2))]), 0, 0, c);
+      else {
+        const globe = /globe|ball|sphere/i.test(option.name), cord = h * (globe ? 0.42 : 0.5);
+        k.post(face, 2.2, 2.4, 0.8, 0, h - 0.8, c).rod(dark, 0.14, [0, h - 0.8, c], [0, h - cord, c]);
+        if (globe) k.ball(mats.glow('hsl(42, 70%, 92%)', 0.8), r, (h - cord) / 2, r, 0, (h - cord) / 2, c).post(face, 1.2, 1.4, 1.4, 0, h - cord - 1, c);
+        else k.turned(mats.flat(color, 0.6, 0, both), [[r, 0], [r * 0.94, (h - cord) * 0.25], [r * 0.6, (h - cord) * 0.62], [r * 0.15, (h - cord) * 0.9], [0.1, h - cord]], 0, 0, c).ball(mats.glow(), r * 0.2, r * 0.2, r * 0.2, 0, (h - cord) * 0.3, c);
+      }
+      break;
+    }
+    case 'sofa': case 'armchair': {
+      const foot = 5.5, arm = Math.min(6, w * 0.16), seat = Math.min(17, h * 0.53), back = 7.5, inner = w - arm * 2;
+      fourLegs(foot + 0.5, 4, 4);
+      k.soft(body, w - 1, seat - foot - 4, d - 2, 0, foot, d / 2, 1.2).soft(body, w - 1, h - foot - 1, 5, 0, foot, 3, 1.6, -0.06);
+      for (const x of [-1, 1]) k.soft(body, arm, h * 0.7 - foot, d - 2, x * (w / 2 - arm / 2), foot, d / 2, 1.8);
+      for (const c of across(inner, 27)) k.soft(deeper, c.w - 0.5, 5, d - back - 1, c.x, seat - 4.4, back + (d - back) / 2, 1.8).soft(deeper, c.w - 0.6, h - seat, 5, c.x, seat - 0.4, back - 0.5, 2, -0.16);
+      break;
+    }
+    case 'bed': {
+      const y = 11, mattress = 10, sheet = flat('hsl(44, 22%, 93%)', 0.9), cloth = flat(option ? 'hsl(184, 20%, 52%)' : 'hsl(40, 14%, 80%)', 0.95);
+      k.box(face, w, h, 1.8, 0, 0, 0.9).box(face, w, 6, 1.4, 0, y - 5, d - 0.7).box(face, 1.4, 6, d - 2, -w / 2 + 0.7, y - 5, d / 2).box(face, 1.4, 6, d - 2, w / 2 - 0.7, y - 5, d / 2);
+      for (const x of [-w / 2 + 3, w / 2 - 3]) splayed(x, d - 5, y - 4);
+      k.soft(sheet, w - 3, mattress, d - 5, 0, y - 1, d / 2 + 0.3, 2.4).soft(cloth, w - 1.6, mattress - 1.5, d * 0.66, 0, y + 0.4, d * 0.66 - 1, 2.6);
+      for (const c of across(w - 6, 28)) k.soft(sheet, c.w - 2, 5, 15, c.x, y + mattress - 1.6, 11, 2.4, 0.22);
+      break;
+    }
+    case 'coffeeTable': case 'diningTable': case 'desk': {
+      const slab = shape === 'coffeeTable' ? 1.3 : 1.2;
+      k.slab(face, w, slab, d, 0, h - slab, d / 2, shape === 'desk' ? 0.6 : Math.min(4, d * 0.16));
+      if (shape !== 'coffeeTable') k.box(deeper, w - 8, 2.4, d - 6, 0, h - slab - 2.4, d / 2);
+      fourLegs(h - slab, Math.min(5, w * 0.1), Math.min(4, d * 0.16));
+      if (shape === 'desk') { k.box(body, w * 0.34, 5, d - 3, w * 0.28, h - slab - 5, d / 2); front(w * 0.28, h - slab - 5, w * 0.34, 5, d - 1.6); pull(w * 0.28, h - slab - 2.6, d - 1.6, false); }
+      break;
+    }
+    case 'chair': {
+      const seat = h * 0.55;
+      fourLegs(seat, 2.4, 2.4);
+      k.soft(flat(option?.gen ? 'hsl(34, 22%, 72%)' : color, 0.9), w - 1, 2.2, d - 2, 0, seat - 0.4, d / 2 + 0.6, 0.9).rod(legs, 0.55, [-w / 2 + 2.2, seat, 2.4], [-w / 2 + 1.8, h - 2, 0.9]).rod(legs, 0.55, [w / 2 - 2.2, seat, 2.4], [w / 2 - 1.8, h - 2, 0.9]).soft(face, w, h * 0.17, 1, 0, h * 0.83, 1, 0.45);
+      break;
+    }
+    case 'nightstand': case 'dresser': {
+      const foot = shape === 'dresser' ? 6 : 7, ch = h - foot, rows = Math.max(1, Math.round(ch / 8.5));
+      fourLegs(foot, 3, 2.6);
+      k.box(face, w, ch, d - 0.8, 0, foot, (d - 0.8) / 2);
+      for (const c of across(w - 1.5, shape === 'dresser' ? 28 : 24)) for (let r = 0; r < rows; r++) { const rh = (ch - 1.5) / rows, y = foot + 0.75 + r * rh; front(c.x, y, c.w, rh, d - 0.8); k.ball(brass, 0.6, 0.6, 0.6, c.x, y + rh / 2, d + 0.7); }
+      break;
+    }
+    case 'bookcase': {
+      const bays = across(w, 36), n = Math.max(2, Math.round(h / 13));
+      k.box(face, w, h, 0.4, 0, 0, 0.2);
+      for (const x of [-w / 2 + 0.4, ...bays.slice(1).map((b) => b.x - b.w / 2), w / 2 - 0.4]) k.box(face, 0.8, h, d, x, 0, d / 2);
+      for (let i = 0; i <= n; i++) k.box(face, w - 0.8, 0.8, d - 0.4, 0, i === n ? h - 0.8 : 2 + (i * (h - 2)) / n, d / 2);
+      const spines = ['hsl(184, 30%, 36%)', 'hsl(18, 50%, 46%)', 'hsl(44, 56%, 58%)', 'hsl(150, 18%, 34%)', 'hsl(40, 22%, 82%)', 'hsl(212, 28%, 34%)'];
+      for (const b of bays) for (let i = 0; i < n; i++) {
+        let x = b.x - b.w / 2 + 1.5;
+        const full = (i * 7 + b.i * 3) % 3 === 0 ? 0.4 : 0.72, y = 2 + (i * (h - 2)) / n + 0.8, gap = (h - 2) / n - 2;
+        for (let j = 0; x < b.x - b.w / 2 + b.w * full; j++) { const bw = 0.9 + ((j * 5 + i * 3) % 4) * 0.28, bh = gap * (0.62 + ((j * 3 + i) % 5) * 0.06); k.box(flat(spines[(j * 2 + i + b.i) % spines.length], 0.8), bw - 0.08, bh, d * 0.62, x + bw / 2, y, d * 0.42); x += bw; }
+      }
+      break;
+    }
+    case 'tv': k.soft(dark, w, h, 1.6, 0, 0, d - 0.9, 0.3).box(flat('hsl(215, 12%, 7%)', 0.1), w - 0.7, h - 0.8, 0.1, 0, 0.45, d - 0.06).box(dark, 10, 8, d - 1.5, 0, h / 2 - 4, (d - 1.5) / 2); break;
+    case 'rug': k.slab(option ? mats.product(option, textures, {}, undefined, 'plain', 1) : body, w, h, d, 0, 0, d / 2, 0.5); break;
+    case 'plant': {
+      const pot = h * 0.24, r = Math.min(w * 0.26, pot * 0.6), leaf = mats.flat(color, 0.65, 0, both), leaf2 = mats.flat(shade(color, 8), 0.65, 0, both), c = d / 2;
+      k.turned(flat('hsl(32, 26%, 78%)', 0.8), [[0.1, 0], [r * 0.8, 0], [r, pot * 0.94], [r, pot], [r * 0.86, pot], [r * 0.8, pot * 0.86], [0.1, pot * 0.86]], 0, 0, c);
+      const blades = /snake/i.test(option?.name ?? ''), n = blades ? 13 : 17, tall = h - pot;
+      for (let i = 0; i < n; i++) {
+        const a = i * 2.4, reach = blades ? r * 0.75 * ((i % 4) / 4) : (w / 2) * (0.55 + 0.45 * ((i * 7) % 5) / 4), up = blades ? tall * (0.6 + 0.4 * ((i * 3) % 5) / 4) : tall * (0.35 + (0.65 * i) / n), lw = blades ? 1.2 : Math.min(5, w * 0.16);
+        const s = new THREE.Shape(); s.moveTo(0, 0); s.quadraticCurveTo(lw, up * 0.5 * 0.6, 0, blades ? up : lw * 4.4); s.quadraticCurveTo(-lw, up * 0.3, 0, 0);
+        const g = new THREE.ShapeGeometry(s, 8), m = i % 3 ? leaf : leaf2;
+        if (blades) k.add(m, g.rotateX(0.12).rotateY(a).translate(Math.cos(a) * reach, pot * 0.86, c + Math.sin(a) * reach));
+        else {
+          const tip: [number, number, number] = [Math.sin(a) * reach * 0.62, pot + up * 0.86, c + Math.cos(a) * reach * 0.62];
+          k.rod(flat('hsl(80, 24%, 30%)', 0.8), 0.28, [0, pot * 0.8, c], tip, 0.16).add(m, g.rotateX(Math.PI / 2 - 0.55).rotateY(a).translate(...tip));
+        }
+      }
+      break;
+    }
+    case 'floorLamp': case 'tableLamp': {
+      const sh = Math.min(11, h * 0.42), c = d / 2, r = w / 2, shadeM = mats.flat('hsl(42, 40%, 90%)', 0.9, 0, { side: THREE.DoubleSide, emissive: 'hsl(36, 70%, 60%)', emissiveIntensity: 0.28 });
+      if (shape === 'floorLamp') k.post(face, r * 0.6, r * 0.66, 0.9, 0, 0, c).rod(face, 0.4, [0, 0.8, c], [0, h - sh * 0.6, c]);
+      else k.turned(option && lightness(color) < 60 && /brass|metal/i.test(option.name) ? metal() : flat(color, 0.25), [[0.1, 0], [r * 0.42, 0], [r * 0.5, 1], [r * 0.72, h * 0.22], [r * 0.5, h * 0.42], [r * 0.16, h * 0.56], [0.1, h * 0.58]], 0, 0, c);
+      k.turned(shadeM, [[r, 0], [r * 0.72, sh]], 0, h - sh, c).ball(mats.glow(), 1.4, 1.8, 1.4, 0, h - sh * 0.6, c);
+      break;
+    }
+    case 'curtain': {
+      const m = mats.flat(color, 0.95, 0, both), cloth = (x0: number, x1: number) => {
+        const n = 44, pos: number[] = [], at = (i: number, y: number): [number, number, number] => { const u = i / n; return [x0 + (x1 - x0) * u, y, d / 2 + Math.sin(u * Math.PI * 2 * Math.max(3, Math.round((x1 - x0) / 3.6))) * (d * 0.3) * (y > 1 ? 0.8 : 1)]; };
+        for (let i = 0; i < n; i++) { const a = at(i, 0.5), b = at(i + 1, 0.5), p = at(i, h - 1.4), q = at(i + 1, h - 1.4); pos.push(...a, ...b, ...p, ...b, ...q, ...p); }
+        const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); k.add(m, g);
+      };
+      const side = Math.min(w * 0.26, 22);
+      cloth(-w / 2 + 1, -w / 2 + side); cloth(w / 2 - side, w / 2 - 1);
+      k.rod(brass, 0.45, [-w / 2 - 2, h - 0.8, d / 2], [w / 2 + 2, h - 0.8, d / 2]).ball(brass, 0.9, 0.9, 0.9, -w / 2 - 2, h - 0.8, d / 2).ball(brass, 0.9, 0.9, 0.9, w / 2 + 2, h - 0.8, d / 2);
+      break;
+    }
+    case 'art': {
+      const z = d + 0.02, inner = Math.min(w, h) * 0.12, aw = w - inner * 2, ah = h - inner * 2, paint = (c: string) => flat(c, 0.9), wide = w > h * 1.2;
+      k.slabUp(flat('hsl(24, 34%, 28%)', 0.5), w, h, d, 0, 0, 0, 0.05).slabUp(paint('hsl(44, 26%, 94%)'), w - 1.2, h - 1.2, 0.05, 0, 0.6, d, 0.02);
+      const put = (m: THREE.Material, s: THREE.Shape, lift: number) => k.add(m, new THREE.ShapeGeometry(s, 24).translate(0, h / 2, z + 0.05 + lift));
+      const rect = (x: number, y: number, rw: number, rh: number) => roundAt(x, y, rw, rh);
+      if (option?.imageUrl || option?.textureId) { if (option.textureId) k.add(mats.product(option, textures), new THREE.PlaneGeometry(aw, ah).translate(0, h / 2, z + 0.06)); else put(paint(color), rect(0, 0, aw, ah), 0); }
+      else if (wide) { put(paint(shade(color, 26)), rect(0, 0, aw, ah), 0); put(paint(color), rect(0, -ah * 0.2, aw, ah * 0.6), 0.02); put(paint(shade(color, -16)), rect(0, -ah * 0.36, aw, ah * 0.28), 0.04); const sun = new THREE.Shape(); sun.absarc(aw * 0.2, ah * 0.22, ah * 0.13, 0, 7); put(paint('hsl(38, 76%, 62%)'), sun, 0.03); }
+      else { const a = new THREE.Shape(), b = new THREE.Shape(); a.absarc(0, ah * 0.16, aw * 0.36, 0, 7); b.absarc(aw * 0.04, -ah * 0.26, aw * 0.4, Math.PI, 0); put(paint(color), a, 0.02); put(paint('hsl(184, 34%, 32%)'), b, 0.04); put(paint('hsl(42, 64%, 60%)'), rect(-aw * 0.26, -ah * 0.02, aw * 0.12, ah * 0.84), 0.03); }
+      break;
+    }
+    default: k.box(face, w, h, d, 0, 0, d / 2);
+  }
+  return k.build(shape !== 'panel' && shape !== 'rug');
+}
+
+const roundAt = (x: number, y: number, w: number, h: number) => { const s = new THREE.Shape(); s.moveTo(x - w / 2, y - h / 2); s.lineTo(x + w / 2, y - h / 2); s.lineTo(x + w / 2, y + h / 2); s.lineTo(x - w / 2, y + h / 2); return s; };

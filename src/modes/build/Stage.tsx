@@ -1,0 +1,197 @@
+import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import { Compass } from '../../components/Compass';
+import { Icon, IconButton, useMedia } from '../../components/ui';
+import { camera, lookOf } from '../../dialogs/Looks';
+import { asTurn } from '../../render/turn';
+import { lastPose, savePose, useStore } from '../../store';
+import { World } from '../../world/World';
+import { Bar } from './Bar';
+import { Hands } from './hands';
+import { ListDrawer } from './ListDrawer';
+import { RigContext, useRig, type Rig } from './rig';
+
+/** The last trip that was asked for, so coming back from Buy doesn't repeat it. */
+let been = 0;
+
+/** The house in 3D. Build and the Showroom are the same place, with and without tools. */
+export default function Stage() {
+  const host = useRef<HTMLDivElement>(null);
+  const [rig, setRig] = useState<Rig | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [problem, setProblem] = useState<string>();
+  const [turned, setTurned] = useState<number>(useStore.getState().turn);
+  const [locked, setLocked] = useState(false);
+  const mode = useStore((s) => s.mode), view = useStore((s) => s.view), goto = useStore((s) => s.goto), shared = useStore((s) => s.shared), list = useStore((s) => s.list);
+  const build = mode === 'build' && !shared;
+
+  useEffect(() => {
+    const s = useStore.getState(), pose = lastPose();
+    let hands: Hands | undefined, world: World;
+    try {
+      world = new World(host.current!, {
+        room: (roomId) => useStore.setState({ roomId }), moved: savePose, view: () => hands?.see(),
+        turned: (deg) => { setTurned(deg); const t = asTurn(deg); if (t !== useStore.getState().turn) useStore.getState().setTurn(t); },
+      }, pose);
+    } catch (e) { console.error(e); setFailed(true); return; }
+    hands = new Hands(world, setProblem);
+    hands.lockChanged = setLocked;
+    camera.shot = () => { const url = world.shot(); hands!.see(); return url; };
+    if (!pose) world.goto(s.roomId);
+    world.turn(s.turn);
+    world.setView(s.view);
+    setRig({ world, hands });
+    if (import.meta.env.DEV) Object.assign(window, { rig: { world, hands } });
+    return () => { camera.shot = undefined; hands!.stop(); world.dispose(); setRig(null); };
+  }, []);
+
+  useEffect(() => { rig?.world.setView(view); }, [rig, view]);
+  useEffect(() => { if (rig && goto && goto.key > been) { been = goto.key; rig.world.goto(goto.roomId); } }, [rig, goto]);
+  useEffect(() => (rig ? keyboard(rig) : undefined), [rig]);
+
+  return (
+    <main className={`world${build ? ' building' : ''}`} data-view={view}>
+      <div className="world-view" ref={host} role="img" aria-label={view === 'walk' ? 'The house in 3D, from where you are standing' : 'The house from above, with the roof off'} />
+      {failed && <div className="no-world"><h2>3D isn't available here</h2><p>This browser or device has 3D graphics turned off. Try another browser, or turn on hardware acceleration in its settings. Your project is safe, and Buy still works.</p></div>}
+      {rig && (
+        <RigContext value={rig}>
+          {shared && <SharedBar />}
+          {build ? <BuildTools locked={locked} /> : <LookTools />}
+          {view === 'over' && <Compass turn={turned} letter={build} onTurn={(d) => rig.world.turn(d)} />}
+          {view === 'walk' && <Stick />}
+          {locked && <span className="reticle" aria-hidden="true" />}
+          {build && list && <ListDrawer />}
+          {build && <Bar problem={problem} />}
+        </RigContext>
+      )}
+    </main>
+  );
+}
+
+const ViewButton = ({ size = 22 }: { size?: number }) => {
+  const view = useStore((s) => s.view);
+  return <IconButton size={size} icon={view === 'walk' ? 'over' : 'walk'} label={view === 'walk' ? 'Take the roof off and look down' : 'Go back inside on foot'} onClick={() => useStore.getState().setView(view === 'walk' ? 'over' : 'walk')} />;
+};
+
+function BuildTools({ locked }: { locked: boolean }) {
+  const { hands } = useRig();
+  const { undo, redo, open } = useStore.getState();
+  const room = useStore((s) => s.project.rooms.find((r) => r.id === s.roomId)), past = useStore((s) => s.past.length), future = useStore((s) => s.future.length), list = useStore((s) => s.list), view = useStore((s) => s.view);
+  const mouse = useMedia('(hover: hover) and (pointer: fine)');
+  return (
+    <>
+      <button className="hud room-name" onClick={() => open({ kind: 'rooms' })} aria-label={`${room?.name ?? 'Rooms'}. Go to another room`} title="Go to another room"><Icon name="rooms" size={20} /><span>{room?.name}</span></button>
+      <div className="hud top-tools" role="toolbar" aria-label="View and history">
+        <IconButton size={20} icon="undo" label="Undo" disabled={!past} onClick={undo} />
+        <IconButton size={20} icon="redo" label="Redo" disabled={!future} onClick={redo} />
+        <ViewButton size={20} />
+        {mouse && view === 'walk' && <IconButton size={20} icon="aim" label="Look with the mouse alone. Esc gives it back" pressed={locked} onClick={() => hands.lock()} />}
+        {mouse && <IconButton size={20} icon="keys" label="Controls" onClick={() => open({ kind: 'keys' })} />}
+        <IconButton size={20} icon="list" label="Everything in this room" pressed={list} onClick={() => useStore.setState({ list: !list })} />
+      </div>
+    </>
+  );
+}
+
+function step(by: number) {
+  const s = useStore.getState(), rooms = (s.shared?.project ?? s.project).rooms, i = rooms.findIndex((r) => r.id === s.roomId);
+  s.openRoom(rooms[(i + by + rooms.length) % rooms.length].id);
+}
+
+/** All the Showroom has: no words, no numbers. */
+const LookTools = () => (
+  <div className="hud look-tools" role="toolbar" aria-label="Look around">
+    <IconButton size={24} icon="left" label="Previous room" onClick={() => step(-1)} />
+    <ViewButton />
+    <IconButton size={24} icon="right" label="Next room" onClick={() => step(1)} />
+  </div>
+);
+
+function SharedBar() {
+  const shared = useStore((s) => s.shared)!;
+  const { edit, say } = useStore.getState();
+  const close = () => { useStore.setState({ shared: null }); history.replaceState(null, '', location.pathname + location.search); };
+  return (
+    <div className="hud shared-bar" role="region" aria-label="Shared house">
+      <span><strong>{shared.name}</strong> Someone shared this with you. Yours hasn't changed.</span>
+      <button className="btn primary" onClick={() => {
+        const theirs = shared.project, kept: string[] = [];
+        edit((p) => {
+          for (const o of theirs.catalog) if (!p.catalog.some((x) => x.id === o.id)) p.catalog.push(o);
+          for (const r of p.rooms) {
+            if (!theirs.rooms.some((x) => x.id === r.id)) continue;
+            const a = lookOf(theirs, r.id, shared.name), b = lookOf(p, r.id, ''), key = (c: typeof a) => JSON.stringify([c.cover, c.trimId, c.extras, c.things]);
+            if (key(a) !== key(b)) { p.combos.push(a); kept.push(r.name); }
+          }
+        });
+        close();
+        say(kept.length ? `Saved to your looks for ${kept.length > 3 ? `${kept.length} rooms` : kept.join(', ')}.` : 'It is the same as yours.', kept.length > 0);
+      }}>Save to my looks</button>
+      <IconButton icon="close" label="Back to my house" size={20} onClick={close} />
+    </div>
+  );
+}
+
+/** A thumb stick for walking. Dragging anywhere else looks around. */
+function Stick() {
+  const { world } = useRig();
+  const touch = useMedia('(any-pointer: coarse)');
+  const [at, setAt] = useState({ x: 0, y: 0 });
+  const held = useRef<number | null>(null);
+  useEffect(() => () => { world.stick = { x: 0, y: 0 }; }, [world]);
+  if (!touch) return null;
+  const set = (x: number, y: number) => { setAt({ x, y }); world.stick = { x, y: -y }; world.redraw(); };
+  const follow = (e: PointerEvent<HTMLDivElement>) => {
+    const r = e.currentTarget.getBoundingClientRect(), x = (e.clientX - r.x) / (r.width / 2) - 1, y = (e.clientY - r.y) / (r.height / 2) - 1, d = Math.max(1, Math.hypot(x, y));
+    set(x / d, y / d);
+  };
+  const drop = () => { held.current = null; set(0, 0); };
+  return (
+    <div
+      className="stick" aria-hidden="true"
+      onPointerDown={(e) => { held.current = e.pointerId; e.currentTarget.setPointerCapture(e.pointerId); follow(e); }}
+      onPointerMove={(e) => { if (held.current === e.pointerId) follow(e); }} onPointerUp={drop} onPointerCancel={drop}
+    ><span style={{ transform: `translate(${at.x * 30}px, ${at.y * 30}px)` }} /></div>
+  );
+}
+
+/* ---------- Keys ---------- */
+
+const WALK = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'ShiftLeft', 'ShiftRight']);
+const ARROW_WALK: Record<string, string> = { ArrowUp: 'KeyW', ArrowDown: 'KeyS', ArrowLeft: 'KeyQ', ArrowRight: 'KeyE' };
+
+function keyboard({ world, hands }: Rig) {
+  const down = (e: KeyboardEvent) => {
+    const s = useStore.getState(), on = e.target as HTMLElement;
+    if (s.dialogs.length || on.closest?.('input, textarea')) return;
+    if (e.ctrlKey || e.metaKey) return;
+    const build = s.mode === 'build' && !s.shared, button = on.closest?.('button, a, summary, [role="button"]');
+    if (WALK.has(e.code)) { world.press(e.code, true); return; }
+    const stop = () => e.preventDefault();
+    switch (e.code) {
+      case 'KeyV': s.setView(s.view === 'walk' ? 'over' : 'walk'); return;
+      case 'KeyM': if (build) s.open({ kind: 'rooms' }); return;
+      case 'KeyB': if (!s.shared) s.setMode(build ? 'showroom' : 'build'); return;
+    }
+    const a = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.code];
+    if (!build) { if (a) { stop(); world.press(ARROW_WALK[e.code], true); } return; }
+    if (a) {
+      stop();
+      if (e.shiftKey) hands.nudge(a[0], a[1]); else if (a[0]) hands.cycle(a[0]); else hands.step(-a[1]);
+      return;
+    }
+    if ((e.code === 'Space' || e.code === 'Enter') && !button) { stop(); if (!e.repeat) hands.act(e.shiftKey); return; }
+    if (e.repeat && e.code !== 'KeyR') return;
+    switch (e.code) {
+      case 'KeyR': hands.turn(e.shiftKey ? -45 : 45); break;
+      case 'KeyF': if (s.sel?.kind === 'thing' || s.sel?.kind === 'opening') hands.flip(); else hands.relay(); break;
+      case 'KeyC': hands.copy(); break;
+      case 'KeyX': case 'Delete': case 'Backspace': hands.remove(); break;
+      case 'Escape': if (s.list && !s.tool && !s.sel) useStore.setState({ list: false }); else hands.cancel(); break;
+    }
+  };
+  const up = (e: KeyboardEvent) => { world.press(e.code, false); if (ARROW_WALK[e.code]) world.press(ARROW_WALK[e.code], false); };
+  const away = () => world.letGo();
+  addEventListener('keydown', down); addEventListener('keyup', up); addEventListener('blur', away);
+  const off = useStore.subscribe((s, was) => { if (s.dialogs.length && !was.dialogs.length) away(); });
+  return () => { removeEventListener('keydown', down); removeEventListener('keyup', up); removeEventListener('blur', away); off(); };
+}

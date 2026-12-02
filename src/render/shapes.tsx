@@ -1,24 +1,19 @@
 import type { ReactNode } from 'react';
-import { lightness, shade } from '../model/color';
+import { shade } from '../model/color';
 import type { Shape } from '../model/types';
 
-/** Fixture drawings in inches. Each fills a box from 0,0 to w,h (front) or w,d (from above). */
+/** Small front-on drawings for products without a photo, in inches. Each fills a box from 0,0 to w,h. */
 
 export interface Look {
   /** Main color. */
   color: string;
   /** Face material: a pattern reference or the same color. */
   face: string;
-  /** Countertop in the same room, when one is chosen. */
-  top?: string;
-  /** Not chosen yet, so drawn as a placeholder. */
-  ghost?: boolean;
 }
 
 const LINE = 'hsla(165, 25%, 14%, 0.6)';
 const SOFT = 'hsla(165, 25%, 14%, 0.28)';
 const WHITE = 'hsl(60, 12%, 97%)';
-const PORCELAIN = 'hsl(48, 14%, 95%)';
 const STEEL = 'hsl(200, 5%, 72%)';
 const BRASS = 'hsl(42, 50%, 56%)';
 const line = { stroke: LINE, strokeWidth: 0.35, strokeLinejoin: 'round' as const, strokeLinecap: 'round' as const };
@@ -135,7 +130,7 @@ export function frontView(shape: Shape, w: number, h: number, look: Look): React
       const c = w / 2;
       return (
         <>
-          {!look.ghost && <circle cx={c} cy={h * 0.62} r={w * 1.15} fill="hsla(44, 95%, 78%, 0.2)" />}
+          <circle cx={c} cy={h * 0.62} r={w * 1.15} fill="hsla(44, 95%, 78%, 0.2)" />
           <rect x={c - 1.4} width={2.8} height={h * 0.3} rx={1.4} fill={BRASS} {...line} strokeWidth={0.25} />
           <path d={`M${w * 0.26} ${h * 0.24}H${w * 0.74}L${w} ${h}H0Z`} fill={face} {...line} />
           <path d={`M${w * 0.4} ${h * 0.24}L${w * 0.31} ${h}M${w * 0.6} ${h * 0.24}L${w * 0.69} ${h}M${w * 0.17} ${h * 0.5}H${w * 0.83}M${w * 0.08} ${h * 0.76}H${w * 0.92}`} fill="none" {...soft} />
@@ -157,7 +152,7 @@ export function frontView(shape: Shape, w: number, h: number, look: Look): React
               <path d={`M${i * dw + dw / 2 - 2} 5h4`} stroke={BRASS} strokeWidth={0.6} strokeLinecap="round" />
             </g>
           ))}
-          <rect x={-0.5} width={w + 1} height={1.5} fill={look.top ?? WHITE} {...line} />
+          <rect x={-0.5} width={w + 1} height={1.5} fill={WHITE} {...line} />
         </>
       );
     }
@@ -233,94 +228,64 @@ export function frontView(shape: Shape, w: number, h: number, look: Look): React
       return (
         <>
           <rect x={w / 2 - 0.3} width={0.6} height={h * 0.35} fill={BRASS} />
-          {!look.ghost && <circle cx={w / 2} cy={h * 0.65} r={w} fill="hsla(44, 95%, 78%, 0.16)" />}
+          <circle cx={w / 2} cy={h * 0.65} r={w} fill="hsla(44, 95%, 78%, 0.16)" />
           <ellipse cx={w / 2} cy={h * 0.65} rx={w / 2} ry={h * 0.35} fill={face} {...line} />
         </>
       );
+    case 'cabinetTall':
+      return (
+        <>
+          <rect width={w} height={h - 4} fill={color} {...line} /><rect x={1} y={h - 4} width={w - 2} height={4} fill={shade(color, -35)} />
+          {[0, 1].map((i) => <rect key={i} x={(w / 2) * i + 0.8} y={0.8} width={w / 2 - 1.6} height={h - 5.6} fill={face} {...soft} />)}
+          <path d={`M${w / 2 - 2} ${h * 0.45}v5M${w / 2 + 2} ${h * 0.45}v5`} stroke={BRASS} strokeWidth={0.7} strokeLinecap="round" />
+        </>
+      );
+    case 'sofa': case 'armchair': {
+      const arm = Math.min(7, w * 0.14), leg = h * 0.18, seat = h * 0.48, n = shape === 'sofa' ? doors(w - arm * 2, 26) : 1, cw = (w - arm * 2) / n;
+      return (
+        <>
+          <path d={`M${arm} ${h - leg}v${leg}M${w - arm} ${h - leg}v${leg}`} stroke="hsl(24, 38%, 32%)" strokeWidth={1.6} />
+          <rect x={arm * 0.6} width={w - arm * 1.2} height={h - leg} rx={2.5} fill={shade(color, -5)} {...line} />
+          {Array.from({ length: n }, (_, i) => <g key={i}><rect x={arm + i * cw} y={1.5} width={cw} height={seat} rx={2} fill={color} {...soft} /><rect x={arm + i * cw} y={seat} width={cw} height={h * 0.2} rx={1.6} fill={shade(color, 5)} {...soft} /></g>)}
+          <rect y={h * 0.3} width={arm} height={h * 0.7 - leg} rx={2} fill={shade(color, -8)} {...line} /><rect x={w - arm} y={h * 0.3} width={arm} height={h * 0.7 - leg} rx={2} fill={shade(color, -8)} {...line} />
+        </>
+      );
+    }
+    case 'coffeeTable': case 'diningTable': case 'desk':
+      return <><path d={`M${w * 0.08} 1.5L${w * 0.04} ${h}h1.800l${w * 0.05} ${1.5 - h}zM${w * 0.92} 1.500L${w * 0.96} ${h}h-1.800l${-w * 0.05} ${1.5 - h}z`} fill={shade(color, -8)} {...line} />{shape === 'desk' && <rect x={w * 0.55} y={1.6} width={w * 0.36} height={h * 0.2} fill={face} {...soft} />}<rect width={w} height={1.8} rx={0.6} fill={color} {...line} /></>;
+    case 'chair':
+      return <><path d={`M${w * 0.14} 0V${h}M${w * 0.86} 0V${h}`} stroke={shade(color, -8)} strokeWidth={1.4} strokeLinecap="round" /><rect x={w * 0.1} y={1} width={w * 0.8} height={h * 0.22} rx={1.5} fill={color} {...line} /><rect y={h * 0.54} width={w} height={2.2} rx={0.8} fill={shade(color, 6)} {...line} /></>;
+    case 'bed':
+      return <><rect width={w} height={h * 0.86} rx={1.5} fill={face} {...line} /><rect x={w * 0.03} y={h * 0.4} width={w * 0.94} height={h * 0.44} rx={3} fill="hsl(44, 20%, 93%)" {...soft} /><rect x={w * 0.08} y={h * 0.28} width={w * 0.38} height={h * 0.2} rx={3} fill={WHITE} {...soft} /><rect x={w * 0.54} y={h * 0.28} width={w * 0.38} height={h * 0.2} rx={3} fill={WHITE} {...soft} /><path d={`M2 ${h * 0.84}V${h}M${w - 2} ${h * 0.84}V${h}`} stroke={shade(color, -10)} strokeWidth={2} /></>;
+    case 'nightstand': case 'dresser': {
+      const leg = h * 0.18, n = shape === 'dresser' ? doors(w, 28) : 1, rows = h - leg > 22 ? 3 : 2, dw = w / n, dh = (h - leg - 1) / rows;
+      return (
+        <>
+          <path d={`M2.5 ${h - leg}L1.500 ${h}M${w - 2.5} ${h - leg}L${w - 1.5} ${h}`} stroke={shade(color, -10)} strokeWidth={1.4} />
+          <rect width={w} height={h - leg} rx={0.6} fill={color} {...line} />
+          {Array.from({ length: n * rows }, (_, i) => { const x = (i % n) * dw, y = 1 + Math.floor(i / n) * dh; return <g key={i}><rect x={x + 0.8} y={y} width={dw - 1.6} height={dh - 0.8} fill={face} {...soft} /><circle cx={x + dw / 2} cy={y + dh / 2 - 0.4} r={0.6} fill={BRASS} /></g>; })}
+        </>
+      );
+    }
+    case 'bookcase': {
+      const n = doors(h, 13);
+      return <><rect width={w} height={h} fill={color} {...line} />{Array.from({ length: n }, (_, i) => <rect key={i} x={1} y={1 + (i * (h - 1)) / n} width={w - 2} height={(h - 1) / n - 1} fill={shade(color, -14)} {...soft} />)}{Array.from({ length: n }, (_, i) => <path key={i} d={`M${4 + ((i * 7) % 11)} ${((i + 1) * (h - 1)) / n - 4}h9`} stroke={['hsl(184, 34%, 42%)', 'hsl(42, 60%, 55%)', 'hsl(14, 50%, 48%)'][i % 3]} strokeWidth={7} />)}</>;
+    }
+    case 'tv':
+      return <><rect width={w} height={h} rx={0.6} fill="hsl(220, 6%, 12%)" {...line} /><rect x={0.7} y={0.7} width={w - 1.4} height={h - 1.8} fill="hsl(215, 14%, 20%)" /><path d={`M${w * 0.1} ${h * 0.8}L${w * 0.45} 2`} stroke="hsla(0, 0%, 100%, 0.12)" strokeWidth={4} /></>;
+    case 'rug': case 'art':
+      return <><rect width={w} height={h} fill={shape === 'art' ? 'hsl(24, 38%, 30%)' : color} {...line} /><rect x={1.4} y={1.4} width={w - 2.8} height={h - 2.8} fill={shape === 'art' ? WHITE : face} {...soft} />{shape === 'art' && <><circle cx={w * 0.42} cy={h * 0.42} r={Math.min(w, h) * 0.2} fill={color} /><path d={`M${w * 0.18} ${h * 0.7}h${w * 0.64}`} stroke={shade(color, -22)} strokeWidth={h * 0.06} /></>}</>;
+    case 'plant': {
+      const pot = h * 0.24, c = w / 2;
+      return <>{[-60, -38, -16, 10, 34, 58].map((a, i) => <path key={a} transform={`rotate(${a} ${c} ${h - pot})`} d={`M${c} ${h - pot}Q${c - w * 0.16} ${h * 0.4} ${c} ${h * (0.04 + Math.abs(a) * 0.004)}Q${c + w * 0.16} ${h * 0.4} ${c} ${h - pot}`} fill={shade(color, i % 2 ? 6 : -4)} {...soft} />)}<path d={`M${c - w * 0.24} ${h - pot}h${w * 0.48}l${-w * 0.05} ${pot}h${-w * 0.38}z`} fill="hsl(20, 30%, 84%)" {...line} /></>;
+    }
+    case 'floorLamp': case 'tableLamp': {
+      const c = w / 2, sh = shape === 'floorLamp' ? h * 0.2 : h * 0.46;
+      return <><circle cx={c} cy={sh * 0.6} r={w * 0.8} fill="hsla(44, 95%, 78%, 0.2)" />{shape === 'floorLamp' ? <path d={`M${c} ${sh}V${h}`} stroke={color} strokeWidth={1} /> : <path d={`M${c - 1.2} ${sh}h2.400c0 ${h * 0.12} ${w * 0.22} ${h * 0.2} ${w * 0.12} ${h - sh}h${-w * 0.24 - 2.4}c${-w * 0.1} ${-(h - sh) * 0.7} ${w * 0.12} ${-(h - sh) * 0.8} ${w * 0.12} ${-(h - sh)}`} fill={color} {...line} />}<path d={`M${w * 0.2} 0H${w * 0.8}L${w} ${sh}H0Z`} fill="hsl(44, 40%, 92%)" {...line} />{shape === 'floorLamp' && <rect x={w * 0.15} y={h - 1.2} width={w * 0.7} height={1.2} fill={color} />}</>;
+    }
+    case 'curtain':
+      return <><rect width={w} height={1.2} rx={0.6} fill={BRASS} />{[0, 1].map((side) => Array.from({ length: 4 }, (_, i) => <rect key={`${side}${i}`} x={side ? w - (i + 1) * w * 0.075 : i * w * 0.075} y={1.2} width={w * 0.075} height={h - 1.2} fill={shade(color, i % 2 ? -5 : 2)} {...soft} />))}</>;
     default:
       return <><rect width={w} height={h} fill={color} {...line} /><path d={`M0 0L${w} ${h}M${w} 0L0 ${h}`} {...soft} /></>;
   }
 }
-
-/** Seen from above, with the back edge along the top. */
-export function topView(shape: Shape, w: number, d: number, look: Look): ReactNode {
-  const { color } = look;
-  const over = { fill: 'hsla(0, 0%, 100%, 0.3)', stroke: LINE, strokeWidth: 0.4, strokeDasharray: '2 1.4' };
-  switch (shape) {
-    case 'vanity':
-      return (
-        <>
-          <rect width={w} height={d} rx={0.4} fill={WHITE} {...line} />
-          <rect x={0.7} y={d - 1} width={w - 1.4} height={1.6} fill={color} {...line} strokeWidth={0.25} />
-          <ellipse cx={w / 2} cy={d * 0.56} rx={Math.min(9, w * 0.32)} ry={d * 0.28} fill="hsl(190, 12%, 90%)" {...line} />
-          <circle cx={w / 2} cy={d * 0.56} r={0.7} fill={STEEL} />
-        </>
-      );
-    case 'toilet':
-      return (
-        <>
-          <rect x={0} y={0.8} width={w} height={d * 0.27} rx={1} fill={color} {...line} />
-          <path d={`M${w * 0.1} ${d * 0.3}H${w * 0.9}C${w} ${d * 0.6} ${w * 0.86} ${d} ${w / 2} ${d}S0 ${d * 0.6} ${w * 0.1} ${d * 0.3}Z`} fill={color} {...line} />
-          <ellipse cx={w / 2} cy={d * 0.64} rx={w * 0.27} ry={d * 0.21} fill="hsl(190, 12%, 90%)" {...soft} />
-        </>
-      );
-    case 'tub':
-      return (
-        <>
-          <rect width={w} height={d} rx={0.6} fill={color} {...line} />
-          <rect x={w * 0.05} y={d * 0.12} width={w * 0.9} height={d * 0.74} rx={d * 0.28} fill="hsl(190, 14%, 92%)" {...line} />
-          <circle cx={w * 0.88} cy={d * 0.5} r={1} fill={STEEL} />
-        </>
-      );
-    case 'tubDoor':
-      return <><rect width={w} height={d} fill="hsla(188, 40%, 80%, 0.7)" {...line} strokeWidth={0.25} /><path d={`M0 ${d / 2}H${w}`} stroke={BRASS} strokeWidth={0.8} /></>;
-    case 'trim':
-      return <><rect x={w / 2 - 0.6} width={1.2} height={d} fill={color} {...line} strokeWidth={0.2} /><circle cx={w / 2} cy={d} r={2.2} fill={color} {...line} strokeWidth={0.25} /></>;
-    case 'faucet':
-      return <><rect x={w * 0.1} width={w * 0.8} height={1.8} rx={0.9} fill={color} {...line} strokeWidth={0.25} /><rect x={w / 2 - 0.7} y={0.8} width={1.4} height={d * 0.8} rx={0.7} fill={color} {...line} strokeWidth={0.25} /></>;
-    case 'mirror':
-      return <rect width={w} height={Math.max(1.2, d)} fill={color} {...line} strokeWidth={0.25} />;
-    case 'sconce':
-      return <><rect x={w / 2 - 0.5} width={1} height={d * 0.4} fill={BRASS} /><circle cx={w / 2} cy={d * 0.6} r={w / 2} fill={color} {...line} strokeWidth={0.25} /></>;
-    case 'cabinetBase':
-      return <><rect width={w} height={d} fill={look.top ?? WHITE} {...line} /><rect y={d - 0.6} width={w} height={1} fill={color} /></>;
-    case 'cabinetUpper':
-    case 'hood':
-      return <rect width={w} height={d} {...over} />;
-    case 'sink':
-      return <><rect width={w} height={d} rx={1.5} fill={shade(color, -6)} {...line} /><rect x={1.5} y={1.5} width={w - 3} height={d - 3} rx={1.5} fill={shade(color, 3)} {...soft} /><circle cx={w / 2} cy={d / 2} r={1.4} fill={STEEL} /></>;
-    case 'range':
-      return (
-        <>
-          <rect width={w} height={d} fill={lightness(color) < 35 ? color : 'hsl(200, 6%, 26%)'} {...line} />
-          {[[0.27, 0.3], [0.73, 0.3], [0.27, 0.72], [0.73, 0.72]].map(([x, y]) => <circle key={`${x}${y}`} cx={w * x} cy={d * y} r={3.6} fill="none" stroke="hsl(200, 6%, 62%)" strokeWidth={0.5} />)}
-        </>
-      );
-    case 'dishwasher':
-      return <rect x={0.3} width={w - 0.6} height={d} fill="none" {...soft} strokeDasharray="2 1.4" />;
-    case 'fridge':
-      return <><rect width={w} height={d} fill={color} {...line} /><path d={`M0 ${d - 3}H${w}M${w / 2} ${d - 3}V${d}`} {...line} /></>;
-    case 'washer':
-    case 'dryer':
-      return <><rect width={w} height={d} rx={1} fill={color} {...line} /><circle cx={w / 2} cy={d * 0.55} r={w * 0.3} fill="none" {...soft} /></>;
-    case 'fan':
-      return <><circle cx={w / 2} cy={d / 2} r={w / 2} {...over} /><circle cx={w / 2} cy={d / 2} r={w / 4} fill="hsla(48, 90%, 90%, 0.6)" {...soft} /></>;
-    case 'ceilingFan': {
-      const r = w / 2;
-      return (
-        <g transform={`translate(${r} ${d / 2})`}>
-          <circle r={r} fill="none" {...soft} strokeDasharray="2 1.6" />
-          {[0, 72, 144, 216, 288].map((a) => <path key={a} transform={`rotate(${a})`} d={`M-1.6 -4L-2.8 ${-r + 1}Q0 ${-r - 1} 2.8 ${-r + 1}L1.6 -4Z`} fill={color} fillOpacity={0.8} {...soft} />)}
-          <circle r={4} fill={BRASS} {...line} />
-        </g>
-      );
-    }
-    case 'ceilingLight':
-      return <circle cx={w / 2} cy={d / 2} r={w / 2} {...over} fill="hsla(48, 90%, 88%, 0.55)" />;
-    default:
-      return <><rect width={w} height={d} fill={color} {...line} /><path d={`M0 0L${w} ${d}M${w} 0L0 ${d}`} {...soft} /></>;
-  }
-}
-
-export const GHOST = 'hsl(160, 7%, 84%)';
-export const EXISTING = PORCELAIN;

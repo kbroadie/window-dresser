@@ -15,6 +15,7 @@ const SAMPLE: Record<GenKind, string[]> = {
   terrazzo: ['hsl(40, 25%, 88%)', 'hsl(168, 30%, 38%)', 'hsl(18, 55%, 55%)', 'hsl(42, 60%, 60%)'], limestone: ['hsl(40, 24%, 82%)', 'hsl(36, 18%, 66%)'], marble: ['hsl(200, 8%, 94%)', 'hsl(205, 8%, 50%)'],
   checker: ['hsl(168, 28%, 24%)', 'hsl(45, 30%, 90%)'], wood: ['hsl(30, 45%, 52%)', 'hsl(26, 45%, 34%)'], palm: ['hsl(45, 30%, 92%)', 'hsl(150, 35%, 34%)', 'hsl(140, 28%, 52%)', 'hsl(120, 20%, 66%)'],
   cane: ['hsl(38, 50%, 68%)', 'hsl(30, 30%, 32%)'], grasscloth: ['hsl(44, 32%, 74%)', 'hsl(38, 26%, 58%)'], diamond: ['hsl(160, 22%, 72%)', 'hsl(160, 20%, 48%)'], plaster: ['hsl(20, 30%, 82%)', 'hsl(18, 22%, 68%)'],
+  carpet: ['hsl(38, 24%, 77%)', 'hsl(34, 20%, 60%)'], block: ['hsl(40, 17%, 86%)', 'hsl(36, 10%, 62%)'],
 };
 
 /** Nine copies side by side, so a bad seam is obvious before you save. */

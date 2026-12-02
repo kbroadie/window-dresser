@@ -2,7 +2,6 @@ import { memo, useId, useState } from 'react';
 import { categoryDef, isCovering } from '../model/categories';
 import type { Option } from '../model/types';
 import { covering } from '../render/Covering';
-import { safeId } from '../render/common';
 import { frontView } from '../render/shapes';
 import { useStore } from '../store';
 
@@ -16,14 +15,14 @@ export const OptionThumb = memo(function OptionThumb({ option, drawnOnly }: { op
 });
 
 function Drawn({ option }: { option: Option }) {
-  const uid = safeId(useId());
+  const uid = useId().replace(/[^\w-]/g, '_');
   const textures = useStore((s) => s.textures);
   if (option.isNone) {
     return <svg className="thumb" viewBox="0 0 40 30" aria-hidden="true"><rect width="40" height="30" fill="var(--thumb)" /><path d="M12 22L28 8" stroke="var(--ink-2)" strokeWidth="1" strokeLinecap="round" /></svg>;
   }
   const { defs, fill } = covering({ id: uid, option, textures, layout: option.checker ? 'grid' : 'half' });
   const def = categoryDef(option.category);
-  if (isCovering(option.category)) {
+  if (isCovering(option.category) || def.kind === 'top') {
     // Show enough to read the pattern: about two tiles, or one wallpaper repeat.
     const span = Math.max(16, Math.min(64, (option.sizeIn?.w ?? option.gen?.widthIn ?? option.textureWidthIn ?? 24) * 1.7));
     return (
@@ -33,7 +32,7 @@ function Drawn({ option }: { option: Option }) {
     );
   }
   if (def.kind === 'object' && def.shape && def.size) {
-    const w = option.sizeIn?.w ?? def.size.w, h = option.sizeIn?.h ?? def.size.h;
+    const flat = def.shape === 'rug', w = option.sizeIn?.w ?? def.size.w, h = flat ? option.depthIn ?? def.size.d : option.sizeIn?.h ?? def.size.h;
     const k = Math.max(w / 32, h / 24);
     const W = 40 * k, H = 30 * k;
     return (

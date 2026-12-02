@@ -2,7 +2,6 @@ import { useDraggable } from '@dnd-kit/core';
 import type { ReactNode } from 'react';
 import { usd } from '../model/budget';
 import type { Option } from '../model/types';
-import { OptionThumb } from './OptionThumb';
 
 export const sizeText = (o: Option) =>
   [o.sizeIn && `${o.sizeIn.w} x ${o.sizeIn.h}`, o.depthIn && `${o.depthIn} deep`].filter(Boolean).join(', ') + (o.sizeIn || o.depthIn ? ' in.' : '');
@@ -14,15 +13,4 @@ export const priceText = (o: Option) =>
 export function Draggable({ option, where, className, children }: { option: Option; where: string; className?: string; children: ReactNode }) {
   const { setNodeRef, listeners, isDragging } = useDraggable({ id: `${where}:${option.id}`, data: { optionId: option.id } });
   return <div ref={setNodeRef} {...listeners} className={`${className ?? ''}${isDragging ? ' dragging' : ''}`}>{children}</div>;
-}
-
-export function TrayCard({ option, chosen, onPick }: { option: Option; chosen: boolean; onPick: () => void }) {
-  return (
-    <Draggable option={option} where="tray" className="tray-item">
-      <button className="tray-card" aria-pressed={chosen} onClick={onPick} title={option.name}>
-        <OptionThumb option={option} />
-        <span className="tray-name">{option.name}</span>
-      </button>
-    </Draggable>
-  );
 }

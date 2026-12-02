@@ -1,13 +1,16 @@
+import { categoryDef, type CategoryGroup } from './model/categories';
 import { get as idbGet, set as idbSet } from 'idb-keyval';
 import { create } from 'zustand';
 import { defaultProject } from './data/defaultProject';
-import { parseProject, parseTextures } from './io/schema';
-import { accepts } from './model/categories';
-import type { Option, Project, Room, Side, Slot, StoredTexture, Textures } from './model/types';
+import type { Shared } from './io/share';
+import { isOld, parseProject, parseTextures } from './io/schema';
+import type { Scope } from './model/apply';
+import type { Opening, Project, StoredTexture, Target, Textures, Thing, Wall } from './model/types';
 import { asTurn, type Turn } from './render/turn';
 
 export type Mode = 'buy' | 'build' | 'showroom';
-export type View = 'plan' | Side;
+/** On your feet, or looking down with the roof off. */
+export type View = 'walk' | 'over';
 export type Theme = 'light' | 'dark';
 export type DialogState =
   | { kind: 'edit'; id: string | null; category?: string }
@@ -15,14 +18,27 @@ export type DialogState =
   | { kind: 'apply'; id: string }
   | { kind: 'import' }
   | { kind: 'compareProducts' }
-  | { kind: 'newRoom' }
-  | { kind: 'addSlot'; roomId: string }
-  | { kind: 'combos'; roomId: string }
+  | { kind: 'looks'; roomId: string }
+  | { kind: 'room'; roomId: string }
   | { kind: 'budget' }
   | { kind: 'settings' }
-  | { kind: 'slot' }
   | { kind: 'rooms' }
-  | { kind: 'share'; roomId: string };
+  | { kind: 'share' }
+  | { kind: 'keys' };
+
+/** What you have in hand. */
+export type Tool =
+  /** Something to set down. `from` is the thing it was picked up from, if it was already in the house. */
+  | { kind: 'thing'; thing: Thing; from?: string; turned?: boolean }
+  | { kind: 'opening'; opening: Opening; from?: string }
+  | { kind: 'wall'; wall: Wall; flat: boolean; length: number }
+  /** Sliding a wall sideways. */
+  | { kind: 'slide'; wall: string }
+  /** A finish to put on whatever you click. Null puts back what is there now. */
+  | { kind: 'brush'; category: string; optionId: string | null };
+
+/** Where you are standing, kept between visits. */
+export interface Pose { x: number; y: number; yaw: number; pitch: number }
 
 interface State {
   ready: boolean;
@@ -31,46 +47,47 @@ interface State {
   past: Project[];
   future: Project[];
   saveError?: string;
+  /** Someone else's design, being looked at. */
+  shared: Shared | null;
 
   mode: Mode;
-  roomId: string;
   view: View;
-  /** The wall you last looked at, to go back to from the plan. */
-  wall: Side;
-  /** How the top-down views are turned on the page. */
+  roomId: string;
+  /** Set to send you to a room. */
+  goto: { roomId: string; key: number } | null;
+  /** How the plan is turned on the page. */
   turn: Turn;
   /** Unset follows the device. */
   theme?: Theme;
-  /** Looking at the whole house instead of one room. */
-  house: boolean;
-  /** Moving rooms and walls on the house plan. */
-  planEdit: boolean;
-  /** Moving a wall moves the rooms on both sides of it. */
-  wallsTogether: boolean;
-  slotId: string | null;
+  sel: Target | null;
+  tool: Tool | null;
+  scope: Scope;
+  /** The product category open along the bottom of Build. */
+  category: string | null;
+  group: CategoryGroup | null;
+  /** The list of what's in the room. */
+  list: boolean;
   dialogs: DialogState[];
   compareIds: string[];
   toast: { text: string; undo?: boolean; key: number } | null;
 
   /** Change the project. Edits that share a key and come close together undo as one step. */
-  edit: (recipe: (p: Project) => void, key?: string) => void;
+  edit: (recipe: (p: Project) => Project | void, key?: string) => void;
   undo: () => void;
   redo: () => void;
   replaceAll: (p: Project, t: Textures) => void;
   saveTexture: (id: string, t: StoredTexture) => void;
 
   setMode: (m: Mode) => void;
-  openRoom: (id: string) => void;
   setView: (v: View) => void;
-  setHouse: (on: boolean) => void;
-  /** Start or stop editing the house plan, on a particular room if there is one. */
-  setPlanEdit: (on: boolean, roomId?: string) => void;
-  setWallsTogether: (on: boolean) => void;
-  /** Make a room the current one without leaving the house. */
-  pickRoom: (id: string) => void;
+  openRoom: (id: string) => void;
   setTurn: (t: Turn) => void;
   setTheme: (t: Theme) => void;
-  selectSlot: (id: string | null) => void;
+  select: (t: Target | null) => void;
+  hold: (t: Tool | null) => void;
+  setScope: (s: Scope) => void;
+  setCategory: (c: string | null) => void;
+  setGroup: (g: CategoryGroup | null) => void;
   open: (d: DialogState) => void;
   close: () => void;
   toggleCompare: (id: string) => void;
@@ -82,8 +99,37 @@ let lastAt = 0;
 
 const PREFS = 'window-dresser:view';
 const prefs = (() => {
-  try { return JSON.parse(localStorage.getItem(PREFS) ?? '{}') as { mode?: Mode; roomId?: string; house?: boolean; theme?: Theme; turn?: number }; } catch { return {}; }
+  try { return JSON.parse(localStorage.getItem(PREFS) ?? '{}') as { mode?: Mode; view?: View; roomId?: string; theme?: Theme; turn?: number; pose?: Pose }; } catch { return {}; }
 })();
+let pose = prefs.pose;
+export const lastPose = () => pose;
+const savePrefs = () => {
+  const s = useStore.getState();
+  try { localStorage.setItem(PREFS, JSON.stringify({ mode: s.mode, view: s.view, roomId: s.roomId, theme: s.theme, turn: s.turn, pose })); } catch { /* private mode */ }
+};
+/** How much a change takes in, remembered for each kind of thing. */
+/** What was open along the bar before something was picked, to go back to after. */
+let before: { category: string | null; group: CategoryGroup | null } = { category: null, group: null };
+const scopes: Record<Target['kind'], Scope> = { thing: 'one', opening: 'one', wall: 'room', floor: 'one', ceiling: 'one' };
+export const savePose = (p: Pose) => { pose = p; savePrefs(); };
+
+/** The new value, with every part that didn't really change swapped for the old one, so the 3D house only redraws what did. */
+export function keepSame<T>(was: T, now: T): T {
+  if (was === now || typeof was !== 'object' || typeof now !== 'object' || !was || !now || Array.isArray(was) !== Array.isArray(now)) return now;
+  if (Array.isArray(now)) {
+    const old = was as unknown[], byId = new Map(old.filter((o): o is { id: string } => !!(o as { id?: string } | null)?.id).map((o) => [o.id, o]));
+    const out = now.map((v, i) => keepSame(byId.get((v as { id?: string } | null)?.id ?? '') ?? old[i], v));
+    return out.length === old.length && out.every((v, i) => v === old[i]) ? was : (out as T);
+  }
+  const a = was as Record<string, unknown>, b = now as Record<string, unknown>, keys = Object.keys(b);
+  const out: Record<string, unknown> = {};
+  for (const k of keys) out[k] = keepSame(a[k], b[k]);
+  return keys.length === Object.keys(a).length && keys.every((k) => out[k] === a[k]) ? was : (out as T);
+}
+
+/** Let go of anything that isn't in the house any more. */
+const stillThere = (p: Project, sel: Target | null) =>
+  sel && (sel.kind === 'thing' ? p.things.some((t) => t.id === sel.id) : sel.kind === 'opening' ? p.openings.some((o) => o.id === sel.id) : p.rooms.some((r) => r.id === sel.room)) ? sel : null;
 
 export const useStore = create<State>()((set, get) => ({
   ready: false,
@@ -91,62 +137,71 @@ export const useStore = create<State>()((set, get) => ({
   textures: {},
   past: [],
   future: [],
+  shared: null,
   mode: prefs.mode === 'buy' || prefs.mode === 'showroom' ? prefs.mode : 'build',
-  roomId: prefs.roomId ?? 'primary-bath',
-  view: 'N',
-  wall: 'N',
+  view: prefs.view === 'over' ? 'over' : 'walk',
+  roomId: prefs.roomId ?? 'living',
+  goto: null,
   turn: asTurn(Number(prefs.turn) || 0),
   theme: prefs.theme,
-  house: !!prefs.house,
-  planEdit: false,
-  wallsTogether: true,
-  slotId: null,
+  sel: null,
+  tool: null,
+  scope: 'room',
+  category: null,
+  group: null,
+  list: false,
   dialogs: [],
   compareIds: [],
   toast: null,
 
   edit: (recipe, key) => {
-    const { project, past } = get();
-    const next = structuredClone(project);
-    recipe(next);
+    const { project, past, sel } = get();
+    const draft = structuredClone(project), next = keepSame(project, recipe(draft) ?? draft);
+    if (next === project) return;
     const merge = key !== undefined && key === lastKey && Date.now() - lastAt < 900;
     lastKey = key;
     lastAt = Date.now();
-    set({ project: next, past: merge ? past : [...past.slice(-99), project], future: [] });
+    set({ project: next, past: merge ? past : [...past.slice(-99), project], future: [], sel: stillThere(next, sel) });
   },
   undo: () => {
-    const { past, project, future } = get();
+    const { past, project, future, sel } = get();
     if (!past.length) return;
     lastKey = undefined;
-    set({ project: past[past.length - 1], past: past.slice(0, -1), future: [project, ...future], toast: null });
+    const next = past[past.length - 1];
+    set({ project: next, past: past.slice(0, -1), future: [project, ...future], toast: null, sel: stillThere(next, sel), tool: null });
   },
   redo: () => {
-    const { past, project, future } = get();
+    const { past, project, future, sel } = get();
     if (!future.length) return;
     lastKey = undefined;
-    set({ project: future[0], past: [...past, project], future: future.slice(1) });
+    set({ project: future[0], past: [...past, project], future: future.slice(1), sel: stillThere(future[0], sel), tool: null });
   },
   replaceAll: (p, t) => {
     const { project, past, textures } = get();
     lastKey = undefined;
     blocked = false;
-    set({ project: p, textures: { ...textures, ...t }, past: [...past, project], future: [], slotId: null });
+    set({ project: keepSame(project, p), textures: { ...textures, ...t }, past: [...past, project], future: [], sel: null, tool: null });
   },
   saveTexture: (id, t) => set((s) => ({ textures: { ...s.textures, [id]: t } })),
 
-  setMode: (mode) => set({ mode }),
-  openRoom: (roomId) => set((s) => {
-    const room = s.project.rooms.find((r) => r.id === roomId);
-    return { roomId, house: false, planEdit: false, mode: 'build', slotId: null, dialogs: [], view: room?.type === 'bath' && !s.house ? 'N' : 'plan' };
-  }),
-  setView: (view) => set(view === 'plan' ? { view } : { view, wall: view }),
-  setHouse: (house) => set({ house, planEdit: false, mode: 'build', slotId: null }),
-  setPlanEdit: (planEdit, roomId) => set((s) => ({ planEdit, house: true, mode: 'build', slotId: null, dialogs: [], roomId: roomId ?? s.roomId })),
-  setWallsTogether: (wallsTogether) => set({ wallsTogether }),
-  pickRoom: (roomId) => set({ roomId }),
+  setMode: (mode) => set({ mode, sel: null, tool: null, category: null, group: null, list: false, toast: null }),
+  setView: (view) => set({ view }),
+  openRoom: (roomId) => set((s) => ({ roomId, goto: { roomId, key: Date.now() }, mode: s.mode === 'buy' ? 'build' : s.mode, sel: null, dialogs: [] })),
   setTurn: (turn) => set({ turn }),
   setTheme: (theme) => set({ theme }),
-  selectSlot: (slotId) => set({ slotId }),
+  select: (sel) => {
+    const s = get();
+    if (sel) { if (!s.sel) before = { category: s.category, group: s.group }; set({ sel, scope: scopes[sel.kind] }); } else set(s.sel ? { sel, ...before } : { sel });
+  },
+  hold: (tool) => set(tool ? { tool, sel: null, ...(get().sel && 'from' in tool && tool.from ? before : {}), ...(tool.kind === 'brush' && get().tool?.kind !== 'brush' ? { scope: scopes[tool.category === 'Floor' || tool.category === 'Ceiling' ? 'floor' : 'wall'] } : {}) } : { tool }),
+  setScope: (scope) => {
+    const { sel, tool } = get(), floor = tool?.kind === 'brush' && (tool.category === 'Floor' || tool.category === 'Ceiling');
+    // Changing the whole house is asked for each time.
+    if (scope !== 'house') scopes[sel?.kind ?? (floor ? 'floor' : 'wall')] = scope;
+    set({ scope });
+  },
+  setCategory: (category) => set(category ? { category, group: categoryDef(category).group } : { category }),
+  setGroup: (group) => set({ group, category: null }),
   open: (d) => set((s) => ({ dialogs: [...s.dialogs, d] })),
   close: () => set((s) => ({ dialogs: s.dialogs.slice(0, -1) })),
   toggleCompare: (id) => set((s) => ({
@@ -158,35 +213,6 @@ export const useStore = create<State>()((set, get) => ({
 /** Prices, totals and budgets only show in Buy. */
 export const useMoney = () => useStore((s) => s.mode === 'buy');
 
-export const useRoom = (): Room => useStore((s) => s.project.rooms.find((r) => r.id === s.roomId) ?? s.project.rooms[0]);
-
-/* ---------- Choosing products ---------- */
-
-export function setChoice(slot: Slot, optionId: string | null, resolution?: Slot['resolution']) {
-  slot.optionId = optionId;
-  if (resolution) slot.resolution = resolution;
-  else delete slot.resolution;
-  if (slot.kind === 'surface') delete slot.altOptionId;
-}
-
-export function chooseFor(roomId: string, slotIds: string[], option: Option) {
-  const s = useStore.getState();
-  const room = s.project.rooms.find((r) => r.id === roomId);
-  if (!room) return;
-  s.edit((p) => {
-    for (const slot of p.rooms.find((r) => r.id === roomId)!.slots) {
-      if (slotIds.includes(slot.id) && accepts(slot, option.category)) setChoice(slot, option.id);
-    }
-  });
-}
-
-/** The slots in a room a product would go to when you don't name one. */
-export function naturalSlots(room: Room, category: string): Slot[] {
-  const exact = room.slots.filter((s) => s.category === category);
-  if (exact.length) return exact;
-  return room.slots.filter((s) => s.kind === 'surface' && s.surface !== 'ceiling' && accepts(s, category));
-}
-
 /* ---------- Saving on this device ---------- */
 
 /** Set when the saved copy couldn't be read, so it's never written over by accident. */
@@ -196,6 +222,8 @@ const channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastCh
 
 async function readSaved() {
   const [p, t] = await Promise.all([idbGet('project'), idbGet('textures')]);
+  // Keep the last project from the flat version as it was.
+  if (p && isOld(p)) await idbSet('project-v1', p);
   return { project: p ? parseProject(p) : null, textures: t ? parseTextures(t) : {} };
 }
 
@@ -232,9 +260,7 @@ export async function startStorage() {
   };
 
   useStore.subscribe((s, prev) => {
-    if (s.mode !== prev.mode || s.roomId !== prev.roomId || s.house !== prev.house || s.theme !== prev.theme || s.turn !== prev.turn) {
-      try { localStorage.setItem(PREFS, JSON.stringify({ mode: s.mode, roomId: s.roomId, house: s.house, theme: s.theme, turn: s.turn })); } catch { /* private mode */ }
-    }
+    if (s.mode !== prev.mode || s.view !== prev.view || s.roomId !== prev.roomId || s.theme !== prev.theme || s.turn !== prev.turn) savePrefs();
     if ((s.project === prev.project && s.textures === prev.textures) || fromOtherTab) return;
     dirty = true;
     clearTimeout(timer);
@@ -249,7 +275,7 @@ export async function startStorage() {
       const { project, textures } = await readSaved();
       if (!project) return;
       fromOtherTab = true;
-      useStore.setState({ project, textures, past: [], future: [] });
+      useStore.setState({ project: keepSame(useStore.getState().project, project), textures, past: [], future: [], tool: null });
     } finally { fromOtherTab = false; }
   });
 

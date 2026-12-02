@@ -1,6 +1,5 @@
-import { SIDES, type RoomType, type Side, type Status, type Unit } from '../model/types';
-import { pageSide } from '../render/turn';
-import { useStore } from '../store';
+import type { CategoryGroup } from '../model/categories';
+import type { OpeningKind, RoomType, Status, Unit } from '../model/types';
 
 const PATHS = {
   undo: 'M9 7H4V2M4 7c2-3 5-4.500 8.500-4.500A7.500 7.500 0 1 1 5 13',
@@ -8,7 +7,6 @@ const PATHS = {
   close: 'M5 5l14 14M19 5L5 19',
   plus: 'M12 4v16M4 12h16',
   minus: 'M4 12h16',
-  star: 'M12 3l2.700 5.800 6.300.800-4.600 4.400 1.200 6.300L12 17.200 6.400 20.300l1.200-6.300L3 9.600l6.300-.800z',
   link: 'M14 4h6v6M20 4l-9 9M10 5H5v14h14v-5',
   edit: 'M4 20l1-5L16 4l4 4L9 19z',
   trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',
@@ -20,7 +18,6 @@ const PATHS = {
   lock: 'M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3',
   settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.500v5M9 14.500v5',
   check: 'M5 12.500l4.500 4.500L19 7',
-  turnLeft: 'M4 12a8 8 0 1 0 2.500-5.800M4 3v5h5',
   flip: 'M12 3v18M8.500 7v10L3 17zM15.500 7v10l5.500 0z',
   unlock: 'M6 11h12v9H6zM8.500 11V7.500a3.500 3.500 0 0 1 6.700-1.400',
   fit: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5',
@@ -31,8 +28,6 @@ const PATHS = {
   rooms: 'M3 11l9-7 9 7M6 9v11h12V9M12 11v6M9 14h6',
   door: 'M6 20V4h12v16M3 20h18M14.500 12h.010',
   window: 'M5 4h14v16H5zM12 4v16M5 12h14M3 20h18',
-  plan: 'M4 4h16v16H4zM13 4v6M13 14v6M4 13h5',
-  joined: 'M3 4h18v16H3zM12 4v16M8.500 12h7M10 10l-2 2 2 2M14 10l2 2-2 2',
   walls: 'M4 4h16v16H4zM8 8h8v8H8z',
   copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
   compare: 'M12 4v16M8 20h8M5 7h14M5 7l-3 7h6zM19 7l-3 7h6z',
@@ -45,8 +40,6 @@ const PATHS = {
   checker: 'M4 4h16v16H4z',
   left: 'M15 5l-7 7 7 7',
   right: 'M9 5l7 7-7 7',
-  map: 'M9 4L3 6.500v13.500l6-2.500 6 2.500 6-2.500V4l-6 2.500zM9 4v13.500M15 6.500V20',
-  elevation: 'M3 5h18v11H3zM3 20h18M8 16v-6h4v6M15 8h3v3h-3z',
   sun: 'M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.400 1.400M17.600 17.600L19 19M19 5l-1.400 1.400M6.400 17.600L5 19',
   moon: 'M20 14.500A8.500 8.500 0 1 1 9.500 4a7 7 0 0 0 10.500 10.500z',
   folder: 'M3 6h6l2 2.500h10V19H3z',
@@ -75,8 +68,6 @@ const PATHS = {
   flat: 'M4 12h16M4 8v8M20 8v8',
   north: 'M12 20V5M6 11l6-6 6 6',
   south: 'M12 4v15M6 13l6 6 6-6',
-  east: 'M4 12h15M13 6l6 6-6 6',
-  west: 'M20 12H5M11 6l-6 6 6 6',
   surround: 'M4 3h16v10M4 3v10M4 8h16M12 3v10M2 13h20v2a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4z',
   tubDoor: 'M3 3h18M5 3v18M19 3v18M3 21h18M12 3v18M9 11v3M15 11v3',
   valve: 'M2 13h6M16 13h6M12 9a4 4 0 1 0 0 8a4 4 0 1 0 0-8M12 9V5M8 5h8',
@@ -114,6 +105,33 @@ const PATHS = {
   closet: 'M4 3h16v18H4zM12 3v18M10 11v3M14 11v3',
   handle: 'M4.500 7v5a3 3 0 0 0 3 3h9a3 3 0 0 0 3-3V7M2.500 7h4M17.500 7h4',
   box: 'M3 8l9-5 9 5v9l-9 5-9-5zM3 8l9 5 9-5M12 13v9',
+  walk: 'M12 2.500a1.800 1.800 0 1 0 0 3.600a1.800 1.800 0 1 0 0-3.600M12 8.500l-1 6 3 3 1 4.500M11 14.500l-3 7.500M7.500 12.500l1.500-3 3-1 2.500 3 2.500 1',
+  over: 'M3 12L12 7l9 5-9 5zM12 7V2M9.500 4L12 2l2.500 2M3 16.500l9 5 9-5',
+  aim: 'M12 5a7 7 0 1 0 0 14a7 7 0 1 0 0-14M12 2v5M12 17v5M2 12h5M17 12h5',
+  move: 'M12 2.500v19M2.500 12h19M9 5.500l3-3 3 3M9 18.500l3 3 3-3M5.500 9l-3 3 3 3M18.500 9l3 3-3 3',
+  keys: 'M2.500 6h19v12h-19zM6 10h.010M10 10h.010M14 10h.010M18 10h.010M7.500 14h9',
+  wall: 'M3 5h18v14H3zM3 9.700h18M3 14.300h18M9 5v4.700M15 9.700v4.600M9 14.300V19',
+  wallOut: 'M3 5h18v14H3zM8.500 8.500l7 7M15.500 8.500l-7 7',
+  patch: 'M3 4h18v16H3zM8 8h9v8H8z',
+  one: 'M3 5h18v14H3zM8 9h8v6H8z',
+  slider: 'M3 4h18v16H3zM12 4v16M14.500 11v3M2 20h20',
+  garage: 'M3 20V5h18v15M3 9h18M3 13h18M3 17h18',
+  put: 'M12 3v11M8 10l4 4 4-4M3 15l9 5 9-5',
+  armchair: 'M6 11V7a3 3 0 0 1 3-3h6a3 3 0 0 1 3 3v4M4 11h3v4h10v-4h3v7H4zM6 18v2.500M18 18v2.500',
+  coffeeTable: 'M2 10h20v3H2zM5 13l-1.500 6M19 13l1.500 6',
+  diningTable: 'M2 7h20v2.500H2zM5 9.500V20M19 9.500V20',
+  chair: 'M7 3v18M7 12h10v9M7 4h8M7 8h8M15 3v9',
+  nightstand: 'M5 5h14v12H5zM5 11h14M10.500 8h3M10.500 14h3M6.500 17v3.500M17.500 17v3.500',
+  dresser: 'M2 6h20v11H2zM12 6v11M2 11.500h20M6 8.800h2M16 8.800h2M6 14.300h2M16 14.300h2M4 17v3M20 17v3',
+  bookcase: 'M5 3h14v18H5zM5 9h14M5 15h14M8 5v4M10.500 5.500V9M14 11v4M16.500 11.500V15',
+  desk: 'M2 7h20M4 7v13M20 7v13M13 7v5.500h7M15.500 9.700h2',
+  tv: 'M2 5h20v12H2zM8 20.500h8',
+  rug: 'M4 6h16v12H4zM7 9h10v6H7zM4 8H2M4 12H2M4 16H2M20 8h2M20 12h2M20 16h2',
+  floorLamp: 'M8 3h8l2 6H6zM12 9v11.500M8 20.500h8',
+  tableLamp: 'M8 4h8l3 8H5zM12 12v3M9 20.500c-2.500-3 0-5.500 3-5.500s5.500 2.500 3 5.500z',
+  curtain: 'M2 4h20M4 4c0 6 0 11-1 16h5c2-5 2-10 2-16M20 4c0 6 0 11 1 16h-5c-2-5-2-10-2-16',
+  art: 'M4 4h16v16H4zM7.500 7.500h9v9h-9zM7.500 14l3-3 2.500 2.500 1.500-1.500 2 2',
+  tallCabinet: 'M6 2.500h12v19H6zM12 2.500v19M10 11v3M14 11v3',
   tag: 'M3 3h8l10 10-8 8L3 11zM7.500 7.500h.010',
 } as const;
 export type IconName = keyof typeof PATHS;
@@ -125,31 +143,23 @@ export const Icon = ({ name, size = 20, fill }: { name: IconName; size?: number;
   </svg>
 );
 
-/** A room from above with the wall or walls it means drawn thick. */
-export function WallIcon({ side: wall, size = 20 }: { side: Side | 'all'; size?: number }) {
-  const turn = useStore((s) => s.turn), side = wall === 'all' ? wall : pageSide(wall, turn);
-  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="square" aria-hidden="true">
-    <path d="M5 5h14v14H5z" strokeWidth={side === 'all' ? 4 : 1.3} strokeDasharray={side === 'all' ? undefined : '0.1 2.9'} strokeLinecap={side === 'all' ? 'square' : 'round'} />
-    {side !== 'all' && <path d={{ N: 'M5 5h14', E: 'M19 5v14', S: 'M5 19h14', W: 'M5 5v14' }[side]} strokeWidth={4} />}
-  </svg>;
-}
-
-/** Where each wall is on the page, whichever way the plan is turned. */
-export function usePlaces(): Record<Side, string> {
-  const turn = useStore((s) => s.turn);
-  return Object.fromEntries(SIDES.map((s) => [s, { N: 'top', E: 'right', S: 'bottom', W: 'left' }[pageSide(s, turn)]])) as Record<Side, string>;
-}
-export const wallPlace = (place: string) => `Wall at the ${place} of the plan`;
-
 const CATEGORY_ICONS: Record<string, IconName> = {
   'Tub surround': 'surround', 'Tub door': 'tubDoor', 'Shower valve': 'valve', 'Tub/shower trim': 'shower', 'Surround install': 'hammer', 'Kitchen faucet': 'kitchenFaucet',
   'Sink faucet': 'faucet', Sconces: 'sconce', Mirror: 'mirror', Vanity: 'vanity', Toilet: 'toilet', Tub: 'tub', 'Exhaust fan': 'exhaust', 'Range hood': 'hood',
   Floor: 'floor', 'Wall paint': 'paint', 'Accent wallpaper': 'wallpaper', Backsplash: 'backsplash', 'Wall tile': 'grid', Ceiling: 'ceiling', 'Baseboard & trim': 'baseboard',
   Refrigerator: 'fridge', Range: 'range', Dishwasher: 'dishwasher', Microwave: 'microwave', Countertop: 'countertop', 'Base cabinets': 'baseCabinet', 'Upper cabinets': 'upperCabinet',
   'Kitchen sink': 'sink', Washer: 'washer', Dryer: 'dryer', 'Water heater': 'heater', 'Ceiling fan': 'ceilingFan', 'Ceiling light': 'pendant', 'Heating & cooling': 'hvac',
+  'Tall cabinet': 'tallCabinet', 'Wall area': 'patch', 'Raised bar': 'countertop',
+  Sofa: 'sofa', Armchair: 'armchair', 'Coffee table': 'coffeeTable', 'Dining table': 'diningTable', Chair: 'chair', Bed: 'bed', Nightstand: 'nightstand', Dresser: 'dresser', Bookcase: 'bookcase',
+  Desk: 'desk', TV: 'tv', Rug: 'rug', Plant: 'plant', 'Floor lamp': 'floorLamp', 'Table lamp': 'tableLamp', Curtains: 'curtain', 'Wall art': 'art',
   'Interior door': 'door', 'Closet door': 'closet', Window: 'window', Hardware: 'handle', Other: 'box',
 };
 export const categoryIcon = (name: string): IconName => CATEGORY_ICONS[name] ?? 'tag';
+
+export const GROUP_ICONS: Record<CategoryGroup, IconName> = {
+  Surfaces: 'texture', Bath: 'tub', 'Kitchen & laundry': 'range', 'Lighting & air': 'pendant', Furniture: 'sofa', 'Doors & windows': 'door', Other: 'box',
+};
+export const OPENING_ICONS: Record<OpeningKind, IconName> = { door: 'door', slider: 'slider', closet: 'closet', window: 'window', cased: 'cased', garage: 'garage' };
 
 export const STATUSES: { value: Status; label: string; icon: IconName }[] = [
   { value: 'considering', label: 'Considering', icon: 'considering' }, { value: 'chosen', label: 'Chosen', icon: 'chosen' },
@@ -164,5 +174,5 @@ export const UNITS: { value: Unit; label: string; icon: IconName }[] = [
 
 export const ROOM_TYPES: { value: RoomType; label: string; icon: IconName }[] = [
   { value: 'bath', label: 'Bathroom', icon: 'tub' }, { value: 'bedroom', label: 'Bedroom', icon: 'bed' }, { value: 'living', label: 'Living space', icon: 'sofa' }, { value: 'kitchen', label: 'Kitchen', icon: 'range' },
-  { value: 'laundry', label: 'Laundry', icon: 'washer' }, { value: 'hall', label: 'Hall', icon: 'hall' }, { value: 'patio', label: 'Patio', icon: 'plant' }, { value: 'other', label: 'Other', icon: 'box' },
+  { value: 'laundry', label: 'Laundry', icon: 'washer' }, { value: 'hall', label: 'Hall', icon: 'hall' }, { value: 'patio', label: 'Patio', icon: 'plant' }, { value: 'outside', label: 'Outside', icon: 'sun' }, { value: 'other', label: 'Other', icon: 'box' },
 ];

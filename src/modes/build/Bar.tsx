@@ -1,0 +1,223 @@
+import { useEffect, useRef, useState } from 'react';
+import { categoryIcon, GROUP_ICONS, OPENING_ICONS } from '../../components/icons';
+import { OptionThumb } from '../../components/OptionThumb';
+import { Icon, IconButton, Segmented, useMedia, useNarrow, type Choice, type IconName } from '../../components/ui';
+import { affected, categoriesFor, chosenOn, cover, coverOf, type Scope } from '../../model/apply';
+import { makeLookup } from '../../model/budget';
+import { CATEGORIES, categoryDef, categoryRank, WALL_AREA, type CategoryGroup } from '../../model/categories';
+import { canFlip, canTurn, nameOf, OPENING_NAMES } from '../../model/place';
+import { formatIn } from '../../model/structure';
+import { thingSize } from '../../model/things';
+import type { Cover, Layout, Option, Project, Target } from '../../model/types';
+import { layoutChoices } from '../../textures/pattern';
+import { useStore, type Tool } from '../../store';
+import { Details } from './Details';
+import { Hands } from './hands';
+import { useRig } from './rig';
+
+/** Along the bottom: what you can add, what you have picked, or what is in your hand. The products for it sit underneath. */
+export function Bar({ problem }: { problem?: string }) {
+  const tool = useStore((s) => s.tool), sel = useStore((s) => s.sel), category = useStore((s) => s.category);
+  const strip = category && !(tool && (tool.kind === 'slide' || tool.kind === 'wall' || tool.kind === 'opening' || (tool.kind === 'thing' && tool.from)));
+  // Whatever floats above the bar needs to know how tall it is.
+  const box = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const root = document.documentElement.style, seen = new ResizeObserver(() => root.setProperty('--bar', `${box.current?.offsetHeight ?? 0}px`));
+    seen.observe(box.current!);
+    return () => { seen.disconnect(); root.removeProperty('--bar'); };
+  }, []);
+  return (
+    <section className="build-bar" aria-label="Build" ref={box}>
+      {tool ? <HandRow tool={tool} problem={problem} /> : sel ? <PickedRow key={JSON.stringify(sel)} sel={sel} /> : <MenuRow />}
+      {strip && <Strip category={category} />}
+    </section>
+  );
+}
+
+const GROUPS: CategoryGroup[] = ['Surfaces', 'Furniture', 'Bath', 'Kitchen & laundry', 'Lighting & air', 'Doors & windows', 'Other'];
+
+function MenuRow() {
+  const { hands } = useRig();
+  const category = useStore((s) => s.category), group = useStore((s) => s.group), catalog = useStore((s) => s.project.catalog);
+  const { setCategory, setGroup } = useStore.getState();
+  const narrow = useNarrow();
+  const own = [...new Set(catalog.map((o) => o.category))].filter((c) => !CATEGORIES.some((d) => d.name === c));
+  const inside = [...CATEGORIES.filter((c) => c.group === group && c.kind !== 'opening' && c.kind !== 'top').map((c) => c.name).sort((a, b) => categoryRank(a) - categoryRank(b)), ...(group === 'Other' ? own : [])];
+  const pickGroup = (g: CategoryGroup | null) => { setGroup(g); if (g === 'Other' && !own.length) setCategory('Other'); };
+  return (
+    <div className="bar-row">
+      {!(narrow && group) && <div className="bar-set groups" role="group" aria-label="Kinds of thing">
+        {GROUPS.map((g) => <IconButton key={g} size={24} icon={GROUP_ICONS[g]} label={g} pressed={group === g} onClick={() => pickGroup(group === g ? null : g)} />)}
+      </div>}
+      {group && <>
+        {narrow ? <IconButton size={24} icon="left" label="Back" onClick={() => pickGroup(null)} /> : <span className="bar-rule" />}
+        <div className="bar-set" role="group" aria-label={group}>
+          {group === 'Doors & windows' && <>
+            {(['door', 'slider', 'closet', 'window', 'cased'] as const).map((k) => <IconButton key={k} size={24} icon={OPENING_ICONS[k]} label={`Add: ${OPENING_NAMES[k].toLowerCase()}`} onClick={() => hands.add(k)} />)}
+            <IconButton size={24} icon="wall" label="Add: wall" onClick={() => hands.add('wall')} />
+          </>}
+          {inside.map((c) => <IconButton key={c} size={24} icon={categoryIcon(c)} label={c} pressed={category === c} onClick={() => setCategory(category === c ? null : c)} />)}
+          {group === 'Surfaces' && <IconButton size={24} icon="patch" label="Add: part of a wall with its own finish" onClick={() => hands.use(WALL_AREA, null)} />}
+        </div>
+        <span className="bar-title">{category ?? group}</span>
+      </>}
+    </div>
+  );
+}
+
+/* ---------- Something is picked ---------- */
+
+function describe(p: Project, t: Target): { name: string; note?: string } {
+  const lookup = makeLookup(p.catalog), room = 'room' in t ? p.rooms.find((r) => r.id === t.room) : undefined;
+  switch (t.kind) {
+    case 'thing': { const x = p.things.find((q) => q.id === t.id); if (!x) return { name: '' }; const z = thingSize(x, lookup(x.optionId)); return { name: nameOf(x, lookup), note: `${formatIn(z.w)} wide, ${formatIn(z.d)} deep, ${formatIn(z.h)} high` }; }
+    case 'opening': { const o = p.openings.find((q) => q.id === t.id); return o ? { name: lookup(o.optionId)?.name ?? OPENING_NAMES[o.kind], note: `${formatIn(o.w)} wide, ${formatIn(o.h)} high` } : { name: '' }; }
+    default: { const c = room && coverOf(room, t), at = t.kind === 'wall' ? 'Wall' : t.kind === 'floor' ? 'Floor' : 'Ceiling'; return { name: lookup(c?.optionId)?.name ?? `${at} as it is now`, note: `${at}, ${room?.name}` }; }
+  }
+}
+
+const SCOPES: Record<Target['kind'], Partial<Record<Scope, [string, IconName]>>> = {
+  wall: { one: ['Only this wall', 'one'], room: ['Every wall in this room', 'walls'], house: ['Every wall in the house', 'house'] },
+  floor: { one: ['Only this room', 'one'], house: ['Every room', 'house'] },
+  ceiling: { one: ['Only this room', 'one'], house: ['Every room', 'house'] },
+  opening: { one: ['Only this one', 'one'], room: ['All of these in this room', 'walls'], house: ['All of these in the house', 'house'] },
+  thing: { one: ['Only this one', 'one'], room: ['All of these in this room', 'walls'], house: ['All of these in the house', 'house'] },
+};
+
+function ScopePicker({ kind, count }: { kind: Target['kind']; count?: (s: Scope) => number }) {
+  const scope = useStore((s) => s.scope);
+  const { setScope } = useStore.getState();
+  let seen = 0;
+  const options = Object.entries(SCOPES[kind]).flatMap(([value, [label, icon]]): Choice<Scope>[] => {
+    const n = count?.(value as Scope) ?? Infinity;
+    if (n !== Infinity && n <= seen) return [];
+    seen = n === Infinity ? 0 : n;
+    return [{ value: value as Scope, label, icon }];
+  });
+  return options.length > 1 ? <Segmented<Scope> label="How much to change" value={scope} options={options} onChange={setScope} /> : null;
+}
+
+const LAYOUT_ICON: Record<Layout, IconName> = { grid: 'grid', half: 'half', diagonal: 'diagonal', checker: 'checker' };
+
+function PickedRow({ sel }: { sel: Target }) {
+  const { hands } = useRig();
+  const project = useStore((s) => s.project), category = useStore((s) => s.category);
+  const { setCategory, select, edit } = useStore.getState();
+  const [details, setDetails] = useState(false);
+  const kinds = categoriesFor(project, sel), { name, note } = describe(project, sel), lookup = makeLookup(project.catalog);
+  const thing = sel.kind === 'thing' ? project.things.find((t) => t.id === sel.id) : undefined, opening = sel.kind === 'opening' ? project.openings.find((o) => o.id === sel.id) : undefined;
+  const c = sel.kind === 'thing' || sel.kind === 'opening' ? undefined : coverOf(project.rooms.find((r) => r.id === sel.room)!, sel), option = lookup(c?.optionId);
+  const ways = option?.sizeIn ? layoutChoices(option).filter((w) => !w.blocked) : [], way = ways.find((w) => w.layout === (c?.layout ?? 'grid')) ?? ways[0], after = ways[(ways.indexOf(way) + 1) % ways.length];
+  return (
+    <>
+      {details && (thing || opening) && <Details thing={thing} opening={opening} onClose={() => setDetails(false)} />}
+      <div className="bar-row picked-row">
+        <IconButton size={22} icon="close" label="Let go" onClick={() => select(null)} />
+        <span className="bar-name" role="status"><strong>{name}</strong><small>{note}</small></span>
+        {kinds.length > 1 && <div className="bar-set" role="group" aria-label="What to change">{kinds.map((k) => <IconButton key={k} size={22} icon={categoryIcon(k)} label={k} pressed={category === k} onClick={() => setCategory(k)} />)}</div>}
+        <ScopePicker kind={sel.kind} count={sel.kind === 'thing' || sel.kind === 'opening' ? (s) => affected(project, sel, s).length : undefined} />
+        <span className="spacer" />
+        <div className={`bar-set actions${thing ? '' : ' few'}`} role="toolbar" aria-label="Actions">
+          {thing && <>
+            <IconButton size={22} icon="move" label="Move" disabled={thing.locked} onClick={() => hands.pickUp()} />
+            {canTurn(thing) && <IconButton size={22} icon="turn" label="Turn" disabled={thing.locked} onClick={() => hands.turn(45)} />}
+            {canFlip(thing) && <IconButton size={22} icon="flip" label="Swap left and right" onClick={() => hands.flip()} />}
+            <IconButton size={22} icon="copy" label="Copy" onClick={() => hands.copy()} />
+            <IconButton size={22} icon={thing.locked ? 'lock' : 'unlock'} label={thing.locked ? 'Unlock' : 'Lock in place'} pressed={!!thing.locked} onClick={() => edit((p) => { const t = p.things.find((x) => x.id === thing.id)!; if (t.locked) delete t.locked; else t.locked = true; })} />
+          </>}
+          {opening && <>
+            <IconButton size={22} icon="move" label="Move along the wall, or to another one" onClick={() => hands.pickUp()} />
+            {opening.kind === 'door' && <IconButton size={22} icon="flip" label="Open it another way" onClick={() => hands.flip()} />}
+            <IconButton size={22} icon="copy" label="Copy" onClick={() => hands.copy()} />
+          </>}
+          {sel.kind === 'wall' && <IconButton size={22} icon="move" label="Slide this wall" onClick={() => hands.pickUp()} />}
+          {way && after !== way && <IconButton size={22} icon={LAYOUT_ICON[way.layout]} label={`${way.label}. Change to ${after.label.toLowerCase()}`} onClick={() => hands.relay()} />}
+          {option && (option.sizeIn || option.gen || option.textureId) && <IconButton size={22} icon="turn" label="Turn the pattern" pressed={!!c?.turned} onClick={() => hands.turn(90)} />}
+          {c?.layout === 'checker' && option && <SecondTile sel={sel} option={option} altId={c.altOptionId} />}
+          {option && <IconButton size={22} icon="paint" label={`Use ${option.name} somewhere else`} onClick={() => hands.copy()} />}
+          {(thing || opening) && <IconButton size={22} icon="ruler" label="Size and details" pressed={details} onClick={() => setDetails(!details)} />}
+          {(thing || opening) && <IconButton size={22} icon="trash" className="danger" label="Take out" disabled={thing?.locked} onClick={() => hands.remove()} />}
+          {sel.kind === 'wall' && <IconButton size={22} icon="wallOut" className="danger" label="Take out this wall" onClick={() => hands.remove()} />}
+        </div>
+      </div>
+    </>
+  );
+}
+
+/** Steps through the tiles that could make the other color of a checkerboard. */
+function SecondTile({ sel, option, altId }: { sel: Target; option: Option; altId?: string }) {
+  const project = useStore((s) => s.project), scope = useStore((s) => s.scope);
+  const { edit } = useStore.getState();
+  const fits = Hands.options(project, option.category).filter((o): o is Option => !!o && o.id !== option.id && o.sizeIn?.w === option.sizeIn?.w && o.sizeIn?.h === option.sizeIn?.h);
+  const now = fits.findIndex((o) => o.id === altId), next = fits[now + 1];
+  if (!fits.length) return null;
+  return (
+    <button type="button" className="icon-btn second-tile" aria-label={`Second tile: ${fits[now]?.name ?? 'darker'}. Change`} title={`Second tile: ${fits[now]?.name ?? 'darker'}`} onClick={() => edit((p) => cover(p, sel, scope, (was) => { const n: Cover = { ...was!, altOptionId: next?.id }; if (!next) delete n.altOptionId; return n; }))}>
+      {fits[now] ? <OptionThumb option={fits[now]} drawnOnly /> : <Icon name="checker" size={22} />}
+    </button>
+  );
+}
+
+/* ---------- Something is in hand ---------- */
+
+function HandRow({ tool, problem }: { tool: Tool; problem?: string }) {
+  const { hands } = useRig();
+  const project = useStore((s) => s.project), narrow = useNarrow(), touch = !useMedia('(hover: hover)');
+  const lookup = makeLookup(project.catalog);
+  const name = tool.kind === 'thing' ? nameOf(tool.thing, lookup) : tool.kind === 'opening' ? OPENING_NAMES[tool.opening.kind] : tool.kind === 'wall' ? 'New wall' : tool.kind === 'slide' ? 'Wall' : lookup(tool.optionId)?.name ?? 'As it is now';
+  const brush = tool.kind === 'brush', away = !!problem?.startsWith('Point'), turns = tool.kind === 'thing' ? canTurn(tool.thing) : tool.kind === 'wall' || (tool.kind === 'opening' && tool.opening.kind === 'door');
+  return (
+    <div className="bar-row hand-row">
+      <IconButton size={22} icon="close" label={brush ? 'Put it away' : 'Cancel'} onClick={() => hands.cancel()} />
+      <span className="bar-name" role="status"><strong>{name}</strong><small className={problem && !away ? 'bad' : ''}>{problem ?? (touch ? (brush ? 'Tap where it goes' : 'Tap or drag') : brush ? 'Click whatever should have it' : 'Click to set it down')}</small></span>
+      {brush && <ScopePicker kind={categoryDef(tool.category).kind === 'surface' && tool.category !== 'Floor' && tool.category !== 'Ceiling' ? 'wall' : 'floor'} />}
+      <span className="spacer" />
+      <div className="bar-set actions" role="toolbar" aria-label="Actions">
+        {tool.kind === 'wall' && <Lengths tool={tool} />}
+        {turns && <IconButton size={22} icon={tool.kind === 'opening' ? 'flip' : 'turn'} label={tool.kind === 'opening' ? 'Hinge on the other side' : 'Turn'} onClick={() => hands.turn(45)} />}
+        {(tool.kind === 'thing' || tool.kind === 'opening') && tool.from && <IconButton size={22} icon="trash" className="danger" label="Take out" onClick={() => hands.remove()} />}
+        {!brush && <button className={`btn primary${problem ? ' anyway' : ''}`} disabled={away} onClick={() => hands.commit(false, true)} aria-label={problem && !away ? 'Put it here anyway' : 'Put it here'} title={problem && !away ? 'Put it here anyway' : 'Put it here'}><Icon name={problem && !away ? 'warn' : 'check'} size={22} />{!narrow && (problem && !away ? 'Anyway' : 'Here')}</button>}
+      </div>
+    </div>
+  );
+}
+
+/** Longer and shorter, a foot at a time. */
+function Lengths({ tool }: { tool: Extract<Tool, { kind: 'wall' }> }) {
+  const { hold } = useStore.getState(), put = (by: number) => hold({ ...tool, length: Math.max(12, Math.min(480, tool.length + by)) });
+  return <><IconButton size={20} icon="minus" label="Shorter" onClick={() => put(-12)} /><span className="wall-length">{formatIn(tool.length)}</span><IconButton size={20} icon="plus" label="Longer" onClick={() => put(12)} /></>;
+}
+
+/* ---------- Products ---------- */
+
+function Strip({ category }: { category: string }) {
+  const { hands } = useRig();
+  const project = useStore((s) => s.project), sel = useStore((s) => s.sel), tool = useStore((s) => s.tool), roomId = useStore((s) => s.roomId);
+  const { open } = useStore.getState();
+  const box = useRef<HTMLDivElement>(null), kind = categoryDef(category).kind;
+  const all = Hands.options(project, category), onSel = !!sel && categoriesFor(project, sel).includes(category);
+  const list = kind === 'object' && !onSel && all.some((o) => o) ? all.filter((o) => o) : all;
+  const extras = project.rooms.find((r) => r.id === roomId)?.extras ?? [];
+  const now = tool ? (tool.kind === 'brush' ? tool.optionId : tool.kind === 'thing' ? tool.thing.optionId : undefined) : onSel ? chosenOn(project, sel!, category) : undefined;
+  const isOn = (o: Option | null) => (kind === 'item' ? extras.some((e) => e.optionId === o?.id) : now !== undefined && (o?.id ?? null) === now);
+  const at = list.findIndex(isOn);
+  useEffect(() => { if (at >= 0) box.current?.children[at]?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' }); }, [at, category]);
+  useEffect(() => { if (at < 0) box.current?.scrollTo({ left: 0 }); }, [category]);
+  // A mouse wheel moves the strip sideways.
+  useEffect(() => {
+    const el = box.current!, f = (e: WheelEvent) => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { e.preventDefault(); el.scrollLeft += e.deltaY; } };
+    el.addEventListener('wheel', f, { passive: false });
+    return () => el.removeEventListener('wheel', f);
+  }, []);
+  return (
+    <div className="strip-box" ref={box} role="group" aria-label={category}>
+      {list.map((o) => (
+        <button key={o?.id ?? 'now'} type="button" className="swatch" aria-pressed={isOn(o)} title={o ? (o.sample ? `${o.name} (sample)` : o.name) : 'As it is now'} onClick={() => hands.use(category, o)}>
+          {o ? <OptionThumb option={o} /> : <span className="thumb as-is"><Icon name="undo" size={22} /></span>}
+          <span>{o?.name ?? 'As it is now'}</span>
+        </button>
+      ))}
+      <button type="button" className="swatch" onClick={() => open({ kind: 'edit', id: null, category: category === WALL_AREA ? 'Accent wallpaper' : category })}><span className="thumb as-is"><Icon name="plus" size={22} /></span><span>Add a product</span></button>
+    </div>
+  );
+}

@@ -2,7 +2,8 @@ import { z } from 'zod';
 import { defaultQty } from '../model/budget';
 import { categoryDef } from '../model/categories';
 import { toHsl } from '../model/color';
-import type { Option, Project, Room, Textures } from '../model/types';
+import type { Combo, House, Option, Project, Room, Textures, Thing } from '../model/types';
+import { fromOld, type OldRoom } from './old';
 import { safeUrl, storeName } from './urls';
 
 /** Everything that arrives from outside (paste, file, share link) passes through here. */
@@ -17,7 +18,7 @@ const pos = z.number().finite().positive().max(5000);
 const bool = z.preprocess((v) => (typeof v === 'string' ? /^(true|yes|1)$/i.test(v) : (v ?? undefined)), z.boolean().optional());
 
 const UNITS = ['each', 'box', 'case', 'roll', 'gallon', 'kit', 'allowance', 'sq ft', 'linear ft', 'sheet'] as const;
-const GENS = ['terrazzo', 'limestone', 'marble', 'checker', 'wood', 'palm', 'cane', 'grasscloth', 'diamond', 'plaster'] as const;
+const GENS = ['terrazzo', 'limestone', 'marble', 'checker', 'wood', 'palm', 'cane', 'grasscloth', 'diamond', 'plaster', 'carpet', 'block'] as const;
 
 const list = z.preprocess(
   (v) => (typeof v === 'string' ? v.split(/[;,|]/).map((s) => s.trim()).filter(Boolean) : (v ?? undefined)),
@@ -80,45 +81,40 @@ export function completeOption(d: Draft): Option {
   };
 }
 
-const side = z.enum(['N', 'E', 'S', 'W']);
 const n = z.number().finite().min(-5000).max(5000);
-const rect = z.object({ wall: side, x: n, y: n, w: n, h: n });
-const slotBase = {
-  id: z.string(), label: z.string(), category: z.string(),
-  optionId: z.string().nullable(),
-  resolution: z.enum(['keep', 'none']).optional(),
-  shortlist: z.array(z.string()).optional(),
-  qty: z.number().nonnegative().optional(),
-};
-const layout = z.enum(['grid', 'half', 'diagonal', 'checker']).optional();
-const slotSchema = z.discriminatedUnion('kind', [
-  z.object({ ...slotBase, kind: z.literal('surface'), surface: z.union([z.literal('floor'), z.literal('ceiling'), side]), layout, turned: z.boolean().optional(), altOptionId: z.string().optional() }),
-  z.object({ ...slotBase, kind: z.literal('zone'), rects: z.array(rect), layout, turned: z.boolean().optional() }),
-  z.object({
-    ...slotBase, kind: z.literal('object'),
-    shape: z.enum(['toilet', 'vanity', 'tub', 'tubDoor', 'trim', 'faucet', 'mirror', 'sconce', 'fan', 'cabinetBase', 'cabinetUpper', 'sink', 'fridge', 'range', 'hood', 'dishwasher', 'washer', 'dryer', 'ceilingFan', 'ceilingLight', 'box']),
-    mount: z.enum(['floor', 'wall', 'ceiling']), x: n, y: n,
-    rot: z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]), elev: n,
-    size: z.object({ w: pos, d: pos, h: pos }), fixedSize: z.boolean().optional(),
-    repeat: z.object({ count: z.number().int().min(1).max(12), spacing: n }).optional(),
-    attachTo: z.string().optional(), locked: z.boolean().optional(), flip: z.boolean().optional(),
-  }),
-  z.object({ ...slotBase, kind: z.literal('item') }),
-]);
-
-export const roomSchema = z.object({
-  id: z.string(), name: z.string().max(200),
-  type: z.enum(['bath', 'bedroom', 'living', 'kitchen', 'laundry', 'hall', 'patio', 'other']),
-  w: pos.min(12), d: pos.min(12),
-  ceiling: z.object({ low: pos, high: pos, rise: z.union([z.literal('flat'), side]) }),
-  openings: z.array(z.object({ id: z.string(), kind: z.enum(['door', 'window', 'cased']), wall: side, x: n, w: n, h: n, sill: n })).max(60),
-  slots: z.array(slotSchema).max(300),
-  floorSqFt: num, wallSqFt: num, budget: num,
-  estimated: z.boolean().optional(), notes: z.string().max(4000).optional(),
-  map: z.object({ x: n, y: n, w: n, h: n }),
+const pt = z.tuple([n, n]);
+const id = z.string().max(120);
+const coverSchema = z.object({
+  optionId: id.nullable(), layout: z.enum(['grid', 'half', 'diagonal', 'checker']).optional(), turned: z.boolean().optional(), altOptionId: id.optional(),
+});
+const extraSchema = z.object({ optionId: id, qty: z.number().nonnegative().max(9999).optional() });
+const thingSchema = z.object({
+  id, category: z.string().max(200), optionId: id.nullable(), x: n, y: n, rot: n, elev: n, size: z.object({ w: pos, d: pos, h: pos }), custom: z.boolean().optional(),
+  repeat: z.object({ count: z.number().int().min(1).max(12), spacing: n }).optional(), on: id.optional(), flip: z.boolean().optional(), locked: z.boolean().optional(),
+  topId: id.optional(), qty: z.number().nonnegative().max(9999).optional(),
+});
+const roomSchema = z.object({
+  id, name: z.string().max(200), type: z.enum(['bath', 'bedroom', 'living', 'kitchen', 'laundry', 'hall', 'patio', 'outside', 'other']),
+  shape: z.array(pt).max(80), sky: z.boolean().optional(), now: z.enum(['carpet', 'tile', 'vinyl', 'concrete']),
+  cover: z.record(z.string(), coverSchema), trimId: id.optional(), extras: z.array(extraSchema).max(100),
+  floorSqFt: num, wallSqFt: num, budget: num, notes: z.string().max(4000).optional(),
+});
+const houseSchema = z.object({
+  walls: z.array(z.object({ id, a: pt, b: pt, t: pos.max(40), h: pos.optional() }).refine((w) => w.a[0] === w.b[0] || w.a[1] === w.b[1])).min(1).max(300),
+  openings: z.array(z.object({
+    id, wall: id, kind: z.enum(['door', 'slider', 'closet', 'window', 'cased', 'garage']), at: n, w: pos, h: pos, sill: n, hinge: z.enum(['lo', 'hi']).optional(),
+    swing: z.enum(['-', '+']).optional(), sloped: z.boolean().optional(), rail: n.optional(), optionId: id.nullable().optional(),
+  })).max(300),
+  rooms: z.array(roomSchema).min(1).max(100),
+  low: z.array(z.object({ id, x0: n, y0: n, x1: n, y1: n, h: pos })).max(60),
+  roof: z.object({ x: n, low: pos, left: z.number().min(0).max(1), right: z.number().min(0).max(1) }),
+  things: z.array(thingSchema).max(1500),
 });
 
-export const parseRoom = (raw: unknown): Room => compact(roomSchema.parse(raw)) as Room;
+export const parseHouse = (raw: unknown): House => {
+  const h = houseSchema.parse(raw);
+  return { ...h, rooms: h.rooms.map(compact) as Room[], things: h.things.map(compact) as Thing[] };
+};
 
 export function parseOption(raw: unknown): Option {
   const o = completeOption(compact(draftSchema.parse(raw)) as Draft);
@@ -130,19 +126,37 @@ const settingsSchema = z.object({
   paintCoats: z.number().min(1).max(10), budget: z.number().nonnegative().optional(), lastBackup: z.string().optional(),
 });
 
+const shared = {
+  catalog: z.array(z.unknown()), sets: z.array(z.object({ id: z.string(), name: z.string() })),
+  settings: settingsSchema, qtyOverrides: z.record(z.string(), z.number().nonnegative()),
+};
+const oldSchema = z.object({
+  ...shared, version: z.literal(1),
+  rooms: z.array(z.object({
+    id, name: z.string().max(200), type: z.string(), budget: num, notes: z.string().max(4000).optional(),
+    slots: z.array(z.object({
+      kind: z.string(), category: z.string(), optionId: id.nullable(), surface: z.string().optional(), qty: z.number().nonnegative().optional(),
+      layout: z.enum(['grid', 'half', 'diagonal', 'checker']).optional(), turned: z.boolean().optional(), altOptionId: id.optional(),
+    })),
+  })).min(1),
+});
+
+/** True for projects saved before there was a house to walk through. */
+export const isOld = (raw: unknown) => (raw as { version?: unknown } | null)?.version === 1;
+
 export function parseProject(raw: unknown): Project {
+  if (isOld(raw)) {
+    const p = oldSchema.parse(raw), catalog = p.catalog.map(parseOption);
+    return { version: 2, ...fromOld(p.rooms as OldRoom[], catalog), catalog, sets: p.sets, combos: [], settings: p.settings, qtyOverrides: p.qtyOverrides };
+  }
   const p = z.object({
-    version: z.literal(1), catalog: z.array(z.unknown()), rooms: z.array(z.unknown()).min(1),
-    sets: z.array(z.object({ id: z.string(), name: z.string() })),
-    combos: z.array(z.object({ id: z.string(), roomId: z.string(), name: z.string(), savedAt: z.string(), room: z.unknown() })),
-    settings: settingsSchema, qtyOverrides: z.record(z.string(), z.number().nonnegative()),
+    ...shared, version: z.literal(2),
+    combos: z.array(z.object({
+      id, roomId: id, name: z.string().max(200), savedAt: z.string(), cover: z.record(z.string(), coverSchema), trimId: id.optional(), extras: z.array(extraSchema),
+      things: z.array(thingSchema), shot: z.string().startsWith('data:image/').max(200000).optional(),
+    })),
   }).parse(raw);
-  return {
-    ...p,
-    catalog: p.catalog.map(parseOption),
-    rooms: p.rooms.map(parseRoom),
-    combos: p.combos.map((c) => ({ ...c, room: parseRoom(c.room) })),
-  };
+  return { ...parseHouse(raw), ...p, catalog: p.catalog.map(parseOption), combos: p.combos.map((c) => ({ ...compact(c), things: c.things.map(compact) })) as Combo[] };
 }
 
 export const parseTextures = (raw: unknown): Textures =>

@@ -1,12 +1,12 @@
 # Window Dresser
 
-Choose finishes, fixtures and appliances for a remodel one room at a time, see them drawn to scale, and watch the budget.
+Walk through the house in 3D, change its finishes, add furniture and fixtures at their real size, and watch the budget.
 
 **Open it: https://kbroadie.github.io/window-dresser/**
 
 - **Buy** is the catalog. Add, import, compare and sort products there, make textures for them, and watch the budget. Prices only show here.
-- **Build** is the house. Pick a room, then click or drag products onto the drawing. The list button opens everything in the room.
-- **Showroom** is for looking. Click a room to go in and use the arrows to turn around. Nothing can be changed there, and the drawings have no words or measurements.
+- **Build** is the house in 3D. Walk around, click a wall, floor or object to change it, and add things from the bar along the bottom.
+- **Showroom** is the same house for looking. Nothing can be changed there, and there are no words or measurements.
 
 The moon and sun button at the top switches between light and dark. Until you use it, the app follows your device.
 
@@ -26,7 +26,7 @@ Open the address it prints, normally http://localhost:5173.
 | Command | What it does |
 | --- | --- |
 | `npm run dev` | Runs the app and reloads as you edit |
-| `npm test` | Checks the quantities, budget, import and share links |
+| `npm test` | Checks placing, walls, quantities, budget, import and share links |
 | `npm run build` | Type-checks and builds the site into `dist` |
 | `npm run preview` | Serves the built site |
 
@@ -62,50 +62,69 @@ If a store changes its pages and the bookmark misses something, copy the Specifi
 
 ### Starting products
 
-A new project starts from [`src/data/seed.json`](src/data/seed.json) and the rooms in [`src/data/rooms.ts`](src/data/rooms.ts). Changing them doesn't affect a project already saved in a browser.
+A new project starts from [`src/data/seed.json`](src/data/seed.json) and the house in [`src/data/house.ts`](src/data/house.ts). Build also offers generic samples from [`src/data/samples.ts`](src/data/samples.ts), such as sofas and paint colors, next to your own products. Changing any of them doesn't affect a project already saved in a browser.
 
-## Move and turn things
+## Get around
 
-Work from the floor plan or facing a wall. Point at any button to see what it does.
+| | Mouse and keyboard | Touch |
+| --- | --- | --- |
+| Walk | W A S D, Shift to go faster | The stick at the bottom left |
+| Look | Drag, or Q and E | Drag |
+| Go to another room | The room name, or M | The room name |
+| Take the roof off | The layers button, or V | The layers button |
+| From above | Drag to move, right-drag to tilt, scroll to zoom | Drag to move, pinch to zoom, twist to turn |
 
-- **Move**: drag it, with a mouse or a finger. It snaps to every 6 in. and to walls and neighbors. Hold Alt to move it freely. A vanity, toilet, tub, cabinet or appliance turns its back to a wall you drag it to.
-- **Distances** to whatever is nearest on each side show while you drag and while something is selected.
-- **Doors and windows** move the same way, along a wall or onto another one. Add them with the plus button at the top of the list.
-- **Wallpaper, surrounds and backsplashes** move when you face their wall. Select one first, then drag it. They don't follow a tub or vanity you move.
-- **Turn**: click the round handle for a quarter turn, or drag the handle around. Mirrors, lights and other wall pieces change walls instead.
-- **Flip** swaps left and right, such as which end of the tub has the drain.
-- **Lock** keeps something where it is. The tub starts out locked, so unlock it to move it.
+The target button lets you look with the mouse alone, like a game. Esc gives the mouse back. The keyboard button in Build lists every key.
+
+The compass turns the view from above. Click it for a quarter turn, or drag the needle to where you want north. The starting plan is drawn with south at the top. For a house that faces another way, change `NORTH` in [`src/data/house.ts`](src/data/house.ts).
+
+## Change finishes
+
+Click a wall, floor, ceiling, door, window or object. What it can be made of shows along the bottom, and one click changes it.
+
+- **How much to change**: only this one, the whole room, or the whole house.
+- **Tile** can be laid straight, half-bond, diagonal or as a checkerboard, and turned.
+- **Paint brush**: choose a finish first, then click everything that should have it.
+- **Part of a wall** can have its own finish, such as an accent wall or a backsplash. It is the last button under Surfaces.
+
+## Add and move things
+
+Choose a kind of thing along the bottom, then a product, and point at where it goes. It is outlined in green where it fits and red where it doesn't, with the reason. Click to set it down. On a phone, tap or drag, then press the check mark.
+
+- It snaps to every 6 in., lines up with walls and neighbors, and shows how far away they are.
+- Sofas, vanities, toilets, cabinets and appliances turn their back to a wall. Lights go on the ceiling, mirrors on walls and faucets on counters.
+- Pick something to move, turn, flip, copy, lock, resize or take it out. You can also just drag it.
+- The tub starts out locked, so unlock it to move it.
 
 | Key | What it does |
 | --- | --- |
-| Arrow keys | Move 1 in. |
-| Shift + arrow keys | Move 6 in. |
+| Left, Right | Change the product |
+| Up, Down | Change the kind of product |
+| Space | Set it down, or pick it up |
 | R, Shift + R | Turn right, turn left |
+| F | Flip it, or lay tile another way |
+| C | Copy it, or pick up its finish |
+| X | Take it out |
+| Shift + arrow keys | Move 1 in. |
+| Shift + click, Alt + click | Keep another in hand, or set it down even if something is in the way |
 | Ctrl + Z, Ctrl + Y | Undo, redo |
-| Esc | Let go of the selection |
+| Esc | Let go |
 
-To face a wall, click N, E, S or W around the floor plan. The arrows above the drawing go to the next wall.
+The list button shows everything in the room, for finding things you can't see. It also has the room's name, notes and saved looks.
 
-The house button above the drawing shows every room from above. Click a room to open it, or drop a product on one.
+## Change walls, doors and windows
 
-## Turn the view
+They are under **Doors & windows** in the bar along the bottom.
 
-The compass turns every view from above, in Build and in the Showroom: the house, each floor plan and the small map in Buy. Click it for a quarter turn, or drag the needle to where you want north. It only changes how things are drawn, so nothing in the house moves. The app remembers it on this device.
+- **Add** a door, sliding door, closet door, window, open doorway or wall, then point at where it goes.
+- **Slide a wall**: click it, then the arrows button. The rooms on both sides change size, and whatever stands against the wall goes with it.
+- **Take out a wall** with the red button next to it.
 
-The starting plan is drawn with south at the top. For a house that faces another way, change `NORTH` in [`src/data/rooms.ts`](src/data/rooms.ts).
+Doors open as you walk up to them.
 
-## Edit the house plan
+## Looks
 
-Choose the house button in Build, then the pencil. **Done** finishes.
-
-- **Move a room**: drag it. It lines up with the walls of other rooms.
-- **Move a wall**: pick a room and drag one of its round handles. Rooms that share that wall change too. To change one room only, turn off the button with the two arrows.
-- **Type a size**, name, kind of room or ceiling height in the list drawer.
-- **Add a room** with the plus in the room chooser, the map button. **Delete** one with the trash button in the list drawer. A new room starts below the house, ready to drag into place.
-
-Whatever stands against a wall goes with it when the wall moves. Everything else stays where it was. Rooms that overlap turn red. Rooms are rectangles, so draw an L-shaped one as two.
-
-Doors and windows move in each room's own floor plan.
+Save how a room looks with the layers button in the list, then try something else. You can compare two looks side by side and go back to either one.
 
 ## Textures
 
@@ -124,24 +143,24 @@ Drawn textures travel in share links. Photo textures stay on your device and in 
 - Paint assumes 350 sq ft per gallon and 2 coats.
 - Sales tax starts at 9.25%. Tax, waste, coats and budgets are under **Budget** in Buy.
 
-Room sizes marked as scaled from the floor plan are estimates. Measure before you order.
+Room sizes are estimates. Measure before you order.
 
 ## Backup and sharing
 
 - **Settings > Download backup** saves everything in one file. Clearing your browser's data deletes the project, so do this now and then.
-- **Share** in Build copies a link to one room. The whole room is in the link itself. Prices aren't shown to whoever opens it, but they are in the link.
+- **Share**, in the list in Build, copies a link to the whole house as it is now. Whoever opens it can walk through it, but can't change yours. The house is in the link itself. Prices aren't shown, but they are in the link.
 - On an iPhone, use Share > Add to Home Screen. Safari can clear a website's data after a week without a visit, and an app on the Home Screen is exempt.
 
 ## How the code is laid out
 
 | Folder | Contents |
 | --- | --- |
-| `src/model` | Rooms, the house plan, products, moving and turning, quantities, budget and fit checks, all in inches |
+| `src/model` | The house, products, placing and turning, walls, quantities, budget and fit checks, all in inches |
+| `src/world` | The 3D view, made with [three.js](https://threejs.org): the house, furniture, materials, light and camera |
+| `src/modes/build` | The tools and buttons around the 3D view |
 | `src/io` | Import, backup, share links and the bookmark |
 | `src/textures` | Photo and drawn textures, and tile layouts |
-| `src/render` | The drawings |
-| `src/modes`, `src/dialogs`, `src/components` | The screens |
+| `src/render` | Small drawings of products |
+| `src/modes/buy`, `src/dialogs`, `src/components` | The other screens |
 
-### Adding a 3D view
-
-Nothing in the model knows how it is drawn. A view is a component that takes the props in [`RoomRenderer.ts`](src/render/RoomRenderer.ts): a room in inches, a way to look up products, and textures. Write one for 3D, add it to `RENDERERS` in [`src/render/index.ts`](src/render/index.ts), and give it a button in [`BuildMode.tsx`](src/modes/build/BuildMode.tsx). Wall heights, ceiling slopes, openings, depths and rotations are already stored. Moving, turning and flipping are in [`arrange.ts`](src/model/arrange.ts), so a 3D view can use the same rules.
+The model knows nothing about 3D. While you point, a tool works out what the house would be if you let go, and the 3D view redraws only what is different.

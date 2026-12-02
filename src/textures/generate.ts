@@ -14,6 +14,8 @@ export const GEN_INFO: Record<GenKind, { label: string; feature: string; colors:
   grasscloth: { label: 'Grasscloth', feature: 'Strand width', colors: ['Base', 'Strand'], defaults: { widthIn: 18, featureIn: 0.2 } },
   diamond: { label: 'Diamond panel', feature: 'Diamond width', colors: ['Face', 'Groove'], defaults: { widthIn: 12, featureIn: 12 } },
   plaster: { label: 'Plaster', feature: 'Trowel size', colors: ['Base', 'Shadow'], defaults: { widthIn: 36, featureIn: 7 } },
+  carpet: { label: 'Carpet', feature: 'Tuft size', colors: ['Base', 'Shadow'], defaults: { widthIn: 10, featureIn: 0.18 } },
+  block: { label: 'Painted block', feature: 'Course height', colors: ['Face', 'Joint'], defaults: { widthIn: 16, featureIn: 8 } },
 };
 
 function random(seed: number) {
@@ -147,6 +149,20 @@ function paint(ctx: CanvasRenderingContext2D, g: GenTexture, W: number, H: numbe
         const t = grain(u, v + tone[p]) * 0.5 + fine(u, v + tone[p] * 2) * 0.3 + tone[p] * 0.28;
         const gap = edge < 0.02 || edge > 0.98 ? 0.55 : 0;
         return mix(base, second, t * 0.95 - 0.12 + gap);
+      });
+      break;
+    }
+    case 'carpet': {
+      const n = whole(g.widthIn, g.featureIn);
+      const tufts = wrapNoise(n, n, rnd), fine = wrapNoise(n * 2, n * 2, rnd), worn = wrapNoise(4, 4, rnd);
+      fillPixels(ctx, W, H, (u, v) => mix(base, second, tufts(u, v) * 0.7 + fine(u, v) * 0.5 + worn(u, v) * 0.12 - 0.22));
+      break;
+    }
+    case 'block': {
+      const rows = whole(g.widthIn, g.featureIn), rough = wrapNoise(56, 56, rnd), joint = 0.2 / g.featureIn;
+      fillPixels(ctx, W, H, (u, v) => {
+        const r = v * rows, row = Math.floor(r), y = r - row, x = ((u * rows) / 2 + (row % 2) * 0.5) % 1;
+        return mix(base, second, (y < joint || y > 1 - joint || x < joint / 2 || x > 1 - joint / 2 ? 0.8 : 0) + rough(u, v) * 0.16);
       });
       break;
     }

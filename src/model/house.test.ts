@@ -1,0 +1,211 @@
+import { describe, expect, it } from 'vitest';
+import { defaultProject, SEED_OPTIONS } from '../data/defaultProject';
+import { SAMPLES } from '../data/samples';
+import { lookOf } from '../dialogs/Looks';
+import { sheetCell, tileCell } from '../textures/pattern';
+import { affected, categoriesFor, newThing, put, putInRoom, usedIn } from './apply';
+import { computeBudget, computeRoomAlone, floorBoxes, makeLookup, withCombo } from './budget';
+import { formatHsl, parseColor, toHsl, toInputColor } from './color';
+import { blockedBy, fitIssues, flipThing, measures, measuresIn, movedTo, moveWall, placeAt, placeOpening, placeWall, removeWall, turnThing, walkSolids, walkTo } from './place';
+import { ceilingAt, faces, facesOf, isFlat, middleOf, roomAt, shapeArea, wallLine } from './structure';
+import { middle, roomOf, thingSize, thingSolid } from './things';
+import type { Project } from './types';
+
+const start = () => { const p = defaultProject(); return { p, lookup: makeLookup(p.catalog), at: (id: string, q: Project = p) => q.things.find((t) => t.id === id)!, room: (id: string, q: Project = p) => q.rooms.find((r) => r.id === id)! }; };
+const sofa = () => ({ ...newThing('Sofa', null, 'sofa'), size: { w: 84, d: 36, h: 32 } });
+
+describe('scale', () => {
+  it('repeats half-bond tile every two rows, half a tile over', () => {
+    const c = tileCell({ w: 24, h: 12 }, 'half');
+    expect([c.w, c.h]).toEqual([24, 24]);
+    expect(c.tiles.map((t) => t.x)).toEqual([0, -12, 12]);
+  });
+  it('repeats a photo at the width that was entered', () => {
+    expect(sheetCell({ src: '', w: 20.5, h: 25, mode: 'seamless', halfDrop: false }).w).toBe(20.5);
+    expect(sheetCell({ src: '', w: 20.5, h: 25, mode: 'mirror', halfDrop: false })).toMatchObject({ w: 41, h: 50 });
+  });
+  it('keeps colors as HSL', () => {
+    expect(toHsl('#ffffff')).toBe('hsl(0, 0%, 100%)');
+    expect(formatHsl(parseColor('rgba(255, 0, 0, 0.5)')!)).toBe('hsla(0, 100%, 50%, 0.5)');
+    expect(toInputColor(formatHsl(parseColor('#c9a653')!))).toBe('#c9a653');
+    expect(JSON.stringify([...SEED_OPTIONS, ...SAMPLES])).not.toMatch(/"#[0-9a-f]/i);
+  });
+});
+
+describe('the house', () => {
+  it('starts with everything where it fits', () => {
+    const { p, lookup } = start();
+    expect(fitIssues(p, p.things, lookup)).toEqual([]);
+    for (const t of p.things) expect(blockedBy(p, t, lookup), t.id).toBeUndefined();
+  });
+  it('has a floor, walls and a middle to stand in for every room', () => {
+    const { p } = start();
+    for (const r of p.rooms) {
+      if (!r.shape.length) continue;
+      expect(shapeArea(r.shape) / 144, r.id).toBeGreaterThan(15);
+      expect(facesOf(p, r.id).length, r.id).toBeGreaterThan(1);
+      expect(roomAt(p.rooms, ...middleOf(p, r))?.id).toBe(r.id);
+    }
+  });
+  it('lets the ceiling follow the roof, except under the lower ducts', () => {
+    const { p } = start(), tall = [60, 250].map((x) => ceilingAt(p, x, 300)!);
+    expect(tall[0]).not.toBe(tall[1]);
+    expect(ceilingAt(p, 339, 100)).toBeLessThan(Math.max(...tall));
+  });
+});
+
+describe('quantities and cost', () => {
+  it('rounds floor boxes up after waste', () => {
+    expect(floorBoxes(62, 10, 20.1)).toBe(4);
+    expect(floorBoxes(20, 0, 20)).toBe(1);
+  });
+  it('adds up, with every dollar in a room', () => {
+    const { p } = start(), b = computeBudget(p);
+    expect(b.subtotal).toBeCloseTo(b.lines.reduce((s, l) => s + l.cost, 0), 2);
+    expect(Object.values(b.byRoom).reduce((s, n) => s + n, 0)).toBeCloseTo(b.subtotal, 1);
+    expect(b.total).toBeCloseTo(b.subtotal + b.tax, 2);
+    expect(b.lines.find((l) => l.option.id === 'toilet-cadet3')!.qty).toBe(1);
+  });
+  it('totals shared flooring before rounding', () => {
+    const { p } = start(), floor = { optionId: 'floor-champagne-limestone' };
+    p.settings.wastePct = 0;
+    const alone = ['hall-bath', 'laundry', 'entry'].map((id) => { p.rooms.forEach((r) => delete r.cover.floor); p.rooms.find((r) => r.id === id)!.cover.floor = floor; return computeRoomAlone(p, id).lines.find((l) => l.option.category === 'Floor')!.qty; });
+    for (const id of ['hall-bath', 'laundry', 'entry']) p.rooms.find((r) => r.id === id)!.cover.floor = floor;
+    const all = computeBudget(p).lines.find((l) => l.option.category === 'Floor')!.qty;
+    expect(all).toBeLessThanOrEqual(alone.reduce((a, b) => a + b));
+    expect(all).toBeGreaterThan(Math.max(...alone));
+  });
+  it('splits a two-color checkerboard between both tiles', () => {
+    const { p, room } = start();
+    for (const id of ['a', 'b']) p.catalog.push({ ...SEED_OPTIONS[0], id, sizeIn: { w: 12, h: 12 }, sqFtPerUnit: 1, price: 10 });
+    room('laundry').cover.floor = { optionId: 'a', altOptionId: 'b', layout: 'checker' };
+    const [a, b] = ['a', 'b'].map((id) => computeBudget(p).lines.find((l) => l.option.id === id)!.qty);
+    expect(Math.abs(a - b)).toBeLessThanOrEqual(1);
+  });
+  it('charges nothing for "none" and honors quantities set by hand', () => {
+    const { p, at } = start();
+    at('primary-accent').optionId = 'wallpaper-none';
+    p.qtyOverrides['paint-reef-green'] = 5;
+    const b = computeBudget(p);
+    expect(b.lines.some((l) => l.option.isNone)).toBe(false);
+    expect(b.lines.find((l) => l.option.id === 'paint-reef-green')!.cost).toBe(229.9);
+  });
+});
+
+describe('placing', () => {
+  it('puts a sofa against the wall someone points at, facing the room', () => {
+    const { p, lookup } = start(), face = facesOf(p, 'living').filter((f) => isFlat(f.wall)).sort((a, b) => b.area - a.area)[0], c = (face.strips[0].c0 + face.strips[0].c1) / 2;
+    const { thing, problem } = placeAt(p, sofa(), { x: c, y: face.at, z: 40, face }, lookup);
+    expect(problem).toBeUndefined();
+    expect(thing.y).toBe(face.at);
+    expect(Math.sign(middle(thing, 36).y - thing.y)).toBe(face.side === '+' ? 1 : -1);
+  });
+  it('moves in 6 in. steps from what is next to it, and says how far that is', () => {
+    const { p, lookup } = start(), { thing } = placeAt(p, sofa(), { x: 140, y: 240, z: 0 }, lookup, { turned: true }), far = measures(p, thing, lookup);
+    expect(far.length).toBeGreaterThan(1);
+    expect(far.some((m) => Math.abs(m.length / 6 - Math.round(m.length / 6)) < 0.01)).toBe(true);
+    expect(roomOf(p, thing, lookup)).toBe('living');
+  });
+  it('keeps big things out of walls, and says what is in the way', () => {
+    const { p, lookup } = start(), v = thingSolid(p, p.things.find((t) => t.id === 'fridge')!, lookup);
+    for (let x = 20; x < 220; x += 15) for (let y = 190; y < 340; y += 15) expect(placeAt(p, sofa(), { x, y, z: 0 }, lookup, { turned: true }).problem ?? '').not.toBe('A wall is in the way');
+    expect(placeAt(p, { ...newThing('Plant', null, 'plant') }, { x: (v.x0 + v.x1) / 2, y: (v.y0 + v.y1) / 2, z: 0 }, lookup).problem).toBeTruthy();
+  });
+  it('hangs things on walls, and wants a counter under a faucet', () => {
+    const { p, lookup } = start();
+    expect(placeAt(p, newThing('Kitchen faucet', null, 'f'), { x: 140, y: 240, z: 0 }, lookup).problem).toBe('Needs a counter or table');
+    const on = placeAt(p, newThing('Sink faucet', null, 'f'), { x: 377, y: 55, z: 34, thing: 'primary-vanity' }, lookup);
+    expect(on.problem).toBeUndefined();
+    expect(on.thing.on).toBe('primary-vanity');
+  });
+  it('turns on the spot and brings along what sits on it', () => {
+    const { p, lookup, at } = start(), v = at('primary-vanity'), size = thingSize(v, lookup(v.optionId)), next = turnThing(v, 90, lookup), all = movedTo(p.things, v, next), f = all.find((t) => t.id === 'primary-faucet')!;
+    const a = middle(v, size.d), b = middle(next, size.d);
+    expect([b.x, b.y].map(Math.round)).toEqual([a.x, a.y].map(Math.round));
+    expect(f.rot).toBe((at('primary-faucet').rot + 90) % 360);
+    expect(Math.hypot(f.x - next.x, f.y - next.y)).toBeCloseTo(Math.hypot(at('primary-faucet').x - v.x, at('primary-faucet').y - v.y), 3);
+  });
+  it('flips a tub end for end, with its shower', () => {
+    const { p, at } = start(), once = flipThing(p.things, 'hall-tub'), twice = flipThing(once, 'hall-tub'), y = (l: typeof p.things) => l.find((t) => t.id === 'hall-trim')!.y;
+    expect(y(once)).not.toBe(at('hall-trim').y);
+    expect(y(twice)).toBeCloseTo(at('hall-trim').y, 3);
+  });
+});
+
+describe('walls, doors and windows', () => {
+  it('cuts a window into the wall someone points at', () => {
+    const { p } = start(), face = facesOf(p, 'bedroom-2').filter((f) => f.strips.some((s) => s.c1 - s.c0 > 90)).sort((a, b) => b.area - a.area)[0], s = face.strips.reduce((m, q) => (q.c1 - q.c0 > m.c1 - m.c0 ? q : m)), c = (s.c0 + s.c1) / 2, flat = isFlat(face.wall);
+    const { opening, problem } = placeOpening(p, { id: 'new', wall: '', kind: 'window', at: 0, w: 24, h: 24, sill: 40 }, { x: flat ? c : face.at, y: flat ? face.at : c, z: 50, face });
+    expect(problem).toBeUndefined();
+    expect(opening.wall).toBe(face.wall.id);
+    const cut = { ...p, openings: [...p.openings, opening] };
+    expect(facesOf(p, 'bedroom-2').find((f) => f.id === face.id)!.area - facesOf(cut, 'bedroom-2').find((f) => f.id === face.id)!.area).toBeCloseTo(24 * 24, 0);
+    expect(measuresIn(cut, { opening }).length).toBeGreaterThan(0);
+  });
+  it('slides a wall, and takes the rooms and what hangs on it with it', () => {
+    const { p, lookup } = start(), id = 'kitchen-living', w = p.walls.find((x) => x.id === id)!, size = (q: typeof p, r: string) => shapeArea(q.rooms.find((x) => x.id === r)!.shape);
+    const next = { ...p, ...moveWall(p, id, 6, lookup) };
+    expect(wallLine(next.walls.find((x) => x.id === id)!) - wallLine(w)).toBe(6);
+    expect(size(next, 'living')).toBeGreaterThan(size(p, 'living'));
+    expect(size(next, 'kitchen') + size(next, 'entry') + size(next, 'living') + size(next, 'hall')).toBeCloseTo(size(p, 'kitchen') + size(p, 'entry') + size(p, 'living') + size(p, 'hall'), -2);
+  });
+  it('adds a wall and takes it out again', () => {
+    const { p, lookup } = start(), wall = placeWall(p, { id: 'w', a: [0, 0], b: [0, 0], t: 5 }, { x: 120, y: 250, z: 0 }, true, 72), more = { ...p, walls: [...p.walls, wall] };
+    expect(faces(more).filter((f) => f.wall.id === 'w').length).toBeGreaterThan(1);
+    expect(removeWall(more, 'w', lookup).walls).toHaveLength(p.walls.length);
+  });
+});
+
+describe('walking', () => {
+  it('stops at walls and goes through doorways', () => {
+    const { p, lookup } = start(), solids = walkSolids(p, lookup), from = middleOf(p, p.rooms.find((r) => r.id === 'living')!);
+    let me = from;
+    for (let i = 0; i < 200; i++) me = walkTo(solids, me, [me[0], me[1] - 3]);
+    expect(roomAt(p.rooms, ...me)?.id).toBe('living');
+    const door = p.openings.find((o) => o.id === 'hall-bath-door')!, w = p.walls.find((x) => x.id === door.wall)!, x = door.at + door.w / 2;
+    expect(walkTo(solids, [x, wallLine(w) + 18], [x, wallLine(w) - 18])[1]).toBeLessThan(wallLine(w) - 10);
+  });
+});
+
+describe('finishes', () => {
+  it('changes one wall, a room or the whole house', () => {
+    const { p, room } = start(), face = facesOf(p, 'living')[0], t = { kind: 'wall' as const, room: 'living', face: face.id };
+    const one = put(p, t, 'one', 'Wall paint', 'paint-reef-green')!, all = put(one, t, 'room', 'Wall paint', 'paint-mother-nature') ?? one, every = put(p, t, 'house', 'Wall paint', 'paint-reef-green')!;
+    expect(room('living', one).cover[face.id]?.optionId).toBe('paint-reef-green');
+    expect(room('living', one).cover.walls?.optionId).not.toBe('paint-reef-green');
+    expect(room('living', all).cover[face.id]).toBeUndefined();
+    expect(every.rooms.filter((r) => r.cover.walls?.optionId === 'paint-reef-green').length).toBeGreaterThan(8);
+    expect(p.rooms.find((r) => r.id === 'living')!.cover.walls?.optionId).not.toBe('paint-reef-green');
+  });
+  it('knows what can go on what', () => {
+    const { p } = start();
+    expect(categoriesFor(p, { kind: 'floor', room: 'living' })).toContain('Floor');
+    expect(categoriesFor(p, { kind: 'wall', room: 'living', face: facesOf(p, 'living')[0].id })).toContain('Wall paint');
+    expect(categoriesFor(p, { kind: 'thing', id: 'primary-toilet' })).toEqual(['Toilet']);
+    expect(affected(p, { kind: 'thing', id: 'primary-toilet' }, 'house')).toHaveLength(2);
+  });
+  it('drops a product on a room where it belongs', () => {
+    const { p, at, room, lookup } = start(), toilet = lookup('toilet-cadet3')!, floor = lookup('floor-champagne-limestone')!, couch = SAMPLES.find((o) => o.category === 'Sofa')!;
+    expect(at('hall-toilet', putInRoom(p, toilet, 'hall-bath', 'x')!.project).optionId).toBe('toilet-cadet3');
+    expect(room('family', putInRoom(p, floor, 'family', 'x')!.project).cover.floor?.optionId).toBe(floor.id);
+    const q = putInRoom({ ...p, catalog: [...p.catalog, couch] }, couch, 'family', 'x')!.project, added = at('x', q);
+    expect(roomOf(q, added, makeLookup(q.catalog))).toBe('family');
+    expect(blockedBy(q, added, makeLookup(q.catalog))).toBeUndefined();
+    expect(usedIn(q).get(couch.id)).toEqual(new Set(['family']));
+  });
+});
+
+describe('looks', () => {
+  it('puts a room back the way it was saved, and leaves the rest alone', () => {
+    const { p, at, room } = start(), look = lookOf(p, 'primary-bath', 'Before'), q = structuredClone(p);
+    at('primary-vanity', q).optionId = null;
+    q.things = q.things.filter((t) => t.id !== 'primary-mirror');
+    room('primary-bath', q).cover.walls = { optionId: 'paint-mother-nature' };
+    at('hall-toilet', q).optionId = 'toilet-cadet3';
+    const back = withCombo(q, look);
+    expect(at('primary-vanity', back).optionId).toBe(at('primary-vanity').optionId);
+    expect(at('primary-mirror', back)).toEqual(at('primary-mirror'));
+    expect(room('primary-bath', back).cover).toEqual(room('primary-bath').cover);
+    expect(at('hall-toilet', back).optionId).toBe('toilet-cadet3');
+  });
+});

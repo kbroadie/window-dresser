@@ -6,6 +6,7 @@ import { OptionThumb } from '../../components/OptionThumb';
 import { Draggable, priceText, sizeText } from '../../components/ProductCard';
 import { Icon, IconButton, Segmented, useMedia, type Choice } from '../../components/ui';
 import { newId } from '../../io/schema';
+import { usedIn } from '../../model/apply';
 import { categoryRank } from '../../model/categories';
 import type { Option, ProductSet, Status } from '../../model/types';
 import { useStore } from '../../store';
@@ -62,7 +63,7 @@ const SORTS: Choice<Sort>[] = [
 ];
 
 export function BuyMode() {
-  const { catalog, rooms, sets } = useStore((s) => s.project);
+  const { catalog, sets } = useStore((s) => s.project);
   const compareIds = useStore((s) => s.compareIds);
   const { open, edit } = useStore.getState();
   const noSidebar = useMedia('(max-width: 1000px)');
@@ -75,11 +76,11 @@ export function BuyMode() {
   const [newSet, setNewSet] = useState('');
   const [showSets, setShowSets] = useState(sets.length > 0);
 
-  const usedIn = useMemo(() => {
-    const m = new Map<string, Set<string>>();
-    for (const r of rooms) for (const s of r.slots) if (s.optionId) m.set(s.optionId, (m.get(s.optionId) ?? new Set()).add(r.name));
-    return m;
-  }, [rooms]);
+  const project = useStore((s) => s.project);
+  const rooms = useMemo(() => {
+    const names = new Map(project.rooms.map((r) => [r.id, r.name]));
+    return new Map([...usedIn(project)].map(([id, set]) => [id, [...set].map((r) => names.get(r) ?? '')]));
+  }, [project]);
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
   const shown = catalog.filter((o) => {
     const hay = [o.name, o.brand, o.model, o.store, o.category, o.notes, ...(o.tags ?? [])].join(' ').toLowerCase();
@@ -121,7 +122,7 @@ export function BuyMode() {
             </li>
           </ul>
         )}
-        <div className="cards">{shown.map((o) => <Card key={o.id} option={o} rooms={[...(usedIn.get(o.id) ?? [])]} setId={setId} />)}</div>
+        <div className="cards">{shown.map((o) => <Card key={o.id} option={o} rooms={rooms.get(o.id) ?? []} setId={setId} />)}</div>
         {!shown.length && (
           <div className="empty">
             <p>{setId && !q && !category ? 'This set is empty. Drag products onto its name to add them.' : filtering ? 'No products match.' : 'Your catalog is empty. Import a list of links to get started.'}</p>

@@ -1,25 +1,22 @@
 import { compressToEncodedURIComponent, decompressFromEncodedURIComponent } from 'lz-string';
+import { defaultHouse } from '../data/house';
 import { SEED_OPTIONS } from '../data/defaultProject';
-import { defaultRooms } from '../data/rooms';
-import type { Option, Project, Room, Settings, Slot } from '../model/types';
-import { parseOption, parseRoom } from './schema';
+import { usedIn } from '../model/apply';
+import type { House, Option, Project } from '../model/types';
+import { parseHouse, parseOption } from './schema';
 
-/**
- * A link carries one room. To stay short enough to text, it only includes what
- * differs from the starting rooms and products.
- */
+/** A link carries the whole design. To stay short enough to text, it only includes what differs from the starting house and products. */
 
-export interface Shared { name: string; room: Room; options: Option[]; settings: Pick<Settings, 'taxPct' | 'wastePct' | 'paintCoats'> }
+export interface Shared { name: string; project: Project }
 
 type Json = Record<string, unknown>;
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const asJson = (v: unknown) => v as Json;
 
 /** Keys that changed, with null standing in for "removed". */
 function diff(base: Json, next: Json): Json {
   const out: Json = {};
-  for (const k of new Set([...Object.keys(base), ...Object.keys(next)])) {
-    if (!same(base[k], next[k])) out[k] = next[k] === undefined ? null : next[k];
-  }
+  for (const k of new Set([...Object.keys(base), ...Object.keys(next)])) if (!same(base[k], next[k])) out[k] = next[k] === undefined ? null : next[k];
   return out;
 }
 
@@ -32,70 +29,62 @@ function patch(base: Json, d: Json): Json {
   return out;
 }
 
-const asJson = (v: unknown) => v as Json;
+const LISTS = ['walls', 'openings', 'rooms', 'low', 'things'] as const;
+interface ListDiff { c?: Json; x?: string[] }
 
-export function encodeShare(project: Project, room: Room, name = room.name): string {
-  const base = defaultRooms().find((r) => r.id === room.id);
-  let body: Json;
-  const clean = (s: Slot): Slot => { const c = { ...s }; delete c.shortlist; return c; };
-  if (base) {
-    const { slots: baseSlots, ...baseRest } = base;
-    const { slots, ...rest } = room;
-    const changed: Json = {};
-    for (const s of slots.map(clean)) {
-      const b = baseSlots.find((x) => x.id === s.id);
-      const d = b ? diff(asJson(b), asJson(s)) : asJson(s);
-      if (Object.keys(d).length) changed[s.id] = d;
-    }
-    body = { b: base.id, r: diff(asJson(baseRest), asJson(rest)), s: changed, x: baseSlots.filter((b) => !slots.some((s) => s.id === b.id)).map((b) => b.id) };
-  } else {
-    body = { room: { ...room, slots: room.slots.map(clean) } };
+function diffList(base: { id: string }[], next: { id: string }[]): ListDiff | undefined {
+  const changed: Json = {};
+  for (const n of next) {
+    const b = base.find((x) => x.id === n.id), d = b ? diff(asJson(b), asJson(n)) : asJson(n);
+    if (Object.keys(d).length) changed[n.id] = d;
   }
-
-  const used = new Set(room.slots.flatMap((s) => [s.optionId, s.kind === 'surface' ? s.altOptionId : null]).filter(Boolean));
-  const options = project.catalog.filter((o) => used.has(o.id)).flatMap((o) => {
-    const c: Partial<Option> = { ...o };
-    for (const k of ['textureId', 'textureWidthIn', 'textureHeightIn', 'textureMode', 'setIds', 'tags', 'status'] as const) delete c[k];
-    const seed = SEED_OPTIONS.find((s) => s.id === o.id);
-    if (!seed) return [c];
-    const { status: _s, ...seedRest } = seed;
-    const d = diff(asJson(seedRest), asJson(c));
-    return Object.keys(d).length ? [{ id: o.id, ...d }] : [];
-  });
-
-  const { taxPct, wastePct, paintCoats } = project.settings;
-  return compressToEncodedURIComponent(JSON.stringify({ v: 1, n: name, ...body, o: options, t: [taxPct, wastePct, paintCoats] }));
+  const gone = base.filter((b) => !next.some((n) => n.id === b.id)).map((b) => b.id);
+  const out: ListDiff = { ...(Object.keys(changed).length ? { c: changed } : {}), ...(gone.length ? { x: gone } : {}) };
+  return Object.keys(out).length ? out : undefined;
 }
 
-export function decodeShare(code: string): Shared | null {
+function patchList(base: { id: string }[], d: ListDiff | undefined): unknown[] {
+  if (!d) return base;
+  const changed = d.c ?? {};
+  const kept = base.filter((b) => !d.x?.includes(b.id)).map((b) => (changed[b.id] ? patch(asJson(b), asJson(changed[b.id])) : b));
+  return [...kept, ...Object.entries(changed).filter(([id]) => !base.some((b) => b.id === id)).map(([, v]) => v)];
+}
+
+export function encodeShare(project: Project, name: string): string {
+  const base = defaultHouse(), used = usedIn(project), h: Json = {};
+  // Notes and budgets are for the person who made it.
+  const rooms = project.rooms.map((r) => { const n = { ...r }; delete n.notes; delete n.budget; return n; });
+  const bare = base.rooms.map((r) => { const n = { ...r }; delete n.budget; return n; });
+  for (const k of LISTS) { const d = k === 'rooms' ? diffList(bare, rooms) : diffList(base[k], project[k]); if (d) h[k] = d; }
+  if (!same(base.roof, project.roof)) h.roof = project.roof;
+  const options = project.catalog.filter((o) => used.has(o.id)).flatMap((o) => {
+    const c: Partial<Option> = { ...o };
+    for (const k of ['textureId', 'textureWidthIn', 'textureHeightIn', 'textureMode', 'setIds', 'tags', 'status', 'notes'] as const) delete c[k];
+    const seed = SEED_OPTIONS.find((s) => s.id === o.id);
+    if (!seed) return [c];
+    const plain: Partial<Option> = { ...seed };
+    for (const k of ['status', 'notes', 'tags'] as const) delete plain[k];
+    const d = diff(asJson(plain), asJson(c));
+    return Object.keys(d).length ? [{ id: o.id, ...d }] : [];
+  });
+  return compressToEncodedURIComponent(JSON.stringify({ v: 2, n: name, h, o: options }));
+}
+
+/** 'old' means it was made before the house was in 3D. */
+export function decodeShare(code: string, mine: Project): Shared | 'old' | null {
   try {
     const raw = JSON.parse(decompressFromEncodedURIComponent(code) ?? '');
-    if (raw?.v !== 1) return null;
-    let room: unknown = raw.room;
-    if (raw.b) {
-      const base = defaultRooms().find((r) => r.id === raw.b);
-      if (!base) return null;
-      const { slots, ...rest } = base;
-      const kept = slots.filter((s) => !raw.x.includes(s.id)).map((s) => (raw.s[s.id] ? patch(asJson(s), raw.s[s.id]) : s));
-      const added = Object.entries(raw.s as Json).filter(([id]) => !slots.some((s) => s.id === id)).map(([, s]) => s);
-      room = { ...patch(asJson(rest), raw.r), slots: [...kept, ...added] };
-    }
-    const parsed = parseRoom(room);
+    if (raw?.v === 1) return 'old';
+    if (raw?.v !== 2) return null;
+    const base = defaultHouse(), h = raw.h as Record<string, unknown>;
+    const house: House = parseHouse({ ...Object.fromEntries(LISTS.map((k) => [k, patchList(base[k], h[k] as ListDiff | undefined)])), roof: h.roof ?? base.roof });
     const sent = new Map<string, Json>((raw.o as Json[]).map((o) => [String(o.id), o]));
-    const used = new Set(parsed.slots.flatMap((s) => [s.optionId, s.kind === 'surface' ? s.altOptionId : null]).filter((x): x is string => !!x));
-    const options = [...used].flatMap((id) => {
-      const seed = SEED_OPTIONS.find((s) => s.id === id);
-      const extra = sent.get(id);
-      if (!seed && !extra) return [];
-      return [parseOption(seed ? patch(asJson(seed), extra ?? {}) : extra)];
-    });
-    const [taxPct, wastePct, paintCoats] = (raw.t as unknown[]).map((x) => Number(x) || 0);
-    return { name: String(raw.n ?? parsed.name).slice(0, 200), room: parsed, options, settings: { taxPct, wastePct, paintCoats: paintCoats || 1 } };
+    const ids = new Set([...SEED_OPTIONS.map((s) => s.id), ...sent.keys()]);
+    const catalog = [...ids].map((id) => { const seed = SEED_OPTIONS.find((s) => s.id === id); return parseOption(seed ? patch(asJson(seed), sent.get(id) ?? {}) : sent.get(id)); });
+    return { name: String(raw.n ?? 'A shared house').slice(0, 200), project: { version: 2, ...house, catalog, sets: [], combos: [], settings: mine.settings, qtyOverrides: {} } };
   } catch { return null; }
 }
 
-export const shareUrl = (project: Project, room: Room, name?: string) =>
-  `${location.origin}${location.pathname}#s=${encodeShare(project, room, name)}`;
+export const shareUrl = (project: Project, name: string) => `${location.origin}${location.pathname}#s=${encodeShare(project, name)}`;
 
-export const readShareHash = (hash: string): Shared | null | undefined =>
-  hash.startsWith('#s=') ? decodeShare(hash.slice(3)) : undefined;
+export const readShareHash = (hash: string, mine: Project): Shared | 'old' | null | undefined => (hash.startsWith('#s=') ? decodeShare(hash.slice(3), mine) : undefined);

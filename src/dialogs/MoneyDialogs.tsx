@@ -37,13 +37,13 @@ export function BudgetDialog({ onClose }: { onClose: () => void }) {
       </div>
       <h3>Rooms</h3>
       <div className="table-wrap"><table className="rooms">
-        <thead><tr><th scope="col">Room</th><th scope="col">With tax</th><th scope="col">Budget</th><th scope="col">Left</th><th scope="col"><span className="sr">Combos</span></th></tr></thead>
+        <thead><tr><th scope="col">Room</th><th scope="col">With tax</th><th scope="col">Budget</th><th scope="col">Left</th><th scope="col"><span className="sr">Looks</span></th></tr></thead>
         <tbody>{project.rooms.map((r) => {
           const t = (b.byRoom[r.id] ?? 0) * (1 + project.settings.taxPct / 100);
           return <tr key={r.id}><th scope="row">{r.name}</th><td>{usd(t)}</td>
             <td className="own"><NumberField bare label={`Budget for ${r.name}, tax included`} prefix="$" chars={7} value={r.budget} placeholder="None" onChange={(n) => edit((p) => { const x = p.rooms.find((y) => y.id === r.id)!; if (n === undefined) delete x.budget; else x.budget = n; }, `budget-${r.id}`)} /></td>
             <td className={r.budget && t > r.budget ? 'over' : ''}>{r.budget ? usd(r.budget - t) : ''}</td>
-            <td><IconButton icon="layers" label={`Compare what combos cost for ${r.name}`} onClick={() => open({ kind: 'combos', roomId: r.id })} /></td></tr>;
+            <td><IconButton icon="layers" label={`Compare what looks cost for ${r.name}`} onClick={() => open({ kind: 'looks', roomId: r.id })} /></td></tr>;
         })}</tbody>
       </table></div>
       <h3>Shopping list</h3>
@@ -111,7 +111,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
       <h3>Export products only</h3>
       <button className="btn" onClick={() => download(`window-dresser-products-${stamp}.json`, JSON.stringify(project.catalog, null, 2))}>Download products as JSON</button>
       <h3>Start over</h3>
-      <p>Puts back the starting rooms and products. You can undo it until you close the app.</p>
+      <p>Puts back the starting house and products. You can undo it until you close the app.</p>
       <button className="btn danger" onClick={() => { replaceAll(defaultProject(), {}); say('Back to the starting project.', true); onClose(); }}>Reset everything</button>
     </Dialog>
   );

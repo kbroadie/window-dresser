@@ -5,6 +5,7 @@ import { ColorField, Dialog, Field, IconButton, IconPicker, NumberField, Segment
 import { completeOption, newId, today } from '../io/schema';
 import { parseSpecs, specsToSize } from '../io/specs';
 import { safeUrl, storeName } from '../io/urls';
+import { forget } from '../model/apply';
 import { defaultQty } from '../model/budget';
 import { CATEGORIES, categoryDef, categoryRank, isCovering } from '../model/categories';
 import type { Option, Status, Unit } from '../model/types';
@@ -66,15 +67,7 @@ export function ProductEditor({ option, category, onClose }: { option?: Option; 
       footer={
         <>
           {option && <IconButton icon="trash" size={20} className="danger" label={`Delete ${option.name}`} onClick={() => {
-            edit((p) => {
-              p.catalog = p.catalog.filter((x) => x.id !== option.id);
-              for (const r of p.rooms) for (const s of r.slots) {
-                if (s.optionId === option.id) s.optionId = null;
-                s.shortlist = s.shortlist?.filter((x) => x !== option.id);
-                if (s.kind === 'surface' && s.altOptionId === option.id) delete s.altOptionId;
-              }
-              delete p.qtyOverrides[option.id];
-            });
+            edit((p) => forget(p, option.id));
             onClose(); say(`Deleted ${option.name}.`, true);
           }} />}
           <span className="spacer" />
