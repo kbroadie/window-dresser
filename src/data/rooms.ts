@@ -1,9 +1,19 @@
 import { categoryDef } from '../model/categories';
-import type { ItemSlot, ObjectSlot, Opening, Room, RoomType, Side, Slot, SurfaceSlot, WallRect, ZoneSlot } from '../model/types';
+import { SIDES, type ItemSlot, type ObjectSlot, type Opening, type Room, type RoomType, type Side, type Slot, type SurfaceSlot, type WallRect, type ZoneSlot } from '../model/types';
 
 const SIDE_NAMES: Record<Side, string> = { N: 'North', E: 'East', S: 'South', W: 'West' };
+
+/**
+ * The side of the plan that faces north. The bedrooms are drawn at the top and are on the south side of the house,
+ * so north is at the bottom. Rooms are stored the way they're drawn, with N for the top, and this only changes what directions are called.
+ */
+export const NORTH: Side = 'S';
+
+/** The real direction a side of the plan faces. */
+export const facing = (s: Side): Side => SIDES[(SIDES.indexOf(s) - SIDES.indexOf(NORTH) + 4) % 4];
+
 /** Only the floor plan talks about compass directions. */
-export const wallName = (s: Side) => `${SIDE_NAMES[s]} wall`;
+export const wallName = (s: Side) => `${SIDE_NAMES[facing(s)]} wall`;
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-');
 

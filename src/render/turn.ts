@@ -1,6 +1,6 @@
 import { SIDES, type Side } from '../model/types';
 
-/** How far clockwise the top-down views are turned on the page. At 0, north is up. */
+/** How far clockwise the top-down views are turned on the page. At 0 they are as drawn. */
 export type Turn = 0 | 90 | 180 | 270;
 
 export const asTurn = (deg: number) => ((((Math.round(deg / 90) * 90) % 360) + 360) % 360) as Turn;

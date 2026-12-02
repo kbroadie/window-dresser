@@ -1,5 +1,5 @@
 import { useRef, type PointerEvent } from 'react';
-import { wallName } from '../../data/rooms';
+import { facing, wallName } from '../../data/rooms';
 import { bounds, canTurn, hangs } from '../../model/arrange';
 import { objectSize, type Lookup } from '../../model/geometry';
 import { SIDES, type ObjectSlot, type Room } from '../../model/types';
@@ -30,7 +30,7 @@ export function WallLetters({ room, interact, margin, wall, turn }: { room: Room
           <title>{`Face the ${wallName(s).toLowerCase()}`}</title>
           <rect {...strip[s]} fill="transparent" />
           <circle cx={at[s][0]} cy={at[s][1]} r={r} />
-          <text x={at[s][0]} y={at[s][1] + r * 0.44} transform={upright(at[s][0], at[s][1], turn)}>{s}</text>
+          <text x={at[s][0]} y={at[s][1] + r * 0.44} transform={upright(at[s][0], at[s][1], turn)}>{facing(s)}</text>
         </g>
       ))}
     </g>
@@ -53,7 +53,7 @@ export function TurnHandle({ room, slot, lookup, interact, margin }: { room: Roo
   const aim = (e: PointerEvent<SVGGElement>): ObjectSlot['rot'] => {
     const s = start.current!;
     const p = new DOMPoint(e.clientX, e.clientY).matrixTransform((e.currentTarget.parentNode as SVGGElement).getScreenCTM()!.inverse());
-    // The front of an object with its back to the north wall points down the page, at 90 degrees.
+    // The front of an object with its back to the top wall points down the page, at 90 degrees.
     const deg = (Math.atan2(p.y - s.cy, p.x - s.cx) * 180) / Math.PI - 90;
     return (((Math.round(deg / 90) * 90) % 360) + 360) % 360 as ObjectSlot['rot'];
   };

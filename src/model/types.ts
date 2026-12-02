@@ -1,7 +1,8 @@
 /**
  * Everything here is in real inches and knows nothing about how it is drawn.
  *
- * Room coordinates: origin at the north-west inside corner, x grows east, y grows south.
+ * N, E, S and W are the top, right, bottom and left of the plan as drawn. `NORTH` in data/rooms.ts says which of them really faces north.
+ * Room coordinates: origin at the top left inside corner of the plan, x grows right, y grows down.
  * Wall coordinates: origin at the bottom-left corner as you stand inside facing the wall,
  * x grows to the right, y grows up from the floor.
  */

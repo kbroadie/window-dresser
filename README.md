@@ -92,6 +92,8 @@ The house button above the drawing shows every room from above. Click a room to 
 
 The compass turns every view from above, in Build and in the Showroom: the house, each floor plan and the small map in Buy. Click it for a quarter turn, or drag the needle to where you want north. It only changes how things are drawn, so nothing in the house moves. The app remembers it on this device.
 
+The starting plan is drawn with south at the top. For a house that faces another way, change `NORTH` in [`src/data/rooms.ts`](src/data/rooms.ts).
+
 ## Edit the house plan
 
 Choose the house button in Build, then the pencil. **Done** finishes.
