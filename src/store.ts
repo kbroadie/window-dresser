@@ -1,10 +1,11 @@
 import { categoryDef, type CategoryGroup } from './model/categories';
 import { get as idbGet, set as idbSet } from 'idb-keyval';
 import { create } from 'zustand';
-import { defaultProject } from './data/defaultProject';
+import { asItIs, defaultProject } from './data/defaultProject';
 import type { Shared } from './io/share';
 import { FILE, isFile } from './library/address';
 import { planOf } from './io/carry';
+import { same } from './io/change';
 import { isOld, isRough, parseProject, parseTextures } from './io/schema';
 import type { Scope } from './model/apply';
 import { FIRST_SUN, isClock } from './model/sun';
@@ -149,6 +150,9 @@ export function keepSame<T>(was: T, now: T): T {
 const stillThere = (p: Project, sel: Target | null) =>
   sel && (sel.kind === 'thing' ? p.things.some((t) => t.id === sel.id) : sel.kind === 'opening' ? p.openings.some((o) => o.id === sel.id) : p.rooms.some((r) => r.id === sel.room)) ? sel : null;
 
+/** Doors closed, with the sun where it starts. */
+export const PLAIN_VIEW = { doors: false, shade: true, sun: FIRST_SUN, sunOpen: false };
+
 export const useStore = create<State>()((set, get) => ({
   ready: false,
   project: defaultProject(),
@@ -247,21 +251,31 @@ let blocked = false;
 
 const channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('window-dresser');
 
+/** The house started out as it is from these measurements on. Anything saved before then goes back to that once. */
+const AS_IT_IS = 5;
+
 async function readSaved() {
   const [p, t] = await Promise.all([idbGet('project'), idbGet('textures')]);
   // Keep the last project from the flat version as it was.
   if (p && isOld(p)) await idbSet('project-v1', p);
   if (p && isRough(p)) await idbSet(`project-plan-${planOf((p as { plan?: unknown }).plan)}`, p);
-  return { project: p ? parseProject(p) : null, textures: t ? parseTextures(t) : {} };
+  return { project: p ? parseProject(p) : null, textures: t ? parseTextures(t) : {}, stale: !!p && (isOld(p) || planOf((p as { plan?: unknown }).plan) < AS_IT_IS) };
 }
 
 export async function startStorage() {
   try {
-    const { project, textures: all } = await readSaved();
+    const { project, textures: all, stale } = await readSaved();
     // Photos replaced or removed in earlier visits are only kept for undo, so drop them now.
     const used = new Set(project?.catalog.flatMap((o) => [o.textureId, isFile(o.look?.model) ? o.look.model.slice(FILE.length) : undefined]));
     const textures = Object.fromEntries(Object.entries(all).filter(([id]) => used.has(id)));
     useStore.setState({ ready: true, textures, ...(project ? { project } : {}) });
+    const back = project && stale && asItIs(project);
+    if (back) {
+      useStore.getState().replaceAll(back, {});
+      useStore.setState({ ...PLAIN_VIEW, ...(same(project.things, back.things) && same(project.rooms, back.rooms) && same(project.walls, back.walls) && same(project.openings, back.openings) ? { past: [] } : {}) });
+      await idbSet('project', useStore.getState().project);
+      if (useStore.getState().past.length) useStore.getState().say('The house is back to how it is now.', true);
+    }
   } catch (e) {
     console.error(e);
     blocked = true;

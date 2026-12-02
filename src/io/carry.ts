@@ -2,6 +2,7 @@ import { defaultHouse, PLAN } from '../data/house';
 import first from '../data/house-1.json';
 import second from '../data/house-2.json';
 import third from '../data/house-3.json';
+import fourth from '../data/house-4.json';
 import { rotFrom } from '../model/place';
 import { faces, isFlat, wallSpan } from '../model/structure';
 import { roomOf } from '../model/things';
@@ -14,7 +15,7 @@ import { asJson, diff, patch, same } from './change';
  */
 
 /** The starting house as it was. */
-export const houseAt = (plan: number): House => (plan >= PLAN ? defaultHouse() : (structuredClone([first, second, third][plan - 1] ?? first) as unknown as House));
+export const houseAt = (plan: number): House => (plan >= PLAN ? defaultHouse() : (structuredClone([first, second, third, fourth][plan - 1] ?? first) as unknown as House));
 /** Which measurements something saved started from. The first ones weren't marked. */
 export const planOf = (plan: unknown) => (typeof plan === 'number' ? plan : 1);
 
@@ -22,7 +23,9 @@ export const planOf = (plan: unknown) => (typeof plan === 'number' ? plan : 1);
 const PIECES: Record<string, string[]> = { front: ['front-stucco', 'front', 'front-block'], 'kitchen-entry': ['kitchen-entry', 'kitchen-notch'], bar: ['bar', 'bar-end'] };
 const piecesOf = (id: string) => PIECES[id] ?? [id];
 /** New things that are in the same spot as an old one. */
-const INSTEAD_OF: Record<string, string> = { microwave: 'hood', 'kitchen-fan': 'kitchen-light' };
+const INSTEAD_OF: Record<string, string> = { microwave: 'hood', 'kitchen-fan': 'kitchen-light', 'primary-wide-mirror': 'primary-mirror', 'primary-cabinet': 'primary-mirror', 'primary-vanity-light': 'primary-sconces', 'primary-light': 'primary-fan' };
+/** Through the fourth measurements, the house started with products in the primary bath. Anyone who still has them wants them. */
+const PICKED = 4, BATH = 'primary-bath';
 const unknown = () => undefined;
 
 const pieceAt = (walls: Wall[], id: string, c: number) =>
@@ -42,7 +45,8 @@ const moved = (h: House, was: House, now: House) => {
 const anyWall = (h: House, was: House) =>
   !same(h.walls, was.walls) || !same(h.low, was.low) || !same(h.roof, was.roof) || h.rooms.some((r) => { const b = was.rooms.find((x) => x.id === r.id); return b ? !same(b.shape, r.shape) : r.shape.length > 0; });
 
-function thingsIn(list: Thing[], was: House, now: House, room?: string): Thing[] {
+function thingsIn(list: Thing[], then: House, now: House, room?: string): Thing[] {
+  const was = now.things.some((t) => t.id === 'primary-cabinet') ? { ...then, things: then.things.flatMap((t) => (!t.optionId ? [t] : list.some((x) => x.id === t.id && x.optionId) ? [] : [{ ...t, optionId: null }])) } : then;
   const before = faces(was), after = faces(now);
   /** Whatever had its back to a wall still does. */
   const follow = (t: Thing): Thing => {
@@ -64,13 +68,19 @@ function thingsIn(list: Thing[], was: House, now: House, room?: string): Thing[]
   const has = (id?: string) => kept.some((t) => t.id === id);
   // Someone who took out the cabinets doesn't want another one.
   const unwanted = new Set(was.things.filter((t) => now.things.some((x) => x.id === t.id) && !has(t.id) && (!room || roomOf(was, t, unknown) === room)).map((t) => t.category));
-  const added = now.things.filter((t) => !was.things.some((x) => x.id === t.id) && !has(INSTEAD_OF[t.id]) && !unwanted.has(t.category) && (!t.on || has(t.on)) && (!room || roomOf(now, t, unknown) === room));
+  const added = now.things.filter((t) => !was.things.some((x) => x.id === t.id) && !has(t.id) && !has(INSTEAD_OF[t.id]) && !unwanted.has(t.category) && (!t.on || has(t.on)) && (!room || roomOf(now, t, unknown) === room));
   return [...kept, ...added].map((t) => { if (!t.on || [...kept, ...added].some((x) => x.id === t.on)) return t; const n = { ...t }; delete n.on; return n; });
 }
 
 /** Onto the latest measurements, from the ones it started with. */
 export function carry(h: House, combos: Combo[] = [], from = 1): { house: House; combos: Combo[] } {
-  const was = houseAt(from), now = defaultHouse(), own = rebuilt(h, was, now, from), split = from === 1;
+  if (from >= PICKED) return step(h, combos, from, PLAN);
+  const then = step(h, combos, from, PICKED);
+  return step(then.house, then.combos, PICKED, PLAN);
+}
+
+function step(h: House, combos: Combo[], from: number, to: number): { house: House; combos: Combo[] } {
+  const was = houseAt(from), now = houseAt(to), own = rebuilt(h, was, now, from), split = from === 1;
   if (own && !split) return { house: h, combos };
   if (own) {
     // It's their own layout now, so it stays where they put it. The front wall still comes in three pieces.
@@ -82,7 +92,7 @@ export function carry(h: House, combos: Combo[] = [], from = 1): { house: House;
     return { house: { ...h, walls, openings: openingsIn(walls, h.openings), rooms: h.rooms.map((r) => ({ ...r, cover: coverIn(r.cover) })) }, combos: combos.map((c) => ({ ...c, cover: coverIn(c.cover) })) };
   }
   const merge = <T extends { id: string }>(list: T[], a: T[], b: T[]) => list.map((x) => { const p = a.find((q) => q.id === x.id), q = b.find((y) => y.id === x.id); return p && q ? (patch(asJson(q), diff(asJson(p), asJson(x))) as unknown as T) : x; });
-  const openings = merge(h.openings, was.openings, now.openings), rooms = merge(h.rooms, was.rooms, now.rooms), things = thingsIn(h.things, was, now);
+  const openings = merge(h.openings, was.openings, now.openings), rooms = merge(h.rooms, from === PICKED ? was.rooms.map((r) => (r.id === BATH ? { ...r, cover: {}, extras: [] } : r)) : was.rooms, now.rooms), things = thingsIn(h.things, was, now);
   const others = (cover: (c: Room['cover']) => Room['cover']) => combos.map((c) => ({ ...c, cover: cover(c.cover), things: thingsIn(c.things, was, now, c.roomId) }));
   if (!split) return { house: { walls: merge(h.walls, was.walls, now.walls), low: h.low, roof: h.roof, openings, rooms, things }, combos: others((c) => c) };
   return {

@@ -3,12 +3,12 @@ import { STATUSES } from '../components/icons';
 import { OptionThumb } from '../components/OptionThumb';
 import { priceText, sizeText } from '../components/ProductCard';
 import { Dialog, download, Icon, IconButton, NumberField, Stepper } from '../components/ui';
-import { defaultProject } from '../data/defaultProject';
+import { asItIs, defaultProject } from '../data/defaultProject';
 import { today } from '../io/schema';
 import { houseBudget, usd } from '../model/budget';
 import { categoryRank } from '../model/categories';
-import type { Option, Settings } from '../model/types';
-import { useStore } from '../store';
+import type { Option, Project, Settings } from '../model/types';
+import { PLAIN_VIEW, useStore } from '../store';
 
 const setSetting = <K extends keyof Settings>(k: K, v: Settings[K]) =>
   useStore.getState().edit((p) => { if (v === undefined) delete p.settings[k]; else p.settings[k] = v; }, `set-${k}`);
@@ -94,6 +94,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
   const { open, replaceAll, say } = useStore.getState();
   const stamp = today();
   const last = project.settings.lastBackup;
+  const reset = (p: Project, text: string) => { replaceAll(p, {}); useStore.setState(PLAIN_VIEW); say(text, true); onClose(); };
   return (
     <Dialog title="Settings and backup" onClose={onClose}>
       <h3>Backup</h3>
@@ -110,9 +111,12 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
       <p className="hint">On an iPhone, use Share, then Add to Home Screen. Safari can clear a website's data after a week without a visit, and an app on the Home Screen is exempt.</p>
       <h3>Export products only</h3>
       <button className="btn" onClick={() => download(`window-dresser-products-${stamp}.json`, JSON.stringify(project.catalog, null, 2))}>Download products as JSON</button>
-      <h3>Start over</h3>
-      <p>Puts back the starting house and products. You can undo it until you close the app.</p>
-      <button className="btn danger" onClick={() => { replaceAll(defaultProject(), {}); say('Back to the starting project.', true); onClose(); }}>Reset everything</button>
+      <h3>Reset to default</h3>
+      <p id="reset-house">The house goes back to how it is now: walls, doors, finishes and everything in it. Your products and saved looks stay.</p>
+      <div className="choice-row"><button className="btn" aria-describedby="reset-house" onClick={() => reset(asItIs(project), 'The house is back to how it is now.')}><Icon name="house" size={18} /> Reset the house</button></div>
+      <p id="reset-all">Everything goes back to how the app started, including products, saved looks and settings.</p>
+      <div className="choice-row"><button className="btn danger" aria-describedby="reset-all" onClick={() => { useStore.setState({ theme: undefined, turn: 0 }); reset(defaultProject(), 'Everything is back to how it started.'); }}>Reset everything</button></div>
+      <p className="hint">You can undo either one until you close the app.</p>
     </Dialog>
   );
 }

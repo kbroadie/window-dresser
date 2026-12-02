@@ -1,5 +1,5 @@
 import { categoryDef, RAISED_BAR, WALL_AREA } from '../model/categories';
-import type { House, NowFloor, Opening, OpeningKind, Pt, Room, RoomType, Thing, Wall } from '../model/types';
+import type { Combo, House, NowFloor, Opening, OpeningKind, Pt, Room, RoomType, Thing, Wall } from '../model/types';
 
 /**
  * The starting house. Wall thicknesses, the kitchen and the openings around it were measured by hand and the rest from photos,
@@ -11,7 +11,7 @@ import type { House, NowFloor, Opening, OpeningKind, Pt, Room, RoomType, Thing, 
 export const NORTH = 180;
 
 /** Goes up when the house is measured again, so saved projects can be brought up to date. */
-export const PLAN = 4;
+export const PLAN = 5;
 
 const wall = (id: string, x0: number, y0: number, x1: number, y1: number, t = 5.5, h?: number): Wall =>
   ({ id, a: [x0, y0], b: [x1, y1], t, ...(h ? { h } : {}) });
@@ -91,10 +91,7 @@ const ROOMS: Room[] = [
   room('family', 'Family Room', 'living', 'carpet', [[437, 214.5], [551.25, 214.5], [551.25, 353.5], [437, 353.5]]),
   room('hall', 'Hall', 'hall', 'carpet', [[173, 139], [439.75, 139], [439.75, 182], [320.5, 182], [320.5, 209], [298.75, 209], [298.75, 222], [270, 222], [270, 182], [173, 182]]),
   room('primary-bedroom', 'Primary Bedroom', 'bedroom', 'carpet', [[395, 2.75], [551.25, 2.75], [551.25, 214.5], [470, 214.5], [470, 182], [439.75, 182], [439.75, 139], [395, 139]]),
-  room('primary-bath', 'Primary Bath', 'bath', 'bath-tile', [[290.5, 2.75], [395, 2.75], [395, 70.875], [290.5, 70.875]], {
-    budget: 6000, cover: { floor: { optionId: 'floor-champagne-limestone', layout: 'half' }, walls: { optionId: 'paint-reef-green' } },
-    extras: [{ optionId: 'install-allowance' }, { optionId: 'valve-moen-2520' }],
-  }),
+  room('primary-bath', 'Primary Bath', 'bath', 'bath-tile', [[290.5, 2.75], [395, 2.75], [395, 70.875], [290.5, 70.875]], { budget: 6000 }),
   room('hall-bath', 'Hall Bath', 'bath', 'tile', [[290.5, 70.875], [395, 70.875], [395, 139], [290.5, 139]]),
   room('bedroom-2', 'Bedroom 2', 'bedroom', 'carpet', [[2.75, 2.75], [173, 2.75], [173, 72], [141, 72], [141, 139], [173, 139], [173, 182], [2.75, 182]]),
   room('bedroom-3', 'Bedroom 3', 'bedroom', 'carpet', [[173, 2.75], [290.5, 2.75], [290.5, 139], [141, 139], [141, 72], [173, 72]]),
@@ -116,21 +113,25 @@ const TUB = { w: 58, d: 28, h: 16 }, AROUND = { w: 60, d: 28, h: 80 };
 
 const light = (room: string, x: number, y: number) => thing('Ceiling light', x, y - 8, 0, { id: `${room}-light` });
 
-const THINGS: Thing[] = [
-  // Primary bath
-  thing('Tub', 293.25, 35.5, 270, { id: 'primary-tub', size: TUB, locked: true }),
-  thing('Tub surround', 293.25, 35.5, 270, { id: 'primary-surround', on: 'primary-tub', optionId: 'surround-aloha', size: AROUND }),
-  thing('Tub/shower trim', 307.25, 5.5, 0, { id: 'primary-trim', on: 'primary-tub', optionId: 'trim-moen-align' }),
-  thing('Tub door', 319.25, 35.5, 270, { id: 'primary-tub-door', on: 'primary-tub', optionId: 'door-esstdg' }),
-  thing(WALL_AREA, 343, 65.5, 180, { id: 'primary-accent', optionId: 'wallpaper-cassava', size: { w: 38, d: 0.25, h: 120 }, custom: true }),
-  thing('Toilet', 342, 65.5, 180, { id: 'primary-toilet', optionId: 'toilet-cadet3' }),
-  thing('Vanity', 377, 65.5, 180, { id: 'primary-vanity', optionId: 'vanity-tcyo-30' }),
-  thing('Sink faucet', 377, 62.5, 180, { id: 'primary-faucet', on: 'primary-vanity', optionId: 'faucet-homemystique' }),
-  thing('Mirror', 377, 65.5, 180, { id: 'primary-mirror', on: 'primary-vanity', elev: 43, optionId: 'mirror-adrinfly' }),
-  thing('Sconces', 377, 65.5, 180, { id: 'primary-sconces', on: 'primary-vanity', elev: 70, repeat: { count: 2, spacing: 15 }, optionId: 'sconce-matrix' }),
+const PRIMARY_TUB = thing('Tub', 293.25, 35.5, 270, { id: 'primary-tub', size: TUB, locked: true });
+const PRIMARY_BARS = [
   thing('Towel bar', 337, 5.5, 0, { id: 'primary-towel-bar', size: { w: 26, d: 3, h: 2 }, elev: 46 }),
   thing('Toilet paper holder', 357, 65.5, 180, { id: 'primary-paper' }),
-  thing('Exhaust fan', 339, 25, 0, { id: 'primary-fan', optionId: 'fan-broan' }),
+];
+
+const THINGS: Thing[] = [
+  // Primary bath
+  PRIMARY_TUB,
+  thing('Tub surround', 293.25, 35.5, 270, { id: 'primary-surround', on: 'primary-tub', size: { ...AROUND, h: 57.5 }, now: 'hsl(40, 66%, 67%)' }),
+  thing('Tub/shower trim', 307.25, 5.5, 0, { id: 'primary-trim', on: 'primary-tub' }),
+  thing('Toilet', 342, 65.5, 180, { id: 'primary-toilet' }),
+  thing('Vanity', 376.75, 65.5, 180, { id: 'primary-vanity', size: { w: 31, d: 19, h: 31 }, now: 'hsl(40, 20%, 88%)' }),
+  thing('Sink faucet', 376.75, 62.5, 180, { id: 'primary-faucet', on: 'primary-vanity', elev: 31 }),
+  thing('Mirror', 377, 65.5, 180, { id: 'primary-wide-mirror', on: 'primary-vanity', size: { w: 30, d: 0.5, h: 30 }, elev: 41 }),
+  thing('Mirror', 392.25, 56.5, 90, { id: 'primary-cabinet', name: 'Medicine cabinet', size: { w: 16, d: 4.5, h: 28 }, elev: 43, now: 'hsl(41, 50%, 56%)' }),
+  thing('Sconces', 378, 65.5, 180, { id: 'primary-vanity-light', name: 'Vanity light', on: 'primary-vanity', size: { w: 14, d: 7, h: 9 }, elev: 72 }),
+  ...PRIMARY_BARS,
+  thing('Ceiling light', 334, 31, 0, { id: 'primary-light', size: { w: 8, d: 8, h: 1.5 } }),
   // Hall bath
   thing('Tub', 392.25, 106.25, 90, { id: 'hall-tub', size: TUB }),
   thing('Tub surround', 392.25, 106.25, 90, { id: 'hall-surround', on: 'hall-tub', size: { ...AROUND, h: 54.5 } }),
@@ -172,6 +173,27 @@ const THINGS: Thing[] = [
   thing('Ceiling fan', 490, 256, 0, { id: 'family-fan' }), thing('Air vent', 417.25, 217.25, 0, { id: 'family-vent', size: { w: 18.5, d: 0.6, h: 9 }, elev: 88 }),
   thing('Sconces', 299, 141.75, 0, { id: 'hallway-sconce', size: { w: 4.5, d: 4.5, h: 7.5 }, elev: 70 }), light('primary-bedroom', 473, 92), light('bedroom-2', 72, 92), light('bedroom-3', 228, 68),
 ];
+
+/** What is planned for the primary bath. It comes as a saved look, so the house itself starts out as it is. */
+export const PLANNED_BATH: Pick<Combo, 'roomId' | 'cover' | 'extras' | 'things'> = {
+  roomId: 'primary-bath',
+  cover: { floor: { optionId: 'floor-champagne-limestone', layout: 'half' }, walls: { optionId: 'paint-reef-green' } },
+  extras: [{ optionId: 'install-allowance' }, { optionId: 'valve-moen-2520' }],
+  things: [
+    PRIMARY_TUB,
+    thing('Tub surround', 293.25, 35.5, 270, { id: 'primary-surround', on: 'primary-tub', optionId: 'surround-aloha', size: AROUND }),
+    thing('Tub/shower trim', 307.25, 5.5, 0, { id: 'primary-trim', on: 'primary-tub', optionId: 'trim-moen-align' }),
+    thing('Tub door', 319.25, 35.5, 270, { id: 'primary-tub-door', on: 'primary-tub', optionId: 'door-esstdg' }),
+    thing(WALL_AREA, 343, 65.5, 180, { id: 'primary-accent', optionId: 'wallpaper-cassava', size: { w: 38, d: 0.25, h: 120 }, custom: true }),
+    thing('Toilet', 342, 65.5, 180, { id: 'primary-toilet', optionId: 'toilet-cadet3' }),
+    thing('Vanity', 377, 65.5, 180, { id: 'primary-vanity', optionId: 'vanity-tcyo-30' }),
+    thing('Sink faucet', 377, 62.5, 180, { id: 'primary-faucet', on: 'primary-vanity', optionId: 'faucet-homemystique' }),
+    thing('Mirror', 377, 65.5, 180, { id: 'primary-mirror', on: 'primary-vanity', elev: 43, optionId: 'mirror-adrinfly' }),
+    thing('Sconces', 377, 65.5, 180, { id: 'primary-sconces', on: 'primary-vanity', elev: 70, repeat: { count: 2, spacing: 15 }, optionId: 'sconce-matrix' }),
+    thing('Exhaust fan', 339, 25, 0, { id: 'primary-fan', optionId: 'fan-broan' }),
+    ...PRIMARY_BARS,
+  ],
+};
 
 export const defaultHouse = (): House => structuredClone({
   walls: WALLS, openings: OPENINGS, rooms: ROOMS, things: THINGS,

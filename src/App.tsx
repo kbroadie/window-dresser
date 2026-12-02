@@ -95,7 +95,7 @@ export function App() {
     addEventListener('hashchange', read);
     return () => removeEventListener('hashchange', read);
   }, [ready, setMode]);
-  useEffect(() => { if (theme) document.documentElement.dataset.theme = theme; }, [theme]);
+  useEffect(() => { if (theme) document.documentElement.dataset.theme = theme; else delete document.documentElement.dataset.theme; }, [theme]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const s = useStore.getState(), k = e.key.toLowerCase();

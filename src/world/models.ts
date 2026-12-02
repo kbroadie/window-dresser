@@ -62,7 +62,7 @@ export function buildThing(t: Thing, size: { w: number; d: number; h: number }, 
 }
 
 function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mats, textures, option, top, holes, bays, well, gap }: Stuff): THREE.Group {
-  const k = new Kit(), shape = shapeOf(t), color = option?.swatch ?? TODAY[shape] ?? PORCELAIN;
+  const k = new Kit(), shape = shapeOf(t), color = option?.swatch ?? t.now ?? TODAY[shape] ?? PORCELAIN;
   if (option?.isNone) return new THREE.Group();
   const flat = (c: string, rough = 0.55, metal = 0) => mats.flat(c, rough, metal), both = { side: THREE.DoubleSide };
   const white = mats.flat(shape === 'toilet' || shape === 'tub' ? color : PORCELAIN, 0.14, 0, both), chrome = flat(CHROME, 0.16, 1), steel = flat(STEEL, 0.34, 0.9), dark = flat(DARK, 0.35), brass = flat(BRASS, 0.26, 0.95), black = flat(DARK, 0.08);

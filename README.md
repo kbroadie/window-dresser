@@ -201,6 +201,7 @@ Room sizes are estimates. Measure before you order.
 ## Backup and sharing
 
 - **Settings > Download backup** saves everything in one file. Clearing your browser's data deletes the project, so do this now and then.
+- **Settings > Reset the house** puts the house back to how it is now and keeps your products and saved looks. **Reset everything** starts the whole app over.
 - **Share**, in the list in Build, copies a link to the whole house as it is now. Whoever opens it can walk through it, but can't change yours. The house is in the link itself. Prices aren't shown, but they are in the link.
 - On an iPhone, use Share > Add to Home Screen. Safari can clear a website's data after a week without a visit, and an app on the Home Screen is exempt.
 

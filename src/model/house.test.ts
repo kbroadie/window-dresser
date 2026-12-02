@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultProject, SEED_OPTIONS } from '../data/defaultProject';
+import { asItIs, defaultProject, plannedLook, SEED_OPTIONS } from '../data/defaultProject';
 import { SAMPLES } from '../data/samples';
 import { lookOf } from '../dialogs/Looks';
 import { sheetCell, tileCell } from '../textures/pattern';
@@ -11,7 +11,8 @@ import { ceilingAt, faces, facesOf, isFlat, middleOf, roomAt, shapeArea, wallEnd
 import { middle, roomOf, skylights, thingSize, thingSolid } from './things';
 import type { Project } from './types';
 
-const start = () => { const p = defaultProject(); return { p, lookup: makeLookup(p.catalog), at: (id: string, q: Project = p) => q.things.find((t) => t.id === id)!, room: (id: string, q: Project = p) => q.rooms.find((r) => r.id === id)! }; };
+/** The house with what is planned for the primary bath in it. */
+const start = () => { const p = withCombo(defaultProject(), plannedLook()); return { p, lookup: makeLookup(p.catalog), at: (id: string, q: Project = p) => q.things.find((t) => t.id === id)!, room: (id: string, q: Project = p) => q.rooms.find((r) => r.id === id)! }; };
 const sofa = () => ({ ...newThing('Sofa', null, 'sofa'), size: { w: 84, d: 36, h: 32 } });
 
 describe('scale', () => {
@@ -232,5 +233,29 @@ describe('looks', () => {
     expect(at('primary-mirror', back)).toEqual(at('primary-mirror'));
     expect(room('primary-bath', back).cover).toEqual(room('primary-bath').cover);
     expect(at('hall-toilet', back).optionId).toBe('toilet-cadet3');
+  });
+});
+
+describe('starting over', () => {
+  it('starts with the house as it is, with nothing picked or paid for', () => {
+    const p = defaultProject();
+    expect([...usedIn(p)]).toEqual([]);
+    expect(computeBudget(p).total).toBe(0);
+    expect(withCombo(p, plannedLook()).things.filter((t) => t.optionId)).toHaveLength(10);
+  });
+  it('puts the house back and keeps products, saved looks, budgets and notes', () => {
+    const { p, at, room } = start(), fresh = defaultProject(), mine = { ...SEED_OPTIONS[0], id: 'mine', status: 'considering' as const };
+    p.catalog.push(mine);
+    p.combos = [{ ...lookOf(p, 'hall-bath', 'Mine') }];
+    at('fridge').x += 12;
+    p.things = p.things.filter((t) => t.id !== 'range');
+    p.openings.pop();
+    Object.assign(room('living'), { budget: 900, notes: 'Keep the beam', name: 'Den', cover: { floor: { optionId: 'mine' } } });
+    const back = asItIs(p);
+    expect([back.things, back.walls, back.openings]).toEqual([fresh.things, fresh.walls, fresh.openings]);
+    expect(back.rooms).toEqual(fresh.rooms.map((r) => (r.id === 'living' ? { ...r, budget: 900, notes: 'Keep the beam' } : r)));
+    expect(back.catalog).toEqual(p.catalog);
+    expect(back.combos.map((c) => c.name)).toEqual(['Mine', 'Planned']);
+    expect(asItIs(back).combos).toHaveLength(2);
   });
 });

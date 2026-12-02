@@ -1,8 +1,8 @@
-import { defaultHouse } from '../data/house';
 import { categoryDef } from '../model/categories';
 import { faces, isFlat } from '../model/structure';
 import { makeLookup } from '../model/budget';
 import { roomOf } from '../model/things';
+import { carry, houseAt } from './carry';
 import type { Cover, House, Layout, Option, Room } from '../model/types';
 
 /** Carries a project from the flat, one-room-at-a-time version into the house. Choices come along; positions and sizes now come from the house itself. */
@@ -14,7 +14,8 @@ export interface OldRoom { id: string; name: string; type: Room['type']; slots: 
 const FACING: Record<string, { flat: boolean; side: '-' | '+' }> = { N: { flat: true, side: '+' }, S: { flat: true, side: '-' }, W: { flat: false, side: '+' }, E: { flat: false, side: '-' } };
 
 export function fromOld(rooms: OldRoom[], catalog: Option[]): House {
-  const house = defaultHouse(), lookup = makeLookup(catalog);
+  // Those rooms were laid out for what was planned then.
+  const house = houseAt(4), lookup = makeLookup(catalog);
   for (const old of rooms) {
     let room = house.rooms.find((r) => r.id === old.id);
     // Rooms people added themselves had no place in the real house, so they keep their products and budget without one.
@@ -53,5 +54,5 @@ export function fromOld(rooms: OldRoom[], catalog: Option[]): House {
       if (s.qty !== undefined) on.qty = s.qty;
     }
   }
-  return house;
+  return carry(house, [], 4).house;
 }

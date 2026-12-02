@@ -1,6 +1,7 @@
+import { withCombo } from '../model/budget';
 import { describe, expect, it } from 'vitest';
 import { compressToEncodedURIComponent } from 'lz-string';
-import { defaultProject, SEED_OPTIONS } from '../data/defaultProject';
+import { defaultProject, plannedLook, SEED_OPTIONS } from '../data/defaultProject';
 import { houseAt } from './carry';
 import { findPeriod } from '../textures/photo';
 import { parseImport, planImport } from './importer';
@@ -117,12 +118,14 @@ describe('saving and sharing', () => {
     expect(p.things.find((t) => t.id === 'hall-toilet')!.optionId).toBe('toilet-cadet3');
   });
   describe('a house from the first measurements', () => {
+    // Houses saved then had the planned products in the primary bath, and keep them.
+    const planned = () => withCombo(defaultProject(), plannedLook());
     const before = () => { const { plan: _, ...p } = { ...defaultProject(), ...houseAt(1) }; return p; };
     const raw = (p: object) => parseProject(JSON.parse(JSON.stringify(p)));
     const blank = (p: ReturnType<typeof defaultProject>) => ({ walls: p.walls, openings: p.openings, rooms: p.rooms, low: p.low, roof: p.roof });
     const byId = (l: { id: string }[]) => [...l].sort((a, b) => (a.id < b.id ? -1 : 1));
     it('becomes the new one when nothing was changed', () => {
-      const p = raw(before()), now = defaultProject();
+      const p = raw(before()), now = planned();
       expect(p.plan).toBe(now.plan);
       expect(blank(p)).toEqual(blank(now));
       expect(byId(p.things)).toEqual(byId(now.things));
@@ -133,7 +136,7 @@ describe('saving and sharing', () => {
       old.things = old.things.filter((t) => t.id !== 'upper-3' && t.id !== 'hall-mirror');
       old.things.push({ id: 'my-sofa', category: 'Sofa', optionId: null, x: 100, y: 183, rot: 0, elev: 0, size: { w: 84, d: 36, h: 32 } });
       old.rooms.find((r) => r.id === 'living')!.cover = { 'front-': { optionId: 'my-paint' } };
-      const p = raw(old), now = defaultProject(), get = (id: string, q = p) => q.things.find((t) => t.id === id);
+      const p = raw(old), now = planned(), get = (id: string, q = p) => q.things.find((t) => t.id === id);
       expect(get('fridge')).toEqual({ ...get('fridge', now), optionId: 'my-fridge' });
       expect(get('base-2')!.topId).toBe('my-top');
       expect(get('entry-cabinet')!.x).toBe(get('entry-cabinet', now)!.x + 12);
@@ -153,7 +156,7 @@ describe('saving and sharing', () => {
       for (const o of p.openings) expect(p.walls.some((x) => x.id === o.wall), o.id).toBe(true);
     });
     it('keeps what was changed since the second measurements', () => {
-      const old = { ...defaultProject(), ...houseAt(2), plan: 2 }, now = defaultProject(), get = (id: string, q: typeof now) => q.things.find((t) => t.id === id);
+      const old = { ...defaultProject(), ...houseAt(2), plan: 2 }, now = planned(), get = (id: string, q: typeof now) => q.things.find((t) => t.id === id);
       const same = raw(old);
       expect(blank(same)).toEqual(blank(now));
       expect(byId(same.things)).toEqual(byId(now.things));
@@ -175,18 +178,27 @@ describe('saving and sharing', () => {
     it('still opens links that were made then', () => {
       const code = compressToEncodedURIComponent(JSON.stringify({ v: 2, n: 'Then', h: { things: { c: { fridge: { optionId: 'x' } } } }, o: [] })), back = decodeShare(code, defaultProject());
       if (!back || back === 'old') throw new Error('unreadable');
-      expect(back.project.walls).toEqual(defaultProject().walls);
+      expect(back.project.walls).toEqual(planned().walls);
       expect(back.project.things.find((t) => t.id === 'fridge')!.optionId).toBe('x');
       const next = decodeShare(compressToEncodedURIComponent(JSON.stringify({ v: 2, p: 2, n: 'Later', h: { things: { x: ['hall-mirror'] } }, o: [] })), defaultProject());
       if (!next || next === 'old') throw new Error('unreadable');
-      expect(byId(next.project.things)).toEqual(byId(defaultProject().things.filter((t) => t.id !== 'hall-mirror' && t.id !== 'hall-wide-mirror')));
+      expect(byId(next.project.things)).toEqual(byId(planned().things.filter((t) => t.id !== 'hall-mirror' && t.id !== 'hall-wide-mirror')));
     });
     it('brings doors and fixtures from the third measurements up to date', () => {
-      const old = { ...defaultProject(), ...houseAt(3), plan: 3 }, now = defaultProject(), door = old.openings.find((o) => o.id === 'linen-door')!;
+      const old = { ...defaultProject(), ...houseAt(3), plan: 3 }, now = planned(), door = old.openings.find((o) => o.id === 'linen-door')!;
       expect(blank(raw(old))).toEqual(blank(now));
       expect(byId(raw(old).things)).toEqual(byId(now.things));
       door.optionId = 'my-door';
       expect(raw(old).openings.find((o) => o.id === 'linen-door')).toMatchObject({ kind: 'door', hinge: 'hi', w: 18, optionId: 'my-door' });
+    });
+    it('shows what is there now where the planned products were taken out', () => {
+      const old = { ...defaultProject(), ...houseAt(4), plan: 4 };
+      expect(byId(raw(old).things)).toEqual(byId(planned().things));
+      for (const t of old.things) t.optionId = null;
+      old.rooms.find((r) => r.id === 'primary-bath')!.cover = {};
+      const p = raw(old), now = defaultProject();
+      expect(byId(p.things)).toEqual(byId(now.things));
+      expect(p.rooms.find((r) => r.id === 'primary-bath')!.cover).toEqual({});
     });
   });
   it('shares the whole house, including products of your own but not your photos', () => {

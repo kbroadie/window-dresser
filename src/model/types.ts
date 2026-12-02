@@ -188,6 +188,8 @@ export interface Thing {
   locked?: boolean;
   /** What to call it until a product is picked. */
   name?: string;
+  /** The color of the one there now, when it isn't the usual. */
+  now?: string;
   /** Runs into the corner on its right, or on its left when flipped. Hung cabinets get a front cut across the corner. */
   corner?: boolean;
   /** A narrower piece off the back of one end of a bar, which makes it an L. */
