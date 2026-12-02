@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Dialog, Icon, Segmented } from '../components/ui';
+import { Dialog, Icon, IconButton, Segmented } from '../components/ui';
 import { wallName } from '../data/rooms';
 import { newId } from '../io/schema';
 import { shareUrl, type Shared } from '../io/share';
@@ -11,7 +11,7 @@ import { RENDERERS } from '../render';
 import { useStore, type View } from '../store';
 
 const ViewPicker = ({ value, onChange }: { value: View; onChange: (v: View) => void }) =>
-  <Segmented<View> label="View" value={value} onChange={onChange} options={[{ value: 'plan', label: 'Floor plan' }, ...SIDES.map((s) => ({ value: s as View, label: s }))]} />;
+  <Segmented<View> label="View" value={value} onChange={onChange} options={[{ value: 'plan', label: 'Floor plan', icon: 'plan' }, ...SIDES.map((s) => ({ value: s as View, label: s, tip: wallName(s) }))]} />;
 
 function Still({ project, room, view }: { project: Project; room: Room; view: View }) {
   const textures = useStore((s) => s.textures);
@@ -42,7 +42,7 @@ export function CombosDialog({ room, onClose }: { room: Room; onClose: () => voi
         setName('');
       }}>
         <input aria-label="Name for this combo" placeholder={`Combo ${combos.length + 1}`} value={name} onChange={(e) => setName(e.target.value)} />
-        <button className="btn primary">Save what you have now</button>
+        <button className="btn primary"><Icon name="plus" size={16} /> Save what you have now</button>
       </form>
       <div className="combo-tools"><ViewPicker value={view} onChange={setView} /><p className="hint">Tick two to compare them.</p></div>
 
@@ -64,15 +64,16 @@ export function CombosDialog({ room, onClose }: { room: Room; onClose: () => voi
               <label className="check"><input type="checkbox" checked={pair.includes(e.id)} onChange={() => toggle(e.id)} /><strong>{e.name}</strong></label>
               <p className="meta">{usd(computeRoomAlone(project, e.room).total)} with tax</p>
               {combo && (
-                <div className="choice-row">
+                <div className="row">
                   <button className="chip" onClick={() => {
                     edit((p) => { p.rooms = p.rooms.map((r) => (r.id === room.id ? { ...structuredClone(combo.room), id: r.id, name: r.name, map: r.map, budget: r.budget } : r)); });
                     say(`${room.name} now uses ${combo.name}.`, true); onClose();
                   }}>Use this</button>
-                  <button className="chip" onClick={() => edit((p) => { p.combos.push({ ...structuredClone(combo), id: newId('combo'), name: `${combo.name} copy`, savedAt: new Date().toISOString() }); })}>Duplicate</button>
-                  <button className="chip" onClick={() => { const n = prompt('New name', combo.name)?.trim(); if (n) edit((p) => { p.combos.find((c) => c.id === combo.id)!.name = n; }); }}>Rename</button>
-                  <button className="chip" onClick={() => open({ kind: 'share', roomId: combo.id })}>Share</button>
-                  <button className="icon-btn" aria-label={`Delete ${combo.name}`} onClick={() => { edit((p) => { p.combos = p.combos.filter((c) => c.id !== combo.id); }); setPair((x) => x.filter((i) => i !== combo.id)); say(`Deleted ${combo.name}.`, true); }}><Icon name="trash" size={18} /></button>
+                  <span className="spacer" />
+                  <IconButton icon="copy" label={`Duplicate ${combo.name}`} onClick={() => edit((p) => { p.combos.push({ ...structuredClone(combo), id: newId('combo'), name: `${combo.name} copy`, savedAt: new Date().toISOString() }); })} />
+                  <IconButton icon="edit" label={`Rename ${combo.name}`} onClick={() => { const n = prompt('New name', combo.name)?.trim(); if (n) edit((p) => { p.combos.find((c) => c.id === combo.id)!.name = n; }); }} />
+                  <IconButton icon="share" label={`Share ${combo.name}`} onClick={() => open({ kind: 'share', roomId: combo.id })} />
+                  <IconButton icon="trash" label={`Delete ${combo.name}`} onClick={() => { edit((p) => { p.combos = p.combos.filter((c) => c.id !== combo.id); }); setPair((x) => x.filter((i) => i !== combo.id)); say(`Deleted ${combo.name}.`, true); }} />
                 </div>
               )}
             </li>
@@ -106,8 +107,8 @@ export function ShareDialog({ room, name, onClose }: { room: Room; name: string;
       <p>Anyone with this link can see the room, its products and its cost. They can't change yours.</p>
       <label className="field"><span className="field-label">Link</span><textarea readOnly rows={4} value={url} onFocus={(e) => e.target.select()} /></label>
       <div className="choice-row">
-        <button className="btn primary" onClick={() => void navigator.clipboard.writeText(url).then(() => setCopied(true))}>{copied ? 'Copied' : 'Copy link'}</button>
-        {'share' in navigator && <button className="btn" onClick={() => void navigator.share({ title: `Window Dresser: ${name}`, url }).catch(() => {})}>Send</button>}
+        <button className="btn primary" onClick={() => void navigator.clipboard.writeText(url).then(() => setCopied(true))}><Icon name={copied ? 'check' : 'copy'} size={18} /> {copied ? 'Copied' : 'Copy link'}</button>
+        {'share' in navigator && <button className="btn" onClick={() => void navigator.share({ title: `Window Dresser: ${name}`, url }).catch(() => {})}><Icon name="share" size={18} /> Send</button>}
       </div>
       {photos && <p className="note">Your photo textures stay on this device, so the link shows drawn textures or plain colors instead.</p>}
     </Dialog>

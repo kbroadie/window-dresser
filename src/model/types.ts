@@ -136,6 +136,8 @@ export interface ObjectSlot extends SlotBase {
   /** Moves along with this slot. */
   attachTo?: string;
   locked?: boolean;
+  /** Left and right swapped, such as a tub with its drain at the other end. */
+  flip?: boolean;
 }
 
 /** Costs money but has no place in the drawing. */

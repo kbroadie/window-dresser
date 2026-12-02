@@ -1,6 +1,6 @@
 import type { ComponentType } from 'react';
 import type { Lookup } from '../model/geometry';
-import type { Room, Side, Slot, Textures } from '../model/types';
+import type { ObjectSlot, Room, Side, Slot, Textures } from '../model/types';
 
 /**
  * The contract every room view follows. A renderer gets a room in inches and reports
@@ -25,8 +25,13 @@ export interface Interaction {
   /** Category being dragged from the catalog, to light up where it can go. */
   dragging: string | null;
   onSelect: (slot: Slot) => void;
-  /** Inches moved across the drawing: right and down. */
+  /** Which thing a drag on this slot should move: itself, or what it is attached to. */
+  grab: (slot: Slot) => string;
+  /** Inches moved across the drawing: right and down. Until `done`, it's only a preview. */
   onMove: (slotId: string, dx: number, dy: number, done: boolean) => void;
+  onTurn: (slotId: string, rot: ObjectSlot['rot'], done: boolean) => void;
+  /** Someone tried to move a locked slot. */
+  onLocked: (slot: Slot) => void;
 }
 
 export interface RendererInfo {

@@ -1,5 +1,5 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
-import { ColorField, Dialog, Field, Icon, NumberField, Segmented } from '../components/ui';
+import { ColorField, Dialog, Field, Icon, IconButton, NumberField, Segmented } from '../components/ui';
 import { newId } from '../io/schema';
 import { formatHsl, rgbToHsl } from '../model/color';
 import type { GenKind, GenTexture, Option, TextureMode } from '../model/types';
@@ -199,8 +199,8 @@ export function TextureStudio({ option, onClose }: { option: Option; onClose: ()
                     }
                     setFound(r.x && r.y ? 'Found the repeat both ways. Check the width below.' : r.x || r.y ? `Found a repeat ${r.x ? 'across' : 'down'} only. Set the other side by hand.` : 'No clear repeat found. Drag the corners around one repeat by hand.');
                   }}>Find the repeat</button>}
-                  <button className="chip" onClick={() => setQuad(FULL)}>Whole photo</button>
-                  <button className="chip" onClick={() => setPhoto(null)}>Different photo</button>
+                  <IconButton icon="fit" label="Use the whole photo" onClick={() => setQuad(FULL)} />
+                  <IconButton icon="image" label="Choose a different photo" onClick={() => setPhoto(null)} />
                 </div>
                 {found && <p className="note" role="status">{found}</p>}
               </>
@@ -212,7 +212,7 @@ export function TextureStudio({ option, onClose }: { option: Option; onClose: ()
                 <Repeats src={current.src} w={current.w} h={current.h} mirror={current.mode === 'mirror'} halfDrop={current.halfDrop} />
                 <NumberField label="Real width of one repeat" suffix="in." min={0.5} value={option.textureWidthIn} required onChange={(n) => n && patch((o) => { o.textureHeightIn = o.textureHeightIn && o.textureWidthIn ? (o.textureHeightIn * n) / o.textureWidthIn : undefined; o.textureWidthIn = n; })} />
                 <label className="check"><input type="checkbox" checked={!!option.scaleVerified} onChange={(e) => { const on = e.target.checked; patch((o) => { o.scaleVerified = on; }); }} /> I measured this width</label>
-                <button className="chip danger" onClick={() => patch((o) => { for (const k of ['textureId', 'textureWidthIn', 'textureHeightIn', 'textureMode', 'scaleVerified', 'halfDrop'] as const) delete o[k]; })}>Remove photo texture</button>
+                <IconButton icon="trash" className="danger" label="Remove photo texture" onClick={() => patch((o) => { for (const k of ['textureId', 'textureWidthIn', 'textureHeightIn', 'textureMode', 'scaleVerified', 'halfDrop'] as const) delete o[k]; })} />
               </fieldset>
             )}
           </div>
@@ -222,7 +222,7 @@ export function TextureStudio({ option, onClose }: { option: Option; onClose: ()
               <Segmented<Shows> label="Photo shows" value={shows} onChange={pickShows} options={[{ value: 'tile', label: 'One tile' }, { value: 'pattern', label: 'A pattern' }, { value: 'material', label: 'Stone or wood' }]} />
               <p className="hint">{shows === 'tile' ? 'Select exactly one tile. Joints and layout are drawn for you.' : shows === 'pattern' ? 'Select exactly one repeat, such as one full leaf motif.' : 'Select any clean area. The edges are blended so no seam shows.'}</p>
             </fieldset>
-            <div className="grid2">
+            <div className="nums">
               <NumberField label="Real width of selection" suffix="in." min={0.25} value={widthIn} onChange={setWidthIn} />
               <NumberField label="Real height" suffix="in." min={0.25} value={heightIn} placeholder={autoHeight ? autoHeight.toFixed(1) : 'auto'} onChange={setHeightIn} />
             </div>
@@ -248,7 +248,7 @@ export function TextureStudio({ option, onClose }: { option: Option; onClose: ()
           <div>
             <Field label="Material"><select value={gen.kind} onChange={(e) => setKind(e.target.value as GenKind)}>{Object.entries(GEN_INFO).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select></Field>
             {full.colors.map((c, i) => <ColorField key={i} label={info.colors[i] ?? `Color ${i + 1}`} value={c} onChange={(v) => setGen({ ...gen, colors: full.colors.map((x, k) => (k === i ? v : x)) })} />)}
-            <div className="grid2">
+            <div className="nums">
               <NumberField label={info.feature} suffix="in." min={0.1} max={120} value={gen.featureIn} required onChange={(n) => n && setGen({ ...gen, featureIn: n })} />
               <NumberField label="Repeat width" suffix="in." min={1} max={120} value={gen.widthIn} required onChange={(n) => n && setGen({ ...gen, widthIn: n })} />
             </div>

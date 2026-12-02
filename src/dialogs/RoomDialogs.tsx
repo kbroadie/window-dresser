@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Dialog, Field, Icon, NumberField } from '../components/ui';
+import { Dialog, Field, Icon, IconButton, NumberField, Segmented } from '../components/ui';
 import { item, object, templateSlots, wallName, zone } from '../data/rooms';
 import { newId } from '../io/schema';
 import { makeLookup } from '../model/budget';
@@ -34,8 +34,10 @@ export function NewRoomDialog({ onClose }: { onClose: () => void }) {
       <div className="form">
         <Field label="Name" wide><input value={name} onChange={(e) => setName(e.target.value)} placeholder="Guest room" /></Field>
         <Field label="Kind of room" wide><select value={type} onChange={(e) => setType(e.target.value as RoomType)}>{TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}</select></Field>
-        <NumberField label="West to east" suffix="in." min={24} value={w} onChange={setW} />
-        <NumberField label="North to south" suffix="in." min={24} value={d} onChange={setD} />
+        <div className="nums wide">
+          <NumberField label="West to east" suffix="in." min={24} value={w} onChange={setW} />
+          <NumberField label="North to south" suffix="in." min={24} value={d} onChange={setD} />
+        </div>
       </div>
     </Dialog>
   );
@@ -63,26 +65,30 @@ export function RoomDialog({ room, onClose }: { room: Room; onClose: () => void 
   return (
     <Dialog title={room.name} onClose={onClose} footer={
       <>
-        <button className="btn danger" disabled={rooms.length < 2} onClick={() => {
+        <IconButton icon="trash" size={20} className="danger" label={`Delete ${room.name}`} disabled={rooms.length < 2} onClick={() => {
           edit((p) => { p.rooms = p.rooms.filter((r) => r.id !== room.id); p.combos = p.combos.filter((c) => c.roomId !== room.id); });
           openRoom(rooms.find((r) => r.id !== room.id)!.id); onClose(); say(`Deleted ${room.name}.`, true);
-        }}>Delete room</button>
+        }} />
         <span className="spacer" />
         <button className="btn primary" onClick={onClose}>Done</button>
       </>
     }>
       <div className="form">
-        <Field label="Name"><input value={room.name} onChange={(e) => { const v = e.target.value; change((r) => { r.name = v; }, 'name'); }} /></Field>
-        <NumberField label="Budget, tax included" prefix="$" value={room.budget} placeholder="None" onChange={(n) => change((r) => { if (n === undefined) delete r.budget; else r.budget = n; }, 'budget')} />
+        <Field label="Name" wide><input value={room.name} onChange={(e) => { const v = e.target.value; change((r) => { r.name = v; }, 'name'); }} /></Field>
+        <div className="nums wide">
+        <NumberField label="Budget, tax included" prefix="$" chars={7} value={room.budget} placeholder="None" onChange={(n) => change((r) => { if (n === undefined) delete r.budget; else r.budget = n; }, 'budget')} />
         <NumberField label="West to east" suffix="in." min={24} value={room.w} required onChange={(n) => resize('w', n)} />
         <NumberField label="North to south" suffix="in." min={24} value={room.d} required onChange={(n) => resize('d', n)} />
+        </div>
         {room.estimated && <label className="check wide"><input type="checkbox" checked={false} onChange={() => change((r) => { delete r.estimated; }, 'est')} /> I measured this room and these sizes are right</label>}
         <h3 className="wide">Ceiling</h3>
+        <div className="nums wide">
         <Field label="Shape"><select value={room.ceiling.rise} onChange={(e) => { const v = e.target.value as Room['ceiling']['rise']; change((r) => { r.ceiling.rise = v; if (v !== 'flat' && r.ceiling.high <= r.ceiling.low) r.ceiling.high = r.ceiling.low + 18; }, 'rise'); }}>
           <option value="flat">Flat</option>{SIDES.map((s) => <option key={s} value={s}>Slopes up to the {wallName(s).toLowerCase()}</option>)}
         </select></Field>
         <NumberField label={room.ceiling.rise === 'flat' ? 'Height' : 'Low side'} suffix="in." min={60} value={room.ceiling.low} required onChange={(n) => n && change((r) => { r.ceiling.low = n; if (r.ceiling.rise === 'flat') r.ceiling.high = n; }, 'low')} />
         {room.ceiling.rise !== 'flat' && <NumberField label="High side" suffix="in." min={60} value={room.ceiling.high} required onChange={(n) => n && change((r) => { r.ceiling.high = n; }, 'high')} />}
+        </div>
         <h3 className="wide">Areas to buy for</h3>
         <NumberField label="Floor" suffix="sq ft" value={room.floorSqFt} placeholder={openFloorSqFt(room, lookup).toFixed(1)} hint={room.floorSqFt !== undefined ? `Set by hand. Calculated: ${openFloorSqFt(room, lookup).toFixed(1)}. Clear it to use that.` : 'Calculated, less the tub, vanity and cabinets.'} onChange={(n) => change((r) => { if (n === undefined) delete r.floorSqFt; else r.floorSqFt = n; }, 'floor')} />
         <NumberField label="Paintable wall" suffix="sq ft" value={room.wallSqFt} placeholder={paintableSqFt(room, lookup).toFixed(0)} hint={room.wallSqFt !== undefined ? 'Set by hand. Clear it to calculate.' : 'Calculated, less doors, windows and covered areas.'} onChange={(n) => change((r) => { if (n === undefined) delete r.wallSqFt; else r.wallSqFt = n; }, 'wall')} />
@@ -93,22 +99,25 @@ export function RoomDialog({ room, onClose }: { room: Room; onClose: () => void 
         const put = (f: (x: Opening) => void, k: string) => change((r) => f(r.openings[i]), `o${i}${k}`);
         return (
           <fieldset key={o.id} className="opening">
-            <legend>{{ door: 'Door', window: 'Window', cased: 'Open doorway' }[o.kind]}</legend>
-            <div className="grid3">
-              <Field label="Type"><select value={o.kind} onChange={(e) => { const v = e.target.value as Opening['kind']; put((x) => { x.kind = v; x.sill = v === 'window' ? x.sill || 36 : 0; }, 'k'); }}><option value="door">Door</option><option value="window">Window</option><option value="cased">Open doorway</option></select></Field>
-              <Field label="Wall"><select value={o.wall} onChange={(e) => { const v = e.target.value as Side; put((x) => { x.wall = v; }, 'w'); }}>{SIDES.map((s) => <option key={s} value={s}>{wallName(s)}</option>)}</select></Field>
-              <button className="icon-btn" aria-label="Remove" onClick={() => change((r) => { r.openings.splice(i, 1); }, `rm${o.id}`)}><Icon name="trash" size={18} /></button>
-              <NumberField label="Left" value={o.x} required onChange={(n) => n !== undefined && put((x) => { x.x = n; }, 'x')} />
-              <NumberField label="Wide" value={o.w} min={6} required onChange={(n) => n && put((x) => { x.w = n; }, 'wd')} />
-              <NumberField label="High" value={o.h} min={6} required onChange={(n) => n && put((x) => { x.h = n; }, 'h')} />
-              {o.kind === 'window' && <NumberField label="Off floor" value={o.sill} required onChange={(n) => n !== undefined && put((x) => { x.sill = n; }, 's')} />}
+            <legend className="sr">{{ door: 'Door', window: 'Window', cased: 'Open doorway' }[o.kind]}, {wallName(o.wall).toLowerCase()}</legend>
+            <div className="row">
+              <select aria-label="Type" value={o.kind} onChange={(e) => { const v = e.target.value as Opening['kind']; put((x) => { x.kind = v; x.sill = v === 'window' ? x.sill || 36 : 0; }, 'k'); }}><option value="door">Door</option><option value="window">Window</option><option value="cased">Open doorway</option></select>
+              <Segmented<Side> label="Wall" value={o.wall} options={SIDES.map((s) => ({ value: s, label: s, tip: wallName(s) }))} onChange={(v) => put((x) => { x.wall = v; }, 'w')} />
+              <span className="spacer" />
+              <IconButton icon="trash" label={{ door: 'Remove this door', window: 'Remove this window', cased: 'Remove this doorway' }[o.kind]} onClick={() => change((r) => { r.openings.splice(i, 1); }, `rm${o.id}`)} />
+            </div>
+            <div className="nums">
+              <NumberField label="Left" suffix="in." value={o.x} required onChange={(n) => n !== undefined && put((x) => { x.x = n; }, 'x')} />
+              <NumberField label="Wide" suffix="in." value={o.w} min={6} required onChange={(n) => n && put((x) => { x.w = n; }, 'wd')} />
+              <NumberField label="High" suffix="in." value={o.h} min={6} required onChange={(n) => n && put((x) => { x.h = n; }, 'h')} />
+              {o.kind === 'window' && <NumberField label="Off floor" suffix="in." value={o.sill} required onChange={(n) => n !== undefined && put((x) => { x.sill = n; }, 's')} />}
             </div>
           </fieldset>
         );
       })}
       <div className="choice-row">
-        <button className="chip" onClick={() => change((r) => { r.openings.push({ id: newId('op'), kind: 'door', wall: 'S', x: 6, w: 30, h: 80, sill: 0 }); }, newId('a'))}><Icon name="plus" size={16} /> Door</button>
-        <button className="chip" onClick={() => change((r) => { r.openings.push({ id: newId('op'), kind: 'window', wall: 'N', x: 12, w: 36, h: 36, sill: 44 }); }, newId('a'))}><Icon name="plus" size={16} /> Window</button>
+        <button className="chip" onClick={() => change((r) => { r.openings.push({ id: newId('op'), kind: 'door', wall: 'S', x: 6, w: 30, h: 80, sill: 0 }); }, newId('a'))}><Icon name="door" size={18} /> Add door</button>
+        <button className="chip" onClick={() => change((r) => { r.openings.push({ id: newId('op'), kind: 'window', wall: 'N', x: 12, w: 36, h: 36, sill: 44 }); }, newId('a'))}><Icon name="window" size={18} /> Add window</button>
       </div>
       <Field label="Notes" wide><textarea rows={3} value={room.notes ?? ''} onChange={(e) => { const v = e.target.value; change((r) => { r.notes = v || undefined; }, 'notes'); }} /></Field>
     </Dialog>

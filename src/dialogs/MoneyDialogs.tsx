@@ -1,7 +1,7 @@
 import { useBudget } from '../components/FundsBar';
 import { OptionThumb } from '../components/OptionThumb';
 import { priceText, sizeText } from '../components/ProductCard';
-import { Dialog, download, NumberField } from '../components/ui';
+import { Dialog, download, Icon, NumberField, Stepper } from '../components/ui';
 import { defaultProject } from '../data/defaultProject';
 import { today } from '../io/schema';
 import { houseBudget, usd } from '../model/budget';
@@ -29,11 +29,11 @@ export function BudgetDialog({ onClose }: { onClose: () => void }) {
         <div><span>Ordered or installed</span><strong>{usd(b.committed)}</strong></div>
         <div><span>{ceiling && b.total > ceiling ? 'Over budget' : 'Left'}</span><strong className={ceiling && b.total > ceiling ? 'over' : ''}>{ceiling ? usd(Math.abs(ceiling - b.total)) : 'No budget set'}</strong></div>
       </div>
-      <div className="form four">
+      <div className="nums">
         <NumberField label="Sales tax" suffix="%" max={100} value={project.settings.taxPct} required onChange={(n) => n !== undefined && setSetting('taxPct', n)} />
         <NumberField label="Extra for waste" suffix="%" max={100} value={project.settings.wastePct} required onChange={(n) => n !== undefined && setSetting('wastePct', n)} />
-        <NumberField label="Coats of paint" min={1} max={10} value={project.settings.paintCoats} required onChange={(n) => n && setSetting('paintCoats', n)} />
-        <NumberField label="Whole-house budget" prefix="$" value={project.settings.budget} placeholder={String(project.rooms.reduce((a, r) => a + (r.budget ?? 0), 0))} onChange={(n) => setSetting('budget', n)} hint={project.settings.budget === undefined ? 'Adds up the room budgets until you set one.' : undefined} />
+        <div className="field"><span className="field-label">Coats of paint</span><Stepper label="Coats of paint" min={1} max={10} value={project.settings.paintCoats} auto={2} onChange={(n) => setSetting('paintCoats', n ?? 2)} /></div>
+        <NumberField label="Whole-house budget" prefix="$" chars={8} value={project.settings.budget} placeholder={String(project.rooms.reduce((a, r) => a + (r.budget ?? 0), 0))} onChange={(n) => setSetting('budget', n)} hint={project.settings.budget === undefined ? 'Adds up the room budgets until you set one.' : undefined} />
       </div>
       <h3>Rooms</h3>
       <div className="table-wrap"><table>
@@ -44,7 +44,7 @@ export function BudgetDialog({ onClose }: { onClose: () => void }) {
         })}</tbody>
       </table></div>
       <h3>Shopping list</h3>
-      <p className="hint">Flooring and paint are added up across rooms, then rounded up once. Type a quantity to set your own, or clear it to go back.</p>
+      <p className="hint">Flooring and paint are added up across rooms, then rounded up once. Change a quantity to set your own, or clear it to go back.</p>
       <div className="table-wrap"><table className="lines">
         <thead><tr><th scope="col">Product</th><th scope="col">Price</th><th scope="col">Quantity</th><th scope="col">Cost</th></tr></thead>
         <tbody>{lines.map((l) => (
@@ -55,7 +55,7 @@ export function BudgetDialog({ onClose }: { onClose: () => void }) {
               {l.issue && <span className="tag warn">{l.issue}</span>}
             </th>
             <td>{usd(l.option.price)}</td>
-            <td className="qty"><NumberField label={`Quantity of ${l.option.name}`} value={project.qtyOverrides[l.option.id]} placeholder={String(l.autoQty)} suffix={l.option.unit} onChange={(n) => edit((p) => { if (n === undefined) delete p.qtyOverrides[l.option.id]; else p.qtyOverrides[l.option.id] = n; }, `qty-${l.option.id}`)} /></td>
+            <td className="qty"><Stepper label={`Quantity of ${l.option.name}`} value={project.qtyOverrides[l.option.id]} auto={l.autoQty} unit={l.option.unit === 'each' ? undefined : l.option.unit} onChange={(n) => edit((p) => { if (n === undefined) delete p.qtyOverrides[l.option.id]; else p.qtyOverrides[l.option.id] = n; }, `qty-${l.option.id}`)} /></td>
             <td>{usd(l.cost)}</td>
           </tr>
         ))}</tbody>
@@ -101,7 +101,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
           const at = new Date().toISOString();
           download(`window-dresser-backup-${stamp}.json`, JSON.stringify({ app: 'window-dresser', project: { ...project, settings: { ...project.settings, lastBackup: at } }, textures }));
           setSetting('lastBackup', at);
-        }}>Download backup</button>
+        }}><Icon name="import" size={18} /> Download backup</button>
         <button className="btn" onClick={() => { onClose(); open({ kind: 'import' }); }}>Restore from a file</button>
       </div>
       <p className="hint">On an iPhone, use Share, then Add to Home Screen. Safari can clear a website's data after a week without a visit, and an app on the Home Screen is exempt.</p>

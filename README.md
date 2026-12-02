@@ -61,9 +61,28 @@ If a store changes its pages and the bookmark misses something, copy the Specifi
 
 A new project starts from [`src/data/seed.json`](src/data/seed.json) and the rooms in [`src/data/rooms.ts`](src/data/rooms.ts). Changing them doesn't affect a project already saved in a browser.
 
+## Move and turn things
+
+Work from the floor plan or facing a wall. Point at any button to see what it does.
+
+- **Move**: drag it. On a phone, tap it first, then drag. The plan shows its distance to each wall. A vanity, toilet, tub, cabinet or appliance turns its back to a wall you drag it to.
+- **Turn**: click the round handle for a quarter turn, or drag the handle around. Mirrors, lights and other wall pieces change walls instead.
+- **Flip** swaps left and right, such as which end of the tub has the drain.
+- **Lock** keeps something where it is. The tub starts out locked, so unlock it to move it.
+
+| Key | What it does |
+| --- | --- |
+| Arrow keys | Move 1 in. |
+| Shift + arrow keys | Move 6 in. |
+| R, Shift + R | Turn right, turn left |
+| Ctrl + Z, Ctrl + Y | Undo, redo |
+| Esc | Let go of the selection |
+
+**House**, at the bottom left, shows every room from above with its cost and budget. Click a room to open it, or drop a product on one.
+
 ## Textures
 
-Choose **Texture** on any product.
+Choose **Make a texture** on any product.
 
 - **From a photo**: mark the four corners of one tile or one pattern repeat, and enter its real width. The app straightens it, evens out the light and blends the edges so it repeats.
 - **Draw one**: terrazzo, limestone, marble, checker, wood, palm leaves and others, in your colors.
@@ -90,7 +109,7 @@ Room sizes marked as scaled from the floor plan are estimates. Measure before yo
 
 | Folder | Contents |
 | --- | --- |
-| `src/model` | Rooms, products, quantities, budget and fit checks, all in inches |
+| `src/model` | Rooms, products, moving and turning, quantities, budget and fit checks, all in inches |
 | `src/io` | Import, backup, share links and the bookmark |
 | `src/textures` | Photo and drawn textures, and tile layouts |
 | `src/render` | The drawings |
@@ -98,4 +117,4 @@ Room sizes marked as scaled from the floor plan are estimates. Measure before yo
 
 ### Adding a 3D view
 
-Nothing in the model knows how it is drawn. A view is a component that takes the props in [`RoomRenderer.ts`](src/render/RoomRenderer.ts): a room in inches, a way to look up products, and textures. Write one for 3D, add it to `RENDERERS` in [`src/render/index.ts`](src/render/index.ts), and give it a button in [`BuildMode.tsx`](src/modes/build/BuildMode.tsx). Wall heights, ceiling slopes, openings, depths and rotations are already stored.
+Nothing in the model knows how it is drawn. A view is a component that takes the props in [`RoomRenderer.ts`](src/render/RoomRenderer.ts): a room in inches, a way to look up products, and textures. Write one for 3D, add it to `RENDERERS` in [`src/render/index.ts`](src/render/index.ts), and give it a button in [`BuildMode.tsx`](src/modes/build/BuildMode.tsx). Wall heights, ceiling slopes, openings, depths and rotations are already stored. Moving, turning and flipping are in [`arrange.ts`](src/model/arrange.ts), so a 3D view can use the same rules.

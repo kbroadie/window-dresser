@@ -4,10 +4,10 @@ import { isDecided, makeLookup } from '../model/budget';
 import type { Room, SurfaceSlot } from '../model/types';
 import { safeId, surfaceFill, UNDECIDED_FLOOR } from '../render/common';
 import { useRoom, useStore } from '../store';
-import { Icon } from './ui';
+import { IconButton } from './ui';
 
 /** Lettered the way the old plan sheets were. */
-function mapLabel(r: Room): string {
+export function mapLabel(r: Room): string {
   switch (r.type) {
     case 'bath': return 'Bath';
     case 'laundry': return 'Ldry';
@@ -50,11 +50,12 @@ function MapRoom({ room, active }: { room: Room; active: boolean }) {
 
 export function HouseMap() {
   const rooms = useStore((s) => s.project.rooms);
-  const current = useRoom();
+  const here = useRoom();
+  const house = useStore((s) => s.house && s.mode === 'build');
   const right = Math.max(...rooms.map((r) => r.map.x + r.map.w)), bottom = Math.max(...rooms.map((r) => r.map.y + r.map.h));
   return (
     <svg className="house-map" viewBox={`-8 -8 ${right + 16} ${bottom + 16}`} role="group" aria-label="House map. Choose a room.">
-      {rooms.map((r) => <MapRoom key={r.id} room={r} active={r.id === current.id} />)}
+      {rooms.map((r) => <MapRoom key={r.id} room={r} active={!house && r.id === here.id} />)}
     </svg>
   );
 }
@@ -77,12 +78,13 @@ export function RoomPanel({ hint }: { hint: string }) {
   const rooms = useStore((s) => s.project.rooms);
   const open = useStore((s) => s.open);
   const current = useRoom();
+  const house = useStore((s) => s.house && s.mode === 'build');
   return (
     <div className="room-panel">
+      <div className="panel-head"><h2>Rooms</h2><IconButton icon="plus" label="Add a room" onClick={() => open({ kind: 'room', id: '' })} /></div>
       <HouseMap />
       <p className="hint">{hint}</p>
-      <ul className="room-list">{rooms.map((r) => <RoomRow key={r.id} room={r} active={r.id === current.id} />)}</ul>
-      <button className="btn quiet" onClick={() => open({ kind: 'room', id: '' })}><Icon name="plus" size={16} /> Add a room</button>
+      <ul className="room-list">{rooms.map((r) => <RoomRow key={r.id} room={r} active={!house && r.id === current.id} />)}</ul>
     </div>
   );
 }

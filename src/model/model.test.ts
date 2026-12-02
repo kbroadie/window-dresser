@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { defaultProject, SEED_OPTIONS } from '../data/defaultProject';
-import { moveOnFloor, turnObject } from '../render/common';
 import { sheetCell, tileCell } from '../textures/pattern';
+import { dragInPlan, flipObject, moveOnFloor, turnBy } from './arrange';
 import { computeBudget, computeRoomAlone, floorBoxes, makeLookup } from './budget';
 import { formatHsl, parseColor, toHsl, toInputColor } from './color';
 import { fitIssues } from './fit';
-import { ceilingAt, elevationRect, openFloorSqFt, wallAreaIn } from './geometry';
+import { ceilingAt, openFloorSqFt, wallAreaIn } from './geometry';
 import type { ObjectSlot, Project } from './types';
 
 const PX_PER_IN = 5;
@@ -90,17 +90,54 @@ describe('geometry', () => {
     expect(wallAreaIn(r, 'N')).toBe(r.w * 102);
     expect(wallAreaIn(r, 'E')).toBe(r.d * 114);
   });
-  it('moves and turns attached pieces together', () => {
+  it('turns on the spot and brings attached pieces along', () => {
     const p = defaultProject(), lookup = makeLookup(p.catalog);
     const get = (r: typeof p.rooms[0], id: string) => r.slots.find((s) => s.id === id) as ObjectSlot;
     const moved = moveOnFloor(bath(p), 'vanity', lookup, -5, 0);
     expect([get(moved, 'vanity').x, get(moved, 'mirror').x]).toEqual([49, 49]);
     expect(get(moveOnFloor(bath(p), 'vanity', lookup, -500, 0), 'vanity').x).toBe(15);
-    const turned = turnObject(bath(p), 'vanity', lookup);
-    const v = get(turned, 'vanity'), f = get(turned, 'sink-faucet');
-    expect(v.x).toBe(132);
-    expect([f.rot, f.x, f.y]).toEqual([90, 129, v.y]);
-    expect(elevationRect(turned, v, v.size).wall).toBe('E');
+    const turned = turnBy(bath(p), 'vanity', lookup, 1);
+    const v = get(turned, 'vanity'), f = get(turned, 'sink-faucet'), m = get(turned, 'mirror');
+    expect(v.rot).toBe(90);
+    expect(v.y).toBe(15);
+    expect([f.rot, f.x, f.y]).toEqual([90, v.x - 3, v.y]);
+    expect([m.rot, m.x]).toEqual([90, 132]);
+    expect(get(turnBy(turned, 'vanity', lookup, -1), 'vanity').rot).toBe(0);
+  });
+  it('turns a fixture to face out when it is dragged to another wall, but not while it slides into a corner', () => {
+    const p = defaultProject(), lookup = makeLookup(p.catalog);
+    const get = (r: typeof p.rooms[0], id: string) => r.slots.find((s) => s.id === id) as ObjectSlot;
+    expect(get(dragInPlan(bath(p), 'toilet', lookup, -40, 0), 'toilet')).toMatchObject({ rot: 0, y: 0 });
+    expect(get(dragInPlan(bath(p), 'toilet', lookup, 0, 90), 'toilet')).toMatchObject({ rot: 180, y: 96 });
+    expect(get(dragInPlan(bath(p), 'toilet', lookup, -30, 40), 'toilet')).toMatchObject({ rot: 270, x: 0 });
+    expect(dragInPlan(bath(p), 'tub', lookup, 0, 40)).toBe(p.rooms[0]);
+  });
+  it('grabs a close wall, but lets an arrow key pull something off it', () => {
+    const p = defaultProject(), lookup = makeLookup(p.catalog);
+    const y = (r: typeof p.rooms[0]) => (r.slots.find((s) => s.id === 'toilet') as ObjectSlot).y;
+    const off = dragInPlan(dragInPlan(bath(p), 'toilet', lookup, 0, 1), 'toilet', lookup, 0, 1);
+    expect(y(off)).toBe(2);
+    expect(y(dragInPlan(off, 'toilet', lookup, 0, -1))).toBe(0);
+    expect(y(dragInPlan(bath(p), 'toilet', lookup, 8, 2))).toBe(0);
+  });
+  it('keeps things that hang on a wall on a wall', () => {
+    const p = defaultProject(), lookup = makeLookup(p.catalog);
+    const get = (r: typeof p.rooms[0], id: string) => r.slots.find((s) => s.id === id) as ObjectSlot;
+    const slid = get(dragInPlan(bath(p), 'mirror', lookup, -10, 4), 'mirror');
+    expect(slid).toMatchObject({ rot: 0, x: 44, y: 0, attachTo: 'vanity' });
+    const across = get(dragInPlan(bath(p), 'mirror', lookup, 0, 90), 'mirror');
+    expect(across).toMatchObject({ rot: 180, x: 54, y: 96 });
+    expect(across.attachTo).toBeUndefined();
+    expect(get(moveOnFloor(bath(p), 'vanity', lookup, 0, 30), 'mirror').y).toBe(0);
+  });
+  it('flips a tub and its fittings end for end, and back', () => {
+    const p = defaultProject(), r = bath(p);
+    const get = (x: typeof r, id: string) => x.slots.find((s) => s.id === id) as ObjectSlot;
+    expect(flipObject(r, 'tub')).toBe(r);
+    delete get(r, 'tub').locked;
+    const f = flipObject(r, 'tub');
+    expect([get(f, 'tub').flip, get(f, 'tub-shower-trim').x]).toEqual([true, 86]);
+    expect(flipObject(f, 'tub')).toEqual(r);
   });
   it('warns when things will not fit', () => {
     const p = defaultProject(), r = bath(p), lookup = makeLookup(p.catalog);

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { OptionThumb } from '../components/OptionThumb';
 import { priceText, sizeText } from '../components/ProductCard';
-import { Dialog, download, Field } from '../components/ui';
+import { Dialog, download, Field, Icon } from '../components/ui';
 import { bookmarkletHref } from '../io/bookmarklet';
 import { CSV_TEMPLATE, parseImport, planImport, type ImportKind } from '../io/importer';
 import { useStore } from '../store';
@@ -62,7 +62,7 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
             <textarea rows={11} value={text} onChange={(e) => { setText(e.target.value); setSkip(new Set()); }} placeholder={'https://www.homedepot.com/p/...\nhttps://www.flooranddecor.com/...'} spellCheck={false} />
           </Field>
           <div className="choice-row">
-            <label className="chip">Open a file<input type="file" className="sr" accept=".csv,.json,.txt,.tsv" onChange={async (e) => { const f = e.target.files?.[0]; if (f) { setText(await f.text()); setSkip(new Set()); } }} /></label>
+            <label className="chip"><Icon name="import" size={18} /> Open a file<input type="file" className="sr" accept=".csv,.json,.txt,.tsv" onChange={async (e) => { const f = e.target.files?.[0]; if (f) { setText(await f.text()); setSkip(new Set()); } }} /></label>
             <button className="chip" onClick={() => download('window-dresser-template.csv', CSV_TEMPLATE, 'text/csv')}>CSV template</button>
           </div>
           <details open={!text}>

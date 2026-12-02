@@ -5,8 +5,10 @@ import { MUTED, objectLook, openingRoomRect, safeId, slotText, surfaceFill, UNDE
 import type { RoomRendererProps } from '../RoomRenderer';
 import { topView } from '../shapes';
 import { Target } from '../Target';
+import { Gaps, TurnHandle } from './PlanTools';
 
-const T = 5;
+/** Wall thickness, in inches. */
+export const T = 5;
 const M = 17;
 
 export const planExtent = (room: Room) => ({ w: room.w + M * 2, h: room.d + M * 2 });
@@ -20,8 +22,8 @@ const wallShape = (r: Room, s: Side) => ({
 
 const LINE = 'hsla(165, 25%, 14%, 0.65)';
 
-/** Looking straight down, with the floor at true size. */
-export function Plan2D({ room, lookup, textures, interact, title, dims = true }: RoomRendererProps) {
+/** Everything inside the outside edge of the walls. The whole-house view puts several of these side by side. */
+export function PlanBody({ room, lookup, textures, interact }: Pick<RoomRendererProps, 'room' | 'lookup' | 'textures' | 'interact'>) {
   const uid = safeId(useId());
   const { w, d } = room;
   const surface = (s: SurfaceSlot['surface']) => room.slots.find((x): x is SurfaceSlot => x.kind === 'surface' && x.surface === s);
@@ -35,7 +37,7 @@ export function Plan2D({ room, lookup, textures, interact, title, dims = true }:
   const zones = room.slots.filter((s): s is ZoneSlot => s.kind === 'zone');
 
   return (
-    <svg className="drawing" viewBox={`${-M} ${-M} ${w + M * 2} ${d + M * 2}`} role={interact ? 'group' : 'img'} aria-label={title ?? `${room.name}, floor plan`}>
+    <>
       <defs>{floorFill.defs}</defs>
       {floor && (
         <Target slot={floor} roomId={room.id} interact={interact} label={slotText(floor, lookup(floor.optionId))} outline={<rect x={0.4} y={0.4} width={w - 0.8} height={d - 0.8} />}>
@@ -89,17 +91,27 @@ export function Plan2D({ room, lookup, textures, interact, title, dims = true }:
         const place = `translate(${s.x} ${s.y}) rotate(${s.rot})`;
         return (
           <Target
-            key={s.id} slot={s} roomId={room.id} interact={interact} movable={!s.locked} label={slotText(s, opt)}
+            key={s.id} slot={s} roomId={room.id} interact={interact} movable={s.locked ? 'locked' : true} label={slotText(s, opt)}
             outline={<g transform={place}>{copies(s).map((a) => <rect key={a} x={a - size.w / 2 - 0.6} y={-0.6} width={size.w + 1.2} height={Math.max(2, size.d) + 1.2} />)}</g>}
           >
             <defs>{defs}</defs>
             <g transform={place} opacity={look.ghost ? 0.75 : 1}>
-              {copies(s).map((a) => <g key={a} transform={`translate(${a - size.w / 2} 0)`}>{topView(s.shape, size.w, size.d, look)}</g>)}
+              {copies(s).map((a) => <g key={a} transform={s.flip ? `translate(${a + size.w / 2} 0) scale(-1 1)` : `translate(${a - size.w / 2} 0)`}>{topView(s.shape, size.w, size.d, look)}</g>)}
             </g>
           </Target>
         );
       })}
+    </>
+  );
+}
 
+/** Looking straight down, with the floor at true size. */
+export function Plan2D({ room, lookup, textures, interact, title, dims = true }: RoomRendererProps) {
+  const { w, d } = room;
+  const picked = interact && room.slots.find((s): s is ObjectSlot => s.kind === 'object' && s.id === interact.selectedId && isDrawn(s, lookup(s.optionId)));
+  return (
+    <svg className="drawing" viewBox={`${-M} ${-M} ${w + M * 2} ${d + M * 2}`} role={interact ? 'group' : 'img'} aria-label={title ?? `${room.name}, floor plan`}>
+      <PlanBody room={room} lookup={lookup} textures={textures} interact={interact} />
       {dims && (
         <g fill={MUTED} fontSize={5} fontFamily="'Jost Variable', Futura, sans-serif" fontWeight={500} textAnchor="middle" pointerEvents="none">
           <text x={w / 2} y={-T - 3.5}>{formatIn(w)}</text>
@@ -110,6 +122,8 @@ export function Plan2D({ room, lookup, textures, interact, title, dims = true }:
           </g>
         </g>
       )}
+      {picked && <Gaps room={room} slot={picked} lookup={lookup} />}
+      {picked && <TurnHandle room={room} slot={picked} lookup={lookup} interact={interact} margin={M} />}
     </svg>
   );
 }

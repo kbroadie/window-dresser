@@ -32,6 +32,8 @@ interface State {
   mode: Mode;
   roomId: string;
   view: View;
+  /** Looking at the whole house instead of one room. */
+  house: boolean;
   slotId: string | null;
   dialogs: DialogState[];
   compareIds: string[];
@@ -47,6 +49,7 @@ interface State {
   setMode: (m: Mode) => void;
   openRoom: (id: string) => void;
   setView: (v: View) => void;
+  setHouse: (on: boolean) => void;
   selectSlot: (id: string | null) => void;
   open: (d: DialogState) => void;
   close: () => void;
@@ -59,7 +62,7 @@ let lastAt = 0;
 
 const PREFS = 'window-dresser:view';
 const prefs = (() => {
-  try { return JSON.parse(localStorage.getItem(PREFS) ?? '{}') as { mode?: Mode; roomId?: string }; } catch { return {}; }
+  try { return JSON.parse(localStorage.getItem(PREFS) ?? '{}') as { mode?: Mode; roomId?: string; house?: boolean }; } catch { return {}; }
 })();
 
 export const useStore = create<State>()((set, get) => ({
@@ -71,6 +74,7 @@ export const useStore = create<State>()((set, get) => ({
   mode: prefs.mode === 'buy' ? 'buy' : 'build',
   roomId: prefs.roomId ?? 'primary-bath',
   view: 'N',
+  house: !!prefs.house,
   slotId: null,
   dialogs: [],
   compareIds: [],
@@ -108,9 +112,10 @@ export const useStore = create<State>()((set, get) => ({
   setMode: (mode) => set({ mode }),
   openRoom: (roomId) => set((s) => {
     const room = s.project.rooms.find((r) => r.id === roomId);
-    return { roomId, mode: 'build', slotId: null, view: room?.type === 'bath' ? 'N' : 'plan' };
+    return { roomId, house: false, mode: 'build', slotId: null, view: room?.type === 'bath' && !s.house ? 'N' : 'plan' };
   }),
   setView: (view) => set({ view }),
+  setHouse: (house) => set({ house, mode: 'build', slotId: null }),
   selectSlot: (slotId) => set({ slotId }),
   open: (d) => set((s) => ({ dialogs: [...s.dialogs, d] })),
   close: () => set((s) => ({ dialogs: s.dialogs.slice(0, -1) })),
@@ -194,8 +199,8 @@ export async function startStorage() {
   };
 
   useStore.subscribe((s, prev) => {
-    if (s.mode !== prev.mode || s.roomId !== prev.roomId) {
-      try { localStorage.setItem(PREFS, JSON.stringify({ mode: s.mode, roomId: s.roomId })); } catch { /* private mode */ }
+    if (s.mode !== prev.mode || s.roomId !== prev.roomId || s.house !== prev.house) {
+      try { localStorage.setItem(PREFS, JSON.stringify({ mode: s.mode, roomId: s.roomId, house: s.house })); } catch { /* private mode */ }
     }
     if ((s.project === prev.project && s.textures === prev.textures) || fromOtherTab) return;
     dirty = true;

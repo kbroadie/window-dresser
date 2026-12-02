@@ -131,12 +131,12 @@ export function Elevation2D({ room, lookup, textures, side = 'N', interact, titl
         const rects = copies(s).map((a) => elevationRect(room, s, size, a));
         return (
           <Target
-            key={s.id} slot={s} roomId={room.id} interact={interact} movable={!s.locked && s.mount !== 'ceiling'} label={slotText(s, opt)}
+            key={s.id} slot={s} roomId={room.id} interact={interact} movable={s.mount === 'ceiling' ? false : s.locked ? 'locked' : true} label={slotText(s, opt)}
             outline={rects.map((r, i) => <rect key={i} x={r.x - 0.6} y={H - r.y - r.h - 0.6} width={r.w + 1.2} height={r.h + 1.2} />)}
           >
             <defs>{defs}</defs>
             {rects.map((r, i) => (
-              <g key={i} transform={`translate(${r.x} ${H - r.y - r.h})`} opacity={look.ghost ? 0.75 : 1}>
+              <g key={i} transform={`translate(${s.flip ? r.x + r.w : r.x} ${H - r.y - r.h})${s.flip ? ' scale(-1 1)' : ''}`} opacity={look.ghost ? 0.75 : 1}>
                 {frontView(s.shape, r.w, r.h, look)}
               </g>
             ))}

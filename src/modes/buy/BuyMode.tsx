@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { RoomPanel } from '../../components/HouseMap';
 import { OptionThumb } from '../../components/OptionThumb';
 import { Draggable, priceText, sizeText } from '../../components/ProductCard';
-import { Icon, useNarrow } from '../../components/ui';
+import { Icon, IconButton, useNarrow } from '../../components/ui';
 import { newId } from '../../io/schema';
 import { CATEGORIES, categoryRank, isCovering } from '../../model/categories';
 import type { Option, ProductSet, Status } from '../../model/types';
@@ -37,14 +37,15 @@ function Card({ option, rooms, setId }: { option: Option; rooms: string[]; setId
         )}
       </div>
       <div className="card-actions">
-        <button className="btn" onClick={() => open({ kind: 'apply', id: option.id })}>Use in rooms</button>
-        {(isCovering(option.category) || option.gen) && !option.isNone && <button className="btn" onClick={() => open({ kind: 'texture', id: option.id })}>Texture</button>}
-        {option.url && <a className="icon-btn" href={option.url} target="_blank" rel="noopener noreferrer" aria-label={`Open ${option.name} at ${option.store}`}><Icon name="link" size={18} /></a>}
         <label className="select-mini"><span className="sr">Status of {option.name}</span>
           <select value={option.status} onChange={(e) => { const v = e.target.value as Status; patch((o) => { o.status = v; }); }}>{STATUSES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}</select>
         </label>
-        <label className="check"><input type="checkbox" checked={comparing} onChange={() => toggleCompare(option.id)} /> Compare</label>
-        {setId && <button className="btn quiet" onClick={() => patch((o) => { o.setIds = o.setIds?.filter((x) => x !== setId); })}>Remove from set</button>}
+        <span className="spacer" />
+        {setId && <IconButton icon="minus" label={`Take ${option.name} out of this set`} onClick={() => patch((o) => { o.setIds = o.setIds?.filter((x) => x !== setId); })} />}
+        <IconButton icon="rooms" label={`Use ${option.name} in rooms`} onClick={() => open({ kind: 'apply', id: option.id })} />
+        {(isCovering(option.category) || option.gen) && !option.isNone && <IconButton icon="texture" label={`Make a texture for ${option.name}`} onClick={() => open({ kind: 'texture', id: option.id })} />}
+        <IconButton icon="compare" label={`Compare ${option.name}`} pressed={comparing} onClick={() => toggleCompare(option.id)} />
+        {option.url && <a className="icon-btn" href={option.url} target="_blank" rel="noopener noreferrer" aria-label={`Open ${option.name} at ${option.store}`} title={`Open at ${option.store}`}><Icon name="link" size={18} /></a>}
       </div>
     </Draggable>
   );
@@ -56,11 +57,11 @@ function SetRow({ set, count, active, onPick }: { set: ProductSet; count: number
   return (
     <li ref={setNodeRef} className="set-row">
       <button className={`room-row${isOver ? ' over' : ''}`} aria-pressed={active} onClick={onPick}><span>{set.name}</span><span className="count">{count}</span></button>
-      <button className="icon-btn" aria-label={`Delete the set ${set.name}`} onClick={() => {
+      <IconButton icon="trash" size={16} label={`Delete the set ${set.name}`} onClick={() => {
         edit((p) => { p.sets = p.sets.filter((s) => s.id !== set.id); p.catalog.forEach((o) => { o.setIds = o.setIds?.filter((x) => x !== set.id); }); });
         if (active) onPick();
         say(`Deleted the set ${set.name}. Its products are still in the catalog.`, true);
-      }}><Icon name="trash" size={16} /></button>
+      }} />
     </li>
   );
 }
@@ -105,7 +106,7 @@ export function BuyMode() {
       </ul>
       <form className="inline-form" onSubmit={(e) => { e.preventDefault(); const name = newSet.trim(); if (name) { edit((p) => { p.sets.push({ id: newId('set'), name }); }); setNewSet(''); } }}>
         <input aria-label="New set name" placeholder="New set" value={newSet} onChange={(e) => setNewSet(e.target.value)} />
-        <button className="btn" disabled={!newSet.trim()}>Add</button>
+        <IconButton icon="plus" label="Add this set" type="submit" disabled={!newSet.trim()} />
       </form>
     </>
   );
@@ -135,9 +136,9 @@ export function BuyMode() {
           <input type="search" placeholder="Search products" aria-label="Search products" value={q} onChange={(e) => setQ(e.target.value)} />
           <label className="select-mini"><span className="sr">Sort by</span><select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}><option value="category">By category</option><option value="low">Lowest price</option><option value="high">Highest price</option><option value="details">Needs details first</option></select></label>
           <span className="spacer" />
-          {compareIds.length > 0 && <button className="btn" disabled={compareIds.length < 2} onClick={() => open({ kind: 'compareProducts' })}>Compare {compareIds.length}</button>}
-          <button className="btn" onClick={() => open({ kind: 'import' })}>Import</button>
-          <button className="btn primary" onClick={() => open({ kind: 'edit', id: null, category: category || undefined })}><Icon name="plus" size={16} /> Add product</button>
+          {compareIds.length > 0 && <button className="btn" disabled={compareIds.length < 2} onClick={() => open({ kind: 'compareProducts' })}><Icon name="compare" size={18} /> Compare {compareIds.length}</button>}
+          <button className="btn" onClick={() => open({ kind: 'import' })}><Icon name="import" size={18} /> Import</button>
+          <button className="btn primary" onClick={() => open({ kind: 'edit', id: null, category: category || undefined })}><Icon name="plus" size={16} /> Add</button>
         </div>
         <div className="cards">{shown.map((o) => <Card key={o.id} option={o} rooms={[...(usedIn.get(o.id) ?? [])]} setId={setId} />)}</div>
         {!shown.length && (
@@ -147,7 +148,7 @@ export function BuyMode() {
           </div>
         )}
       </section>
-      {!narrow && <aside className="right"><h2>Rooms</h2><RoomPanel hint="Drop a product on a room to use it there." /></aside>}
+      {!narrow && <aside className="right"><RoomPanel hint="Drop a product on a room to use it there." /></aside>}
     </main>
   );
 }

@@ -101,7 +101,7 @@ const slotSchema = z.discriminatedUnion('kind', [
     rot: z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]), elev: n,
     size: z.object({ w: pos, d: pos, h: pos }), fixedSize: z.boolean().optional(),
     repeat: z.object({ count: z.number().int().min(1).max(12), spacing: n }).optional(),
-    attachTo: z.string().optional(), locked: z.boolean().optional(),
+    attachTo: z.string().optional(), locked: z.boolean().optional(), flip: z.boolean().optional(),
   }),
   z.object({ ...slotBase, kind: z.literal('item') }),
 ]);

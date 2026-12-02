@@ -2,7 +2,7 @@ import { closestCenter, DndContext, DragOverlay, MouseSensor, pointerWithin, Tou
 import { useEffect, useState } from 'react';
 import { FundsBar } from './components/FundsBar';
 import { OptionThumb } from './components/OptionThumb';
-import { Dialog, Icon } from './components/ui';
+import { Dialog, IconButton } from './components/ui';
 import { CombosDialog, ShareDialog, SharedView } from './dialogs/Combos';
 import { ImportDialog } from './dialogs/ImportDialog';
 import { BudgetDialog, CompareProducts, SettingsDialog } from './dialogs/MoneyDialogs';
@@ -156,7 +156,7 @@ export function App() {
           <nav className="modes" aria-label="Mode">
             {tabs.map((t) => <button key={t.value} aria-current={mode === t.value ? 'page' : undefined} onClick={() => setMode(t.value)}>{t.label}<small>{t.hint}</small></button>)}
           </nav>
-          <button className="icon-btn on-dark" onClick={() => open({ kind: 'settings' })} aria-label="Settings and backup"><Icon name="settings" /></button>
+          <IconButton icon="settings" label="Settings and backup" size={20} className="on-dark" onClick={() => open({ kind: 'settings' })} />
         </header>
         {saveError && <p className="save-error" role="alert">{saveError}</p>}
         {mode === 'buy' ? <BuyMode /> : <BuildMode />}

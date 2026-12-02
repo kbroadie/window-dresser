@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { backSide, copies, footprint, objectSize, wallLength, type Lookup } from '../model/geometry';
+import { wallLength, type Lookup } from '../model/geometry';
 import type { ObjectSlot, Option, Room, Slot, SurfaceSlot, Textures, ZoneSlot } from '../model/types';
 import { covering } from './Covering';
 import { EXISTING, GHOST, type Look } from './shapes';
@@ -35,75 +35,6 @@ export function objectLook(id: string, slot: ObjectSlot, room: Room, lookup: Loo
 
 /** SVG ids can't hold the characters React puts in generated ids. */
 export const safeId = (s: string) => s.replace(/[^a-zA-Z0-9_-]/g, '');
-
-/* ---------- Moving things ---------- */
-
-const familyOf = (room: Room, id: string) => room.slots.filter((s): s is ObjectSlot => s.kind === 'object' && s.attachTo === id);
-
-/** How far the object can really go before it hits a wall. */
-function clampDelta(room: Room, o: ObjectSlot, lookup: Lookup, dx: number, dy: number) {
-  const size = objectSize(o, lookup(o.optionId));
-  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (const a of copies(o)) {
-    const f = footprint(o, size, a);
-    x0 = Math.min(x0, f.x); y0 = Math.min(y0, f.y); x1 = Math.max(x1, f.x + f.w); y1 = Math.max(y1, f.y + f.h);
-  }
-  const fit = (d: number, lo: number, hi: number, max: number) =>
-    hi - lo > max ? d : Math.max(-lo, Math.min(max - hi, d));
-  return { dx: fit(dx, x0, x1, room.w), dy: fit(dy, y0, y1, room.d) };
-}
-
-const replace = (room: Room, changed: Map<string, ObjectSlot>): Room => ({ ...room, slots: room.slots.map((s) => changed.get(s.id) ?? s) });
-
-/** Slide a fixture across the floor, taking attached pieces with it. Wall-backed fixtures grab the wall when close. */
-export function moveOnFloor(room: Room, id: string, lookup: Lookup, dx: number, dy: number): Room {
-  const o = room.slots.find((s): s is ObjectSlot => s.id === id && s.kind === 'object');
-  if (!o || o.locked) return room;
-  let d = clampDelta(room, o, lookup, dx, dy);
-  if (o.mount !== 'ceiling') {
-    const side = backSide(o);
-    if (side === 'N' && Math.abs(o.y + d.dy) < 4) d = { ...d, dy: -o.y };
-    if (side === 'S' && Math.abs(room.d - o.y - d.dy) < 4) d = { ...d, dy: room.d - o.y };
-    if (side === 'W' && Math.abs(o.x + d.dx) < 4) d = { ...d, dx: -o.x };
-    if (side === 'E' && Math.abs(room.w - o.x - d.dx) < 4) d = { ...d, dx: room.w - o.x };
-  }
-  const changed = new Map<string, ObjectSlot>();
-  for (const s of [o, ...familyOf(room, id)]) changed.set(s.id, { ...s, x: s.x + d.dx, y: s.y + d.dy });
-  return replace(room, changed);
-}
-
-/** Slide along the wall, and up or down for things hung on it. */
-export function moveOnWall(room: Room, id: string, lookup: Lookup, along: number, up: number): Room {
-  const o = room.slots.find((s): s is ObjectSlot => s.id === id && s.kind === 'object');
-  if (!o || o.locked) return room;
-  const v = { 0: [1, 0], 90: [0, 1], 180: [-1, 0], 270: [0, -1] }[o.rot];
-  const moved = moveOnFloor(room, id, lookup, v[0] * along, v[1] * along);
-  if (o.mount !== 'wall' || !up) return moved;
-  const h = objectSize(o, lookup(o.optionId)).h;
-  const elev = Math.max(0, Math.min(Math.max(room.ceiling.low, room.ceiling.high) - h, o.elev + up));
-  return { ...moved, slots: moved.slots.map((s) => (s.id === id && s.kind === 'object' ? { ...s, elev } : s)) };
-}
-
-/** Send a fixture, with its attached pieces, to the next wall clockwise. */
-export function turnObject(room: Room, id: string, lookup: Lookup): Room {
-  const o = room.slots.find((s): s is ObjectSlot => s.id === id && s.kind === 'object');
-  if (!o || o.locked) return room;
-  const rot = ((o.rot + 90) % 360) as ObjectSlot['rot'];
-  const size = objectSize(o, lookup(o.optionId));
-  const f = footprint(o, size);
-  const cx = f.x + f.w / 2, cy = f.y + f.h / 2;
-  const anchor = o.mount === 'ceiling'
-    ? { 0: [cx, cy - size.d / 2], 90: [cx + size.d / 2, cy], 180: [cx, cy + size.d / 2], 270: [cx - size.d / 2, cy] }[rot]
-    : { 0: [cx, 0], 90: [room.w, cy], 180: [cx, room.d], 270: [0, cy] }[rot];
-  const changed = new Map<string, ObjectSlot>([[id, { ...o, rot, x: anchor[0], y: anchor[1] }]]);
-  for (const c of familyOf(room, id)) {
-    // A quarter turn clockwise on screen takes (x, y) to (-y, x).
-    const rx = c.x - o.x, ry = c.y - o.y;
-    changed.set(c.id, { ...c, rot: ((c.rot + 90) % 360) as ObjectSlot['rot'], x: anchor[0] - ry, y: anchor[1] + rx });
-  }
-  const turned = replace(room, changed);
-  return moveOnFloor(turned, id, lookup, 0, 0);
-}
 
 export const openingRoomRect = (room: Room, o: { wall: string; x: number; w: number }, t: number) => {
   const len = wallLength(room, o.wall as 'N');

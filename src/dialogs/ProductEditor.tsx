@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { OptionThumb } from '../components/OptionThumb';
-import { ColorField, Dialog, Field, NumberField } from '../components/ui';
+import { ColorField, Dialog, Field, IconButton, NumberField, Stepper } from '../components/ui';
 import { completeOption, newId, today } from '../io/schema';
 import { parseSpecs, specsToSize } from '../io/specs';
 import { safeUrl, storeName } from '../io/urls';
@@ -66,7 +66,7 @@ export function ProductEditor({ option, category, onClose }: { option?: Option; 
       title={option ? 'Edit product' : 'Add product'} onClose={onClose}
       footer={
         <>
-          {option && <button className="btn danger" onClick={() => {
+          {option && <IconButton icon="trash" size={20} className="danger" label={`Delete ${option.name}`} onClick={() => {
             edit((p) => {
               p.catalog = p.catalog.filter((x) => x.id !== option.id);
               for (const r of p.rooms) for (const s of r.slots) {
@@ -77,7 +77,7 @@ export function ProductEditor({ option, category, onClose }: { option?: Option; 
               delete p.qtyOverrides[option.id];
             });
             onClose(); say(`Deleted ${option.name}.`, true);
-          }}>Delete</button>}
+          }} />}
           <span className="spacer" />
           <button className="btn" onClick={onClose}>Cancel</button>
           <button className="btn primary" onClick={() => { if (save()) onClose(); }}>Save</button>
@@ -86,9 +86,9 @@ export function ProductEditor({ option, category, onClose }: { option?: Option; 
     >
       <div className="editor-top">
         <OptionThumb option={{ ...o, sizeIn: w && h ? { w, h } : undefined }} />
-        <div className="choice-row">
-          {(covers || o.gen || categoryDef(o.category).kind === 'object') && <button className="chip" onClick={() => { const saved = save(); if (saved) { onClose(); open({ kind: 'texture', id: saved.id }); } }}>Save and make a texture</button>}
-          {option && <button className="chip" onClick={() => open({ kind: 'apply', id: option.id })}>Use in rooms</button>}
+        <div className="icons">
+          {(covers || o.gen || categoryDef(o.category).kind === 'object') && <IconButton icon="texture" size={20} label="Save and make a texture" onClick={() => { const saved = save(); if (saved) { onClose(); open({ kind: 'texture', id: saved.id }); } }} />}
+          {option && <IconButton icon="rooms" size={20} label="Use in rooms" onClick={() => open({ kind: 'apply', id: option.id })} />}
         </div>
       </div>
       {error && <p className="error" role="alert">{error}</p>}
@@ -111,9 +111,12 @@ export function ProductEditor({ option, category, onClose }: { option?: Option; 
         </Field>
         {customCategory && <Field label="Category name"><input value={o.category} onChange={(e) => set({ category: e.target.value })} /></Field>}
         <Field label="Status"><select value={o.status} onChange={(e) => set({ status: e.target.value as Status })}>{STATUSES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}</select></Field>
-        <NumberField label="Price" prefix="$" value={o.price || undefined} placeholder="0.00" onChange={(n) => set({ price: n ?? 0 })} hint={option ? `As of ${o.priceAsOf}` : undefined} />
+        <div className="nums wide">
+        <NumberField label="Price" prefix="$" chars={7} value={o.price || undefined} placeholder="0.00" onChange={(n) => set({ price: n ?? 0 })} hint={option ? `As of ${o.priceAsOf}` : undefined} />
         <Field label="Sold by the"><select value={o.unit} onChange={(e) => set({ unit: e.target.value as Unit })}>{UNITS.map((u) => <option key={u}>{u}</option>)}</select></Field>
         {covers && <NumberField label={`Sq ft per ${o.unit}`} value={o.sqFtPerUnit} onChange={(n) => set({ sqFtPerUnit: n || undefined })} />}
+        </div>
+        <div className="nums wide">
         {covers && (
           <Field label="How many to buy">
             <select value={typeof o.qty === 'string' ? 'area' : 'fixed'} onChange={(e) => set({ qty: e.target.value === 'area' ? (o.category === 'Floor' ? 'floorBoxes' : 'coverage') : 1 })}>
@@ -121,10 +124,13 @@ export function ProductEditor({ option, category, onClose }: { option?: Option; 
             </select>
           </Field>
         )}
-        {typeof o.qty !== 'string' && <NumberField label={covers ? `${o.unit[0].toUpperCase()}${o.unit.slice(1)}s per room` : 'How many each time'} value={o.qty} placeholder="1" onChange={(n) => set({ qty: n })} />}
-        <NumberField label={covers ? 'Tile or repeat width' : 'Width'} suffix="in." value={w} onChange={setW} />
-        <NumberField label={covers ? 'Tile or repeat height' : 'Height'} suffix="in." value={h} onChange={setH} hint={(w && !h) || (h && !w) ? 'Needs both width and height.' : undefined} />
+        {typeof o.qty !== 'string' && <div className="field"><span className="field-label">{covers ? 'How many per room' : 'How many each time'}</span><Stepper label={covers ? 'How many per room' : 'How many each time'} value={o.qty} auto={1} onChange={(n) => set({ qty: n })} /></div>}
+        </div>
+        <div className="nums wide">
+        <NumberField label={covers ? 'Tile width' : 'Width'} suffix="in." value={w} onChange={setW} />
+        <NumberField label={covers ? 'Tile height' : 'Height'} suffix="in." value={h} onChange={setH} hint={(w && !h) || (h && !w) ? 'Needs both width and height.' : undefined} />
         {!covers && <NumberField label="Depth" suffix="in." value={o.depthIn} onChange={(n) => set({ depthIn: n || undefined })} />}
+        </div>
         <ColorField label="Swatch" value={o.swatch} onChange={(swatch) => set({ swatch })} />
         <Field label="Brand"><input value={o.brand ?? ''} onChange={(e) => set({ brand: e.target.value || undefined })} /></Field>
         <Field label="Model"><input value={o.model ?? ''} onChange={(e) => set({ model: e.target.value || undefined })} /></Field>
