@@ -3,9 +3,9 @@ import { ROOFS } from '../data/house';
 import { coverFor } from '../model/budget';
 import { ceilingAt, faces, inShape, isFlat, isWay, openingTop, OUTSIDE, roofAt, shapeBox, wallBox, wallLine, type Face } from '../model/structure';
 import { mountOf, thingSize } from '../model/things';
-import type { House, Lookup, Opening, Project, Room, Target, Textures, Wall } from '../model/types';
+import type { House, Lookup, Opening, Option, Project, Room, Target, Textures, Wall } from '../model/types';
 import { discard, Kit } from './kit';
-import { NOW_BLOCK, NOW_CEILING, NOW_FLOOR, NOW_STUCCO, NOW_WALL, type Materials } from './materials';
+import { NOW_BEAM, NOW_BLOCK, NOW_CEILING, NOW_FLOOR, NOW_FRONT, NOW_GRAVEL, NOW_SAND, NOW_STUCCO, NOW_WALL, type Materials } from './materials';
 
 /** The house itself: walls, floors, ceilings, doors, windows, the roof and the yard. */
 
@@ -25,6 +25,8 @@ const geometry = (pos: number[], uv: number[], edge?: number[]) => {
 };
 
 const FAR = 999;
+/** Past the front door the front wall is block. Before it, it is stucco. */
+const BLOCK_FROM = 327;
 
 export class HouseView {
   readonly group = new THREE.Group();
@@ -115,7 +117,11 @@ export class HouseView {
     }
     const inner = (c: number, dir: number) => { const n = f.at + s * 1.5, e = c + dir, [x, y] = flat ? [e, n] : [n, e]; return boxes.some((b, i) => walls[i] !== f.wall && walls[i].h === undefined && x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1); };
     const shade = new Map(runs.map((r) => [r, [inner(r[0], -0.5), inner(r[1], 0.5)]]));
-    for (const q of f.strips) {
+    // The front wall is stucco at one end and block at the other.
+    const parts = flat && s > 0 && f.wall.id === 'front' && f.room === OUTSIDE, strips = parts ? [...f.strips].sort((p, q) => Number(p.c0 >= BLOCK_FROM) - Number(q.c0 >= BLOCK_FROM)) : f.strips;
+    let first = 0;
+    for (const q of strips) {
+      if (parts && q.c0 < BLOCK_FROM) first += 6;
       const run = runs.find((r) => q.c0 >= r[0] && q.c1 <= r[1])!, [a, b] = shade.get(run)!;
       const p: [number, number, number, number][] = [[q.c0, q.b0, q.h0, 0], [q.c1, q.b1, q.h1, 0], [q.c1, q.t1, q.h1, 0], [q.c0, q.t0, q.h0, 0]];
       const order = right > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2];
@@ -125,7 +131,9 @@ export class HouseView {
         edge.push(a ? c - run[0] : FAR, b ? run[1] - c : FAR, f.room === OUTSIDE ? FAR : y, f.room === OUTSIDE ? FAR : Math.max(0, top - y));
       }
     }
-    return geometry(pos, uv, edge);
+    const g = geometry(pos, uv, edge);
+    if (parts) { g.addGroup(0, first, 0); g.addGroup(first, pos.length / 3 - first, 1); }
+    return g;
   }
 
   private ceiling(h: House, r: Room): THREE.BufferGeometry {
@@ -151,9 +159,11 @@ export class HouseView {
     const rooms = new Map(p.rooms.map((r) => [r.id, r]));
     for (const f of faces(p)) {
       const room = rooms.get(f.room), open = f.room === OUTSIDE || room?.sky;
-      const today = !open ? NOW_WALL : f.wall.id === 'front' || f.wall.id === 'patio-front' ? NOW_BLOCK : NOW_STUCCO;
-      const m = this.wallMesh.get(`${f.room}|${f.id}`);
-      if (m) m.material = mats.cover(room && coverFor(room, f), today, lookup, textures, 'wall');
+      const street = f.side === '+' && (f.wall.id === 'front' || f.wall.id === 'patio-front'), patio = f.side === '-' && (f.wall.id === 'patio-front' || f.wall.id === 'garage-1');
+      const today = !open ? NOW_WALL : street ? NOW_FRONT : patio ? NOW_BLOCK : NOW_STUCCO, m = this.wallMesh.get(`${f.room}|${f.id}`), cover = room && coverFor(room, f);
+      if (!m) continue;
+      const main = mats.cover(cover, today, lookup, textures, 'wall');
+      m.material = m.geometry.groups.length ? [cover ? main : mats.product(NOW_STUCCO, textures, {}, undefined, 'wall'), main] : main;
     }
     this.baseboards(p, lookup, textures);
   }
@@ -289,17 +299,19 @@ export class HouseView {
   /* ---------- Outside ---------- */
 
   private roof(h: House) {
-    const white = this.mats.flat('hsl(42, 10%, 90%)', 0.9, 0, { shadowSide: THREE.DoubleSide }), beam = this.mats.flat('hsl(26, 26%, 27%)', 0.75), cap = this.mats.flat('hsl(40, 8%, 78%)', 0.8), R = ROOFS.house, under = (x: number) => roofAt(h.roof, x);
+    const white = this.mats.flat('hsl(42, 10%, 90%)', 0.9, 0, { shadowSide: THREE.DoubleSide }), beam = this.mats.product(NOW_BEAM, {}), cap = this.mats.flat('hsl(40, 8%, 78%)', 0.8), R = ROOFS.house, under = (x: number) => roofAt(h.roof, x);
     const slab = (x0: number, x1: number, y0: number, y1: number, low: (x: number) => number, thick: number, m: THREE.Material, into = this.lid) => {
       const cuts = [x0, ...(x0 < h.roof.x && x1 > h.roof.x ? [h.roof.x] : []), x1], pos: number[] = [], uv: number[] = [], z4: [number, number][] = [[0, 0], [1, 0], [1, 1], [0, 1]];
+      // Pictures run along the edge, with their bottom at its bottom.
+      const side = (a: number, b: number): [number, number][] => [[a, 0], [b, 0], [b, thick], [a, thick]];
       for (let i = 0; i + 1 < cuts.length; i++) {
         const [a, b] = [cuts[i], cuts[i + 1]], [la, lb, ta, tb] = [low(a), low(b), low(a) + thick, low(b) + thick];
         quad(pos, uv, [[a, ta, y0], [a, ta, y1], [b, tb, y1], [b, tb, y0]], z4);
         quad(pos, uv, [[a, la, y0], [b, lb, y0], [b, lb, y1], [a, la, y1]], z4);
-        quad(pos, uv, [[a, la, y1], [b, lb, y1], [b, tb, y1], [a, ta, y1]], z4);
-        quad(pos, uv, [[b, lb, y0], [a, la, y0], [a, ta, y0], [b, tb, y0]], z4);
-        if (i === 0) quad(pos, uv, [[a, la, y0], [a, la, y1], [a, ta, y1], [a, ta, y0]], z4);
-        if (i + 2 === cuts.length) quad(pos, uv, [[b, lb, y1], [b, lb, y0], [b, tb, y0], [b, tb, y1]], z4);
+        quad(pos, uv, [[a, la, y1], [b, lb, y1], [b, tb, y1], [a, ta, y1]], side(a, b));
+        quad(pos, uv, [[b, lb, y0], [a, la, y0], [a, ta, y0], [b, tb, y0]], side(b, a));
+        if (i === 0) quad(pos, uv, [[a, la, y0], [a, la, y1], [a, ta, y1], [a, ta, y0]], side(y0, y1));
+        if (i + 2 === cuts.length) quad(pos, uv, [[b, lb, y1], [b, lb, y0], [b, tb, y0], [b, tb, y1]], side(y1, y0));
       }
       const mesh = new THREE.Mesh(geometry(pos, uv), m);
       mesh.castShadow = mesh.receiveShadow = true;
@@ -319,18 +331,23 @@ export class HouseView {
   }
 
   private ground() {
-    const { mats } = this, flat = (w: number, d: number, x: number, z: number, y: number, m: THREE.Material) => { const g = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), m); g.position.set(x, y, z); g.receiveShadow = true; this.yard.add(g); return g; };
-    const dirt = mats.product({ id: 'yard', category: 'Other', name: '', store: '', price: 0, unit: 'each', swatch: 'hsl(34, 24%, 60%)', status: 'installed', priceAsOf: '', gen: { kind: 'plaster', widthIn: 160, featureIn: 5, colors: ['hsl(35, 22%, 58%)', 'hsl(33, 20%, 53%)'], seed: 4 } }, {}, {}, undefined, 'plain', 1);
-    flat(9000, 9000, 450, 190, -4, dirt);
-    const paving = mats.product({ ...NOW_FLOOR.concrete, category: 'Other' }, {}, {}, undefined, 'plain', 0.95);
-    for (const g of [flat(470, 62, 332, 386, -0.6, paving), flat(250, 420, 817, 570, -0.8, paving), flat(60, 360, 309, 590, -0.8, paving), flat(700, 42, 350, -20, -0.6, paving), flat(246, 336, 817, 192, -0.5, paving)]) { const uv = g.geometry.attributes.uv; const p = g.geometry.attributes.position; for (let i = 0; i < uv.count; i++) uv.setXY(i, p.getX(i), p.getZ(i)); }
-    const big = this.yard.children[0] as THREE.Mesh, uv = big.geometry.attributes.uv, p = big.geometry.attributes.position;
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, p.getX(i), p.getZ(i));
+    const { mats } = this;
+    const flat = (o: Option, x0: number, x1: number, z0: number, z1: number, y: number) => {
+      const g = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0).rotateX(-Math.PI / 2).translate((x0 + x1) / 2, 0, (z0 + z1) / 2), mats.product(o, {})), uv = g.geometry.attributes.uv, p = g.geometry.attributes.position;
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, p.getX(i), -p.getZ(i));
+      g.position.y = y; g.receiveShadow = true;
+      this.yard.add(g);
+    };
+    flat(NOW_SAND, -4050, 4950, -4310, 4690, -4);
+    // Gravel in front and along the end of the house. The strip of soil against the block has the shrubs.
+    flat(NOW_GRAVEL, -190, 330, 355, 780, -2.4); flat(NOW_GRAVEL, 330, 692, 385, 780, -2.4); flat(NOW_GRAVEL, -190, 4, 40, 355, -2.4);
+    // Walks, the drive, the garage floor and a strip behind the house.
+    for (const [x0, x1, z0, z1, y] of [[278, 692, 385, 417, -0.6], [278, 340, 355, 385, -0.6], [279, 339, 417, 780, -0.8], [692, 942, 360, 780, -0.8], [0, 700, -41, 1, -0.6], [694, 940, 24, 360, -0.5]] as const) flat(NOW_FLOOR.concrete, x0, x1, z0, z1, y);
     // A cooler and a compressor, so the outside doesn't look unfinished.
     const k = new Kit(), box = mats.flat('hsl(42, 10%, 82%)', 0.6), dark = mats.flat('hsl(210, 4%, 34%)', 0.7);
     k.box(box, 30, 32, 34, -15, 72, 281).box(dark, 0.4, 26, 28, -30.2, 75, 281).box(box, 38, 30, 34, 593, -0.5, -31).box(dark, 34, 0.4, 30, 593, 29.6, -31);
     // Shrubs along the front and back.
-    for (const [x, z, r] of [[40, 404, 17], [72, 398, 13], [640, 396, 15], [672, 402, 20], [-70, 120, 24], [160, -90, 22], [700, -110, 30], [520, -150, 26]] as const) for (let i = 0; i < 3; i++) k.ball(mats.flat(['hsl(96, 18%, 36%)', 'hsl(104, 20%, 30%)', 'hsl(88, 20%, 40%)'][i], 1), r * 0.8, r * 0.7, r * 0.8, x + (i - 1) * r * 0.6, r * 0.5 - 4 + i * 2, z + ((i * 7) % 3) * 4);
+    for (const [x, z, r] of [[40, 404, 17], [72, 398, 13], [352, 370, 11], [392, 370, 12], [473, 370, 12], [618, 370, 13], [-70, 120, 24], [160, -90, 22], [700, -110, 30], [520, -150, 26]] as const) for (let i = 0; i < 3; i++) k.ball(mats.flat(['hsl(96, 18%, 36%)', 'hsl(104, 20%, 30%)', 'hsl(88, 20%, 40%)'][i], 1), r * 0.8, r * 0.7, r * 0.8, x + (i - 1) * r * 0.6, r * 0.5 - 4 + i * 2, z + ((i * 7) % 3) * 4);
     this.yard.add(k.build());
   }
 

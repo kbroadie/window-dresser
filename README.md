@@ -216,6 +216,7 @@ Room sizes are estimates. Measure before you order.
 | `src/textures` | Photo and drawn textures, and tile layouts |
 | `src/render` | Small drawings of products |
 | `src/modes/buy`, `src/dialogs`, `src/components` | The other screens |
+| `public/library/home` | Seamless pictures of the surfaces the house has now, at real size. `src/world/materials.ts` says how big each one is |
 | `scripts/library` | Makes the free library's list and smaller copies |
 
 The model knows nothing about 3D. While you point, a tool works out what the house would be if you let go, and the 3D view redraws only what is different.

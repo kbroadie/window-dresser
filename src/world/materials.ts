@@ -80,6 +80,7 @@ async function lay(option: Option, textures: Textures, { layout = 'grid', turned
 
 /** How shiny a finish is, from 1 for chalk to 0 for a mirror. */
 function roughOf(o: Option): number {
+  if (ROUGH[o.id]) return ROUGH[o.id];
   if (o.gen) return { terrazzo: 0.3, limestone: 0.5, marble: 0.22, checker: 0.42, wood: 0.55, palm: 0.9, cane: 0.8, grasscloth: 0.95, diamond: 0.5, plaster: 0.62, carpet: 1, block: 0.92 }[o.gen.kind];
   if (o.look?.maps) return 0.7;
   return { 'Wall tile': 0.2, Backsplash: 0.2, 'Wall paint': 0.88, Ceiling: 0.95, Floor: 0.5, 'Accent wallpaper': 0.9, Countertop: 0.25, 'Tub surround': 0.3 }[o.category] ?? 0.55;
@@ -89,17 +90,26 @@ const now = (id: string, category: string, swatch: string, gen?: GenTexture, siz
   ({ id: `now-${id}`, category, name: 'As it is now', store: '', price: 0, unit: 'each', swatch, gen, sizeIn, status: 'installed', priceAsOf: '' });
 const gen = (kind: GenTexture['kind'], widthIn: number, featureIn: number, ...colors: string[]): GenTexture => ({ kind, widthIn, featureIn, colors, seed: 5 });
 
+/** A surface of the house itself, from one seamless picture that is this many inches across and up. */
+const real = (id: string, category: string, swatch: string, w: number, h: number): Option => ({ ...now(id, category, swatch), look: { from: '', maps: { color: `library/home/${id}.webp`, w, h } } });
+const ROUGH: Record<string, number> = { 'now-carpet': 1, 'now-tile': 0.28, 'now-concrete': 0.92, 'now-block': 0.92, 'now-front': 0.92, 'now-stucco': 0.92, 'now-beam': 0.9, 'now-sand': 1, 'now-gravel': 1 };
+
 /** What is there today, for anything without a product. */
 export const NOW_FLOOR: Record<NowFloor, Option> = {
-  carpet: now('carpet', 'Floor', 'hsl(36, 14%, 66%)', gen('carpet', 10, 0.2, 'hsl(36, 15%, 70%)', 'hsl(32, 13%, 56%)')),
-  tile: now('tile', 'Floor', 'hsl(40, 8%, 90%)', gen('marble', 48, 16, 'hsl(40, 8%, 91%)', 'hsl(215, 5%, 66%)'), { w: 12.5, h: 12.5 }),
+  carpet: real('carpet', 'Floor', 'hsl(13, 22%, 29%)', 32, 32),
+  tile: real('tile', 'Floor', 'hsl(40, 12%, 87%)', 50, 50),
   vinyl: now('vinyl', 'Floor', 'hsl(38, 20%, 78%)', gen('limestone', 36, 6, 'hsl(38, 20%, 80%)', 'hsl(33, 17%, 66%)'), { w: 12, h: 12 }),
-  concrete: now('concrete', 'Floor', 'hsl(40, 5%, 66%)', gen('plaster', 72, 10, 'hsl(40, 5%, 70%)', 'hsl(38, 5%, 58%)')),
+  concrete: real('concrete', 'Floor', 'hsl(40, 5%, 67%)', 96, 96),
 };
 export const NOW_WALL = now('wall', 'Wall paint', 'hsl(42, 22%, 89%)');
 export const NOW_CEILING = now('ceiling', 'Ceiling', 'hsl(45, 16%, 93%)');
-export const NOW_BLOCK = now('block', 'Wall paint', 'hsl(40, 16%, 84%)', gen('block', 16, 8, 'hsl(40, 17%, 86%)', 'hsl(36, 10%, 68%)'));
-export const NOW_STUCCO = now('stucco', 'Wall paint', 'hsl(40, 16%, 83%)', gen('plaster', 36, 3, 'hsl(40, 17%, 86%)', 'hsl(38, 13%, 77%)'));
+export const NOW_BLOCK = real('block', 'Wall paint', 'hsl(22, 13%, 84%)', 96, 48);
+/** The block facing the street, with every other square set back. */
+export const NOW_FRONT = real('front', 'Wall paint', 'hsl(22, 13%, 84%)', 96, 32);
+export const NOW_STUCCO = real('stucco', 'Wall paint', 'hsl(38, 9%, 83%)', 63, 63);
+export const NOW_BEAM = real('beam', 'Other', 'hsl(18, 19%, 34%)', 26.25, 8);
+export const NOW_SAND = real('sand', 'Other', 'hsl(37, 21%, 59%)', 144, 144);
+export const NOW_GRAVEL = real('gravel', 'Other', 'hsl(40, 2%, 51%)', 96, 96);
 
 const COMMON = '#include <common>', COLOR = '#include <color_fragment>';
 
