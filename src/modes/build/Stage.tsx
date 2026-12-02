@@ -14,7 +14,7 @@ import { RigContext, useRig, type Rig } from './rig';
 /** The last trip that was asked for, so coming back from Buy doesn't repeat it. */
 let been = 0;
 
-/** The house in 3D. Build and the Showroom are the same place, with and without tools. */
+/** The house in 3D. Build and Show are the same place, with and without tools. */
 export default function Stage() {
   const host = useRef<HTMLDivElement>(null);
   const [rig, setRig] = useState<Rig | null>(null);
@@ -97,7 +97,7 @@ function BuildTools({ locked }: { locked: boolean }) {
   );
 }
 
-/** Doors, shading and the sun, in Build and the Showroom alike. */
+/** Doors, shading and the sun, in Build and Show alike. */
 function LightTools() {
   const doors = useStore((s) => s.doors), shade = useStore((s) => s.shade), open = useStore((s) => s.sunOpen);
   const { setDoors, setShade } = useStore.getState();
@@ -138,7 +138,7 @@ function step(by: number) {
   s.openRoom(rooms[(i + by + rooms.length) % rooms.length].id);
 }
 
-/** All the Showroom has: no words, no numbers. */
+/** All Show has: no words, no numbers. */
 const LookTools = () => (
   <div className="hud look-tools" role="toolbar" aria-label="Look around">
     <IconButton size={24} icon="left" label="Previous room" onClick={() => step(-1)} />

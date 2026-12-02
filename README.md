@@ -6,7 +6,7 @@ Walk through the house in 3D, change its finishes, add furniture and fixtures at
 
 - **Buy** is the catalog. Add, import, compare and sort products there, make textures for them, and watch the budget. Prices only show here.
 - **Build** is the house in 3D. Walk around, click a wall, floor or object to change it, and add things from the bar along the bottom.
-- **Showroom** is the same house for looking. Nothing can be changed there, and there are no words or measurements.
+- **Show** is the same house for looking. Nothing can be changed there, and there are no words or measurements.
 
 The moon and sun button at the top switches between light and dark. Until you use it, the app follows your device.
 
@@ -80,7 +80,7 @@ The compass turns the view from above. Click it for a quarter turn, or drag the 
 
 ## Doors and light
 
-Three buttons on the left work in Build and the Showroom, on foot and from above.
+Three buttons on the left work in Build and Show, on foot and from above.
 
 - **Doors** (O) holds every door open. Otherwise each one opens as you walk up to it and shuts behind you.
 - **Shading** (H) turns off sun, shadows and dark corners, so everything gets the same light. Use it to compare colors.

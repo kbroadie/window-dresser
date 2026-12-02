@@ -72,7 +72,7 @@ function Toast() {
   return <div className="toast-area" role="status">{toast && <div className="toast" key={toast.key}><span>{toast.text}</span>{toast.undo && <button onClick={undo}>Undo</button>}</div>}</div>;
 }
 
-const TABS: { value: Mode; label: string; hint: string }[] = [{ value: 'buy', label: 'Buy', hint: 'Catalog' }, { value: 'build', label: 'Build', hint: 'Your house' }, { value: 'showroom', label: 'Showroom', hint: 'Look around' }];
+const TABS: { value: Mode; label: string; hint: string }[] = [{ value: 'buy', label: 'Buy', hint: 'Catalog' }, { value: 'build', label: 'Build', hint: 'Your house' }, { value: 'showroom', label: 'Show', hint: 'Look around' }];
 
 export function App() {
   const { ready, mode, dialogs, saveError, shared } = useStore();

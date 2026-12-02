@@ -5,7 +5,7 @@ import { ceilingAt, faces, inShape, isFlat, isWay, openingTop, OUTSIDE, roofAt, 
 import { mountOf, thingSize } from '../model/things';
 import type { House, Lookup, Opening, Option, Project, Room, Target, Textures, Wall } from '../model/types';
 import { discard, Kit } from './kit';
-import { NOW_BEAM, NOW_BLOCK, NOW_CEILING, NOW_FLOOR, NOW_FRONT, NOW_GRAVEL, NOW_SAND, NOW_STUCCO, NOW_WALL, type Materials } from './materials';
+import { NOW_BEAM, NOW_BLOCK, NOW_CEILING, NOW_FLOOR, NOW_FRONT, NOW_GRAVEL, NOW_POPCORN, NOW_SAND, NOW_STUCCO, NOW_WALL, type Materials } from './materials';
 
 /** The house itself: walls, floors, ceilings, doors, windows, the roof and the yard. */
 
@@ -137,16 +137,20 @@ export class HouseView {
   }
 
   private ceiling(h: House, r: Room): THREE.BufferGeometry {
-    const b = shapeBox(r.shape), uniq = (n: number[]) => [...new Set(n)].sort((p, q) => p - q), pos: number[] = [], uv: number[] = [];
+    const b = shapeBox(r.shape), uniq = (n: number[]) => [...new Set(n)].sort((p, q) => p - q), parts = [{ pos: [] as number[], uv: [] as number[] }, { pos: [] as number[], uv: [] as number[] }];
     const xs = uniq([...r.shape.map((p) => p[0]), h.roof.x, ...h.low.flatMap((l) => [l.x0, l.x1])]).filter((x) => x >= b.x0 && x <= b.x1);
     const ys = uniq([...r.shape.map((p) => p[1]), ...h.low.flatMap((l) => [l.y0, l.y1])]).filter((y) => y >= b.y0 && y <= b.y1);
     for (let i = 0; i + 1 < xs.length; i++) for (let j = 0; j + 1 < ys.length; j++) {
       const [x0, x1, y0, y1] = [xs[i], xs[i + 1], ys[j], ys[j + 1]], mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
       if (!inShape(r.shape, mx, my)) continue;
       const low = h.low.some((l) => mx > l.x0 && mx < l.x1 && my > l.y0 && my < l.y1), c = ceilingAt(h, mx, my)!, z = (x: number) => (low ? c : roofAt(h.roof, x));
+      const { pos, uv } = parts[low || r.type === 'bath' ? 0 : 1];
       quad(pos, uv, [[x0, z(x0), y0], [x1, z(x1), y0], [x1, z(x1), y1], [x0, z(x0), y1]], [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]);
     }
-    return geometry(pos, uv);
+    // The smooth part first, then the popcorn.
+    const g = geometry(parts.flatMap((p) => p.pos), parts.flatMap((p) => p.uv)), smooth = parts[0].pos.length / 3;
+    g.addGroup(0, smooth, 0); g.addGroup(smooth, parts[1].pos.length / 3, 1);
+    return g;
   }
 
   private finish(p: Project, lookup: Lookup, textures: Textures) {
@@ -154,7 +158,7 @@ export class HouseView {
     for (const r of p.rooms) {
       const floor = this.floorMesh.get(r.id), ceiling = this.ceilingMesh.get(r.id);
       if (floor) floor.material = mats.cover(r.cover.floor, NOW_FLOOR[r.now], lookup, textures, 'floor');
-      if (ceiling) ceiling.material = mats.cover(r.cover.ceiling, NOW_CEILING, lookup, textures, 'ceiling');
+      if (ceiling) ceiling.material = [NOW_CEILING, NOW_POPCORN].map((today) => mats.cover(r.cover.ceiling, today, lookup, textures, 'ceiling'));
     }
     const rooms = new Map(p.rooms.map((r) => [r.id, r]));
     for (const f of faces(p)) {

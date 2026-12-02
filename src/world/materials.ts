@@ -91,8 +91,9 @@ const now = (id: string, category: string, swatch: string, gen?: GenTexture, siz
 const gen = (kind: GenTexture['kind'], widthIn: number, featureIn: number, ...colors: string[]): GenTexture => ({ kind, widthIn, featureIn, colors, seed: 5 });
 
 /** A surface of the house itself, from one seamless picture that is this many inches across and up. */
-const real = (id: string, category: string, swatch: string, w: number, h: number): Option => ({ ...now(id, category, swatch), look: { from: '', maps: { color: `library/home/${id}.webp`, w, h } } });
-const ROUGH: Record<string, number> = { 'now-carpet': 1, 'now-tile': 0.28, 'now-concrete': 0.92, 'now-block': 0.92, 'now-front': 0.92, 'now-stucco': 0.92, 'now-beam': 0.9, 'now-sand': 1, 'now-gravel': 1 };
+const real = (id: string, category: string, swatch: string, w: number, h: number, bumps?: string): Option =>
+  ({ ...now(id, category, swatch), look: { from: '', maps: { color: `library/home/${id}.webp`, w, h, ...(bumps && { normal: `library/home/${bumps}.webp` }) } } });
+const ROUGH: Record<string, number> = { 'now-carpet': 1, 'now-tile': 0.28, 'now-concrete': 0.92, 'now-block': 0.92, 'now-front': 0.92, 'now-stucco': 0.92, 'now-beam': 0.9, 'now-sand': 1, 'now-popcorn': 1, 'now-gravel': 1 };
 
 /** What is there today, for anything without a product. */
 export const NOW_FLOOR: Record<NowFloor, Option> = {
@@ -102,7 +103,9 @@ export const NOW_FLOOR: Record<NowFloor, Option> = {
   concrete: real('concrete', 'Floor', 'hsl(40, 5%, 67%)', 96, 96),
 };
 export const NOW_WALL = now('wall', 'Wall paint', 'hsl(42, 22%, 89%)');
+/** Smooth in the baths and where the ducts make the ceiling low. Popcorn everywhere else. */
 export const NOW_CEILING = now('ceiling', 'Ceiling', 'hsl(45, 16%, 93%)');
+export const NOW_POPCORN = real('popcorn', 'Ceiling', 'hsl(43, 15%, 91%)', 40, 40, 'popcorn-bumps');
 export const NOW_BLOCK = real('block', 'Wall paint', 'hsl(22, 13%, 84%)', 96, 48);
 /** The block facing the street, with every other square set back. */
 export const NOW_FRONT = real('front', 'Wall paint', 'hsl(22, 13%, 84%)', 96, 32);
