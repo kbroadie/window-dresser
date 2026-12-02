@@ -1,32 +1,27 @@
 import { useDndContext, useDroppable } from '@dnd-kit/core';
-import { useMemo } from 'react';
 import { mapLabel } from '../../components/HouseMap';
-import { IconButton, useNarrow } from '../../components/ui';
-import { isDecided, makeLookup } from '../../model/budget';
+import { Icon, useNarrow } from '../../components/ui';
+import { isDecided } from '../../model/budget';
 import { formatIn } from '../../model/geometry';
+import { offPlan } from '../../model/house';
 import type { Room } from '../../model/types';
-import { PlanBody, T } from '../../render/plan2d/Plan2D';
 import { useStore } from '../../store';
+import { EDIT_PAD, RoomOnPlan } from './PlanEditor';
 
 const PAD = 10;
 
-export function houseExtent(rooms: Room[]) {
+export function houseExtent(rooms: Room[], editing: boolean) {
+  const pad = editing ? EDIT_PAD : PAD;
   const right = Math.max(...rooms.map((r) => r.map.x + r.map.w)), bottom = Math.max(...rooms.map((r) => r.map.y + r.map.h));
-  return { w: right + PAD * 2, h: bottom + PAD * 2 };
+  return { w: right + pad * 2, h: bottom + pad * 2, pad };
 }
-
-/** The room's entered size doesn't match the space it has on the plan. */
-const offPlan = (r: Room) => Math.abs(r.w / r.map.w - 1) > 0.06 || Math.abs(r.d / r.map.h - 1) > 0.06;
 
 function HouseRoom({ room, small }: { room: Room; small: boolean }) {
   const { setNodeRef, isOver } = useDroppable({ id: `house:${room.id}`, data: { type: 'room', roomId: room.id } });
   const { active } = useDndContext();
-  const catalog = useStore((s) => s.project.catalog);
   const textures = useStore((s) => s.textures);
   const openRoom = useStore((s) => s.openRoom);
-  const lookup = useMemo(() => makeLookup(catalog), [catalog]);
   const { x, y, w, h } = room.map;
-  const sx = w / (room.w + T * 2), sy = h / (room.d + T * 2);
   const size = small ? 23 : 14;
   return (
     <g
@@ -34,9 +29,7 @@ function HouseRoom({ room, small }: { room: Room; small: boolean }) {
       onClick={() => openRoom(room.id)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openRoom(room.id); } }}
     >
       <title>{room.name}</title>
-      <g transform={`translate(${x} ${y}) scale(${sx} ${sy}) translate(${T} ${T})`} pointerEvents="none">
-        <PlanBody room={room} lookup={lookup} textures={textures} />
-      </g>
+      <RoomOnPlan room={room} textures={textures} />
       <rect className="house-hit" data-ui x={x} y={y} width={w} height={h} fill={isOver ? 'hsla(42, 85%, 55%, 0.45)' : undefined} stroke={active ? 'hsl(42, 90%, 42%)' : undefined} strokeWidth={active ? 2.5 : undefined} strokeDasharray={active ? '8 5' : undefined} />
       <text
         x={x + w / 2} y={y + h / 2 + size * 0.35} textAnchor="middle" fontFamily="'Jost Variable', Futura, sans-serif" fontWeight={600} fontSize={size} pointerEvents="none"
@@ -50,7 +43,7 @@ function HouseRoom({ room, small }: { room: Room; small: boolean }) {
 export function HousePlan() {
   const rooms = useStore((s) => s.project.rooms);
   const small = useNarrow();
-  const { w, h } = houseExtent(rooms);
+  const { w, h } = houseExtent(rooms, false);
   return (
     <svg className="drawing" viewBox={`${-PAD} ${-PAD} ${w} ${h}`} role="group" aria-label="Whole house, floor plan. Choose a room to open it.">
       {rooms.map((r) => <HouseRoom key={r.id} room={r} small={small} />)}
@@ -61,7 +54,7 @@ export function HousePlan() {
 /** The side panel while looking at the whole house. */
 export function HouseInspector() {
   const project = useStore((s) => s.project);
-  const { openRoom, open } = useStore.getState();
+  const { openRoom, setPlanEdit } = useStore.getState();
   const all = project.rooms.flatMap((r) => r.slots);
   return (
     <section className="inspector" aria-label="Rooms in the house">
@@ -70,7 +63,7 @@ export function HouseInspector() {
           <h1>Whole house</h1>
           <p className="meta">{project.rooms.length} rooms · {all.filter(isDecided).length} of {all.length} decided</p>
         </div>
-        <IconButton icon="plus" label="Add a room" onClick={() => open({ kind: 'room', id: '' })} />
+        <button className="btn" onClick={() => setPlanEdit(true)}><Icon name="edit" size={18} /> Edit plan</button>
       </header>
       <ul className="house-list">
         {project.rooms.map((r) => {

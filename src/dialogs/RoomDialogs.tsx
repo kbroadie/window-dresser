@@ -6,28 +6,27 @@ import { newId } from '../io/schema';
 import { addOpening } from '../model/arrange';
 import { makeLookup } from '../model/budget';
 import { CATEGORIES, categoryDef, isCovering } from '../model/categories';
-import { openFloorSqFt, paintableSqFt, SIDE_ROT, wallLength, wallToRoom } from '../model/geometry';
+import { formatIn, openFloorSqFt, paintableSqFt, SIDE_ROT, wallLength, wallToRoom } from '../model/geometry';
+import { freeSpot, MIN_ROOM, offPlan, sizeRoom, tidyHouse } from '../model/house';
 import { OPENING_NAMES, slotLabel } from '../model/parts';
 import type { Opening, Option, Room, RoomType, Side, Slot } from '../model/types';
 import { setChoice, naturalSlots, useStore } from '../store';
 
 export function NewRoomDialog({ onClose }: { onClose: () => void }) {
-  const { edit, openRoom } = useStore.getState();
+  const { edit, setPlanEdit } = useStore.getState();
   const [name, setName] = useState('');
   const [type, setType] = useState<RoomType>('bedroom');
   const [w, setW] = useState<number | undefined>(144);
   const [d, setD] = useState<number | undefined>(120);
-  const ok = name.trim() && w && d && w >= 24 && d >= 24;
+  const ok = name.trim() && w && d && w >= MIN_ROOM && d >= MIN_ROOM;
   return (
     <Dialog title="Add a room" onClose={onClose} footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={!ok} onClick={() => {
       const id = newId('room');
       edit((p) => {
-        const bottom = Math.max(...p.rooms.map((r) => r.map.y + r.map.h));
-        const row = p.rooms.filter((r) => r.map.y >= 370);
-        const x = row.length ? Math.max(...row.map((r) => r.map.x + r.map.w)) + 14 : 0;
-        p.rooms.push({ id, name: name.trim(), type, w: w!, d: d!, ceiling: { low: 96, high: 96, rise: 'flat' }, openings: [], slots: templateSlots(type, w!, d!), map: { x, y: row.length ? row[0].map.y : bottom + 20, w: w!, h: d! } });
+        p.rooms.push({ id, name: name.trim(), type, w: w!, d: d!, ceiling: { low: 96, high: 96, rise: 'flat' }, openings: [], slots: templateSlots(type, w!, d!), map: { ...freeSpot(p.rooms), w: w!, h: d! } });
       });
-      onClose(); openRoom(id);
+      // Next, drag it into place.
+      setPlanEdit(true, id);
     }}>Add room</button></>}>
       <div className="form">
         <Field label="Name" wide><input value={name} onChange={(e) => setName(e.target.value)} placeholder="Guest room" /></Field>
@@ -41,42 +40,71 @@ export function NewRoomDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
+export function DeleteRoom({ room, onDone }: { room: Room; onDone?: () => void }) {
+  const rooms = useStore((s) => s.project.rooms);
+  const { edit, say, pickRoom } = useStore.getState();
+  return (
+    <IconButton icon="trash" size={20} className="danger" label={`Delete ${room.name}`} disabled={rooms.length < 2} onClick={() => {
+      edit((p) => { p.rooms = tidyHouse(p.rooms.filter((r) => r.id !== room.id)); p.combos = p.combos.filter((c) => c.roomId !== room.id); });
+      pickRoom(rooms.find((r) => r.id !== room.id)!.id);
+      onDone?.();
+      say(`Deleted ${room.name}.`, true);
+    }} />
+  );
+}
+
 export function RoomDialog({ room, onClose }: { room: Room; onClose: () => void }) {
-  const { edit, say, openRoom } = useStore.getState();
-  const { catalog, rooms } = useStore((s) => s.project);
-  const lookup = useMemo(() => makeLookup(catalog), [catalog]);
-  const change = (f: (r: Room) => void, key: string) => edit((p) => f(p.rooms.find((r) => r.id === room.id)!), `room-${key}`);
-  const resize = (k: 'w' | 'd', n: number | undefined) => {
-    if (!n || n < 24) return;
-    change((r) => {
-      const old = r[k];
-      r[k] = n;
-      delete r.estimated;
-      // Keep things on the far wall against the far wall.
-      for (const s of r.slots) {
-        if (s.kind !== 'object') continue;
-        if (k === 'w' && s.rot === 90) s.x += n - old;
-        if (k === 'd' && s.rot === 180) s.y += n - old;
-      }
-    }, k);
-  };
+  const { openRoom, setPlanEdit } = useStore.getState();
   return (
     <Dialog title={room.name} onClose={onClose} footer={
       <>
-        <IconButton icon="trash" size={20} className="danger" label={`Delete ${room.name}`} disabled={rooms.length < 2} onClick={() => {
-          edit((p) => { p.rooms = p.rooms.filter((r) => r.id !== room.id); p.combos = p.combos.filter((c) => c.roomId !== room.id); });
-          openRoom(rooms.find((r) => r.id !== room.id)!.id); onClose(); say(`Deleted ${room.name}.`, true);
-        }} />
+        <DeleteRoom room={room} onDone={() => openRoom(useStore.getState().roomId)} />
         <span className="spacer" />
+        <button className="btn" onClick={() => setPlanEdit(true, room.id)}><Icon name="plan" size={18} /> Edit on the plan</button>
         <button className="btn primary" onClick={onClose}>Done</button>
       </>
     }>
+      <RoomForm room={room} />
+    </Dialog>
+  );
+}
+
+/** Everything about a room itself: its name, size, ceiling and areas. */
+export function RoomForm({ room }: { room: Room }) {
+  const { edit } = useStore.getState();
+  const catalog = useStore((s) => s.project.catalog);
+  const lookup = useMemo(() => makeLookup(catalog), [catalog]);
+  const change = (f: (r: Room) => void, key: string) => edit((p) => f(p.rooms.find((r) => r.id === room.id)!), `room-${key}`);
+  /** The room and its place on the plan get the same size. */
+  const resize = (w: number, d: number, measured = false) => {
+    if (w < MIN_ROOM || d < MIN_ROOM) return;
+    edit((p) => {
+      p.rooms = p.rooms.map((r) => {
+        if (r.id !== room.id) return r;
+        const next = { ...sizeRoom(r, w, d, makeLookup(p.catalog)), map: { ...r.map, w: w === room.w ? r.map.w : w, h: d === room.d ? r.map.h : d } };
+        if (measured) delete next.estimated;
+        return next;
+      });
+    }, 'room-size');
+  };
+  return (
+    <>
       <div className="form">
         <Field label="Name" wide><input value={room.name} onChange={(e) => { const v = e.target.value; change((r) => { r.name = v; }, 'name'); }} /></Field>
+        <IconPicker<RoomType> label="Kind of room" value={room.type} options={ROOM_TYPES} onChange={(v) => change((r) => { r.type = v; }, 'type')} />
         <div className="nums wide">
-        <NumberField label="Width" suffix="in." min={24} value={room.w} required onChange={(n) => resize('w', n)} />
-        <NumberField label="Depth" suffix="in." min={24} value={room.d} required onChange={(n) => resize('d', n)} />
+        <NumberField label="Width" suffix="in." min={24} value={room.w} required lazy onChange={(n) => n && n !== room.w && resize(n, room.d, true)} />
+        <NumberField label="Depth" suffix="in." min={24} value={room.d} required lazy onChange={(n) => n && n !== room.d && resize(room.w, n, true)} />
         </div>
+        {offPlan(room) && (
+          <div className="note wide">
+            <p>You entered {formatIn(room.w)} x {formatIn(room.d)}, but the plan shows {formatIn(room.map.w)} x {formatIn(room.map.h)}. Which is right?</p>
+            <div className="choice-row">
+              <button className="chip" onClick={() => edit((p) => { const r = p.rooms.find((x) => x.id === room.id)!; r.map = { ...r.map, w: r.w, h: r.d }; })}>{formatIn(room.w)} x {formatIn(room.d)}</button>
+              <button className="chip" onClick={() => resize(room.map.w, room.map.h)}>{formatIn(room.map.w)} x {formatIn(room.map.h)}</button>
+            </div>
+          </div>
+        )}
         {room.estimated && <label className="check wide"><input type="checkbox" checked={false} onChange={() => change((r) => { delete r.estimated; }, 'est')} /> I measured this room and these sizes are right</label>}
         <h3 className="wide">Ceiling</h3>
         <div className="nums wide">
@@ -93,7 +121,7 @@ export function RoomDialog({ room, onClose }: { room: Room; onClose: () => void 
         <NumberField label="Paintable wall" suffix="sq ft" value={room.wallSqFt} placeholder={paintableSqFt(room, lookup).toFixed(0)} hint={room.wallSqFt !== undefined ? 'Set by hand. Clear it to calculate.' : 'Calculated, less doors, windows and covered areas.'} onChange={(n) => change((r) => { if (n === undefined) delete r.wallSqFt; else r.wallSqFt = n; }, 'wall')} />
       </div>
       <Field label="Notes" wide><textarea rows={3} value={room.notes ?? ''} onChange={(e) => { const v = e.target.value; change((r) => { r.notes = v || undefined; }, 'notes'); }} /></Field>
-    </Dialog>
+    </>
   );
 }
 

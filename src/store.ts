@@ -40,6 +40,10 @@ interface State {
   theme?: Theme;
   /** Looking at the whole house instead of one room. */
   house: boolean;
+  /** Moving rooms and walls on the house plan. */
+  planEdit: boolean;
+  /** Moving a wall moves the rooms on both sides of it. */
+  wallsTogether: boolean;
   slotId: string | null;
   dialogs: DialogState[];
   compareIds: string[];
@@ -56,6 +60,11 @@ interface State {
   openRoom: (id: string) => void;
   setView: (v: View) => void;
   setHouse: (on: boolean) => void;
+  /** Start or stop editing the house plan, on a particular room if there is one. */
+  setPlanEdit: (on: boolean, roomId?: string) => void;
+  setWallsTogether: (on: boolean) => void;
+  /** Make a room the current one without leaving the house. */
+  pickRoom: (id: string) => void;
   setTheme: (t: Theme) => void;
   selectSlot: (id: string | null) => void;
   open: (d: DialogState) => void;
@@ -84,6 +93,8 @@ export const useStore = create<State>()((set, get) => ({
   wall: 'N',
   theme: prefs.theme,
   house: !!prefs.house,
+  planEdit: false,
+  wallsTogether: true,
   slotId: null,
   dialogs: [],
   compareIds: [],
@@ -121,10 +132,13 @@ export const useStore = create<State>()((set, get) => ({
   setMode: (mode) => set({ mode }),
   openRoom: (roomId) => set((s) => {
     const room = s.project.rooms.find((r) => r.id === roomId);
-    return { roomId, house: false, mode: 'build', slotId: null, dialogs: [], view: room?.type === 'bath' && !s.house ? 'N' : 'plan' };
+    return { roomId, house: false, planEdit: false, mode: 'build', slotId: null, dialogs: [], view: room?.type === 'bath' && !s.house ? 'N' : 'plan' };
   }),
   setView: (view) => set(view === 'plan' ? { view } : { view, wall: view }),
-  setHouse: (house) => set({ house, mode: 'build', slotId: null }),
+  setHouse: (house) => set({ house, planEdit: false, mode: 'build', slotId: null }),
+  setPlanEdit: (planEdit, roomId) => set((s) => ({ planEdit, house: true, mode: 'build', slotId: null, dialogs: [], roomId: roomId ?? s.roomId })),
+  setWallsTogether: (wallsTogether) => set({ wallsTogether }),
+  pickRoom: (roomId) => set({ roomId }),
   setTheme: (theme) => set({ theme }),
   selectSlot: (slotId) => set({ slotId }),
   open: (d) => set((s) => ({ dialogs: [...s.dialogs, d] })),

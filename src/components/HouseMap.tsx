@@ -7,6 +7,13 @@ import { useMoney, useRoom, useStore } from '../store';
 import { useBudget } from './FundsBar';
 import { IconButton } from './ui';
 
+/** Choosing a room opens it, or picks it while you're editing the plan. */
+function goTo(id: string) {
+  const s = useStore.getState();
+  if (s.planEdit && s.house && s.mode === 'build') s.setPlanEdit(true, id);
+  else s.openRoom(id);
+}
+
 /** Lettered the way the old plan sheets were. */
 export function mapLabel(r: Room): string {
   switch (r.type) {
@@ -24,7 +31,6 @@ function MapRoom({ room, active }: { room: Room; active: boolean }) {
   const { active: dragging } = useDndContext();
   const catalog = useStore((s) => s.project.catalog);
   const textures = useStore((s) => s.textures);
-  const openRoom = useStore((s) => s.openRoom);
   const lookup = useMemo(() => makeLookup(catalog), [catalog]);
   const { x, y, w, h } = room.map;
   const surface = (k: SurfaceSlot['surface']) => room.slots.find((s): s is SurfaceSlot => s.kind === 'surface' && s.surface === k);
@@ -34,8 +40,8 @@ function MapRoom({ room, active }: { room: Room; active: boolean }) {
   return (
     <g
       ref={setNodeRef as unknown as (el: SVGGElement | null) => void} className="map-room" role="button" tabIndex={0}
-      aria-label={`Open ${room.name}`} aria-pressed={active} onClick={() => openRoom(room.id)}
-      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openRoom(room.id); } }}
+      aria-label={`Open ${room.name}`} aria-pressed={active} onClick={() => goTo(room.id)}
+      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); goTo(room.id); } }}
     >
       <title>{room.name}</title>
       <defs>{floor.defs}</defs>
@@ -52,7 +58,7 @@ function MapRoom({ room, active }: { room: Room; active: boolean }) {
 export function HouseMap() {
   const rooms = useStore((s) => s.project.rooms);
   const here = useRoom();
-  const house = useStore((s) => s.house && s.mode === 'build');
+  const house = useStore((s) => s.house && !s.planEdit && s.mode === 'build');
   const right = Math.max(...rooms.map((r) => r.map.x + r.map.w)), bottom = Math.max(...rooms.map((r) => r.map.y + r.map.h));
   return (
     <svg className="house-map" viewBox={`-8 -8 ${right + 16} ${bottom + 16}`} role="group" aria-label="House map. Choose a room.">
@@ -63,11 +69,10 @@ export function HouseMap() {
 
 function RoomRow({ room, active, cost }: { room: Room; active: boolean; /** In Buy, what it adds up to with tax. */ cost?: number }) {
   const { setNodeRef, isOver } = useDroppable({ id: `row:${room.id}`, data: { type: 'room', roomId: room.id } });
-  const openRoom = useStore((s) => s.openRoom);
   const done = room.slots.filter(isDecided).length;
   return (
     <li ref={setNodeRef}>
-      <button className={`room-row${isOver ? ' over' : ''}`} aria-current={active || undefined} onClick={() => openRoom(room.id)}>
+      <button className={`room-row${isOver ? ' over' : ''}`} aria-current={active || undefined} onClick={() => goTo(room.id)}>
         <span>{room.name}</span>
         {cost === undefined
           ? <span className="count" aria-label={`${done} of ${room.slots.length} decided`}>{done}/{room.slots.length}</span>
@@ -79,16 +84,17 @@ function RoomRow({ room, active, cost }: { room: Room; active: boolean; /** In B
 
 export function RoomPanel({ sheet }: { /** In a dialog, which has its own title and nothing to drag from. */ sheet?: boolean }) {
   const rooms = useStore((s) => s.project.rooms);
-  const open = useStore((s) => s.open);
+  const { open, setPlanEdit } = useStore.getState();
   const current = useRoom();
+  const editing = useStore((s) => s.planEdit && s.mode === 'build');
   const money = useMoney(), budget = useBudget();
   const tax = useStore((s) => 1 + s.project.settings.taxPct / 100);
-  const house = useStore((s) => s.house && s.mode === 'build');
+  const house = useStore((s) => s.house && !s.planEdit && s.mode === 'build');
   return (
     <div className="room-panel">
-      <div className="panel-head">{sheet ? <span /> : <h2>Rooms</h2>}<IconButton icon="plus" label="Add a room" onClick={() => open({ kind: 'room', id: '' })} /></div>
+      <div className="panel-head">{sheet ? <span /> : <h2>Rooms</h2>}<span className="icons"><IconButton icon="edit" label="Edit the house plan" onClick={() => setPlanEdit(true)} /><IconButton icon="plus" label="Add a room" onClick={() => open({ kind: 'room', id: '' })} /></span></div>
       <HouseMap />
-      {!sheet && <p className="hint">Drop a product on a room to use it there.</p>}
+      {!sheet && !editing && <p className="hint">Drop a product on a room to use it there.</p>}
       <ul className="room-list">{rooms.map((r) => <RoomRow key={r.id} room={r} active={!house && r.id === current.id} cost={money ? (budget.byRoom[r.id] ?? 0) * tax : undefined} />)}</ul>
     </div>
   );

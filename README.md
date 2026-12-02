@@ -67,7 +67,7 @@ A new project starts from [`src/data/seed.json`](src/data/seed.json) and the roo
 
 Work from the floor plan or facing a wall. Point at any button to see what it does.
 
-- **Move**: drag it. On a phone, tap it first, then drag. It snaps to every 6 in. and to walls and neighbors. Hold Alt to move it freely. A vanity, toilet, tub, cabinet or appliance turns its back to a wall you drag it to.
+- **Move**: drag it, with a mouse or a finger. It snaps to every 6 in. and to walls and neighbors. Hold Alt to move it freely. A vanity, toilet, tub, cabinet or appliance turns its back to a wall you drag it to.
 - **Distances** to whatever is nearest on each side show while you drag and while something is selected.
 - **Doors and windows** move the same way, along a wall or onto another one. Add them with the plus button next to the room's name.
 - **Wallpaper, surrounds and backsplashes** move when you face their wall. Select one first, then drag it. They don't follow a tub or vanity you move.
@@ -86,6 +86,19 @@ Work from the floor plan or facing a wall. Point at any button to see what it do
 To face a wall, click N, E, S or W around the floor plan. The arrows above the drawing go to the next wall.
 
 The house button above the drawing shows every room from above and how much of each is decided. Click a room to open it, or drop a product on one.
+
+## Edit the house plan
+
+Choose **Edit plan** in the whole-house view, or the pencil next to **Rooms**.
+
+- **Move a room**: drag it. It lines up with the walls of other rooms.
+- **Move a wall**: pick a room and drag one of its round handles. Rooms that share that wall change too. To change one room only, turn off the button with the two arrows.
+- **Type a size**, name, kind of room or ceiling height in the panel.
+- **Add or delete** a room with the plus and trash buttons. A new room starts below the house, ready to drag into place.
+
+Whatever stands against a wall goes with it when the wall moves. Everything else stays where it was. Rooms that overlap turn red. Rooms are rectangles, so draw an L-shaped one as two.
+
+Doors and windows move in each room's own floor plan.
 
 ## Textures
 
@@ -116,7 +129,7 @@ Room sizes marked as scaled from the floor plan are estimates. Measure before yo
 
 | Folder | Contents |
 | --- | --- |
-| `src/model` | Rooms, products, moving and turning, quantities, budget and fit checks, all in inches |
+| `src/model` | Rooms, the house plan, products, moving and turning, quantities, budget and fit checks, all in inches |
 | `src/io` | Import, backup, share links and the bookmark |
 | `src/textures` | Photo and drawn textures, and tile layouts |
 | `src/render` | The drawings |

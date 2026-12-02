@@ -66,10 +66,12 @@ export function Field({ label, hint, children, wide, bare }: { label: string; hi
 }
 
 /** A number box that lets you clear it and retype without fighting back. */
-export function NumberField({ label, value, onChange, suffix, prefix, min = 0, max, step = 'any', placeholder, hint, required, bare, chars = 5 }: {
+export function NumberField({ label, value, onChange, suffix, prefix, min = 0, max, step = 'any', placeholder, hint, required, bare, lazy, chars = 5 }: {
   label: string; value: number | undefined; onChange: (n: number | undefined) => void;
   /** Room for this many digits. */
   chars?: number;
+  /** Wait until you leave the box or press Enter, for numbers that move things around. */
+  lazy?: boolean;
   suffix?: string; prefix?: string; min?: number; max?: number; step?: number | 'any'; placeholder?: string; hint?: ReactNode; required?: boolean; bare?: boolean;
 }) {
   const [text, setText] = useState(value === undefined ? '' : String(value));
@@ -87,8 +89,9 @@ export function NumberField({ label, value, onChange, suffix, prefix, min = 0, m
         <input
           className="num" style={{ width: `calc(${chars}ch + 22px)` }} type="number" inputMode="decimal" value={text} min={min} max={max} step={step} placeholder={placeholder}
           onFocus={() => { focused.current = true; }}
-          onChange={(e) => { setText(e.target.value); read(e.target.value); }}
-          onBlur={() => { focused.current = false; setText(value === undefined ? '' : String(Math.round(value * 100) / 100)); }}
+          onChange={(e) => { setText(e.target.value); if (!lazy) read(e.target.value); }}
+          onKeyDown={(e) => { if (lazy && e.key === 'Enter') { e.preventDefault(); read(text); } }}
+          onBlur={() => { focused.current = false; if (lazy) read(text); setText(value === undefined ? '' : String(Math.round(value * 100) / 100)); }}
         />
         {suffix && <span aria-hidden="true">{suffix}</span>}
       </span>

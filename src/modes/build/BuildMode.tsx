@@ -13,8 +13,10 @@ import { backSide, formatIn, openFloorSqFt } from '../../model/geometry';
 import { isWall, OPENING_NAMES, openingFor, partLabel, slotsFor, WALLS } from '../../model/parts';
 import { SIDES, type ObjectSlot, type Opening, type Room } from '../../model/types';
 import { RENDERERS } from '../../render';
+import { steadyWhileHeld } from '../../render/touch';
 import { chooseFor, useRoom, useStore, type View } from '../../store';
 import { HouseInspector, houseExtent, HousePlan } from './HouseView';
+import { PlanEditor, PlanInspector } from './PlanEditor';
 import { ObjectBar, OpeningBar, placing } from './ObjectBar';
 import { PartDetail } from './SlotDetail';
 
@@ -35,9 +37,10 @@ function UndoRedo() {
 
 function Canvas({ room, house }: { room: Room; house: boolean }) {
   const { view, slotId, textures } = useStore();
-  const { setView, setHouse, selectSlot, edit, open, say } = useStore.getState();
+  const { setView, setHouse, setPlanEdit, setWallsTogether, selectSlot, edit, open, say } = useStore.getState();
   const catalog = useStore((s) => s.project.catalog);
   const rooms = useStore((s) => s.project.rooms);
+  const planEdit = useStore((s) => s.planEdit) && house, together = useStore((s) => s.wallsTogether);
   const lookup = useMemo(() => makeLookup(catalog), [catalog]);
   const narrow = useNarrow();
   const noSidebar = useMedia('(max-width: 1000px)');
@@ -51,7 +54,7 @@ function Canvas({ room, house }: { room: Room; house: boolean }) {
   const plan = view === 'plan';
   const r = plan ? RENDERERS.plan : RENDERERS.elevation;
   const side = plan ? undefined : view;
-  const extent = house ? houseExtent(rooms) : r.extent(room, side);
+  const extent = house ? houseExtent(rooms, planEdit) : r.extent(room, side);
   const shown = moving ?? room;
   const picked = room.slots.find((s): s is ObjectSlot => s.id === slotId && s.kind === 'object');
   const pickedOpening = openingFor(room, slotId);
@@ -110,7 +113,15 @@ function Canvas({ room, house }: { room: Room; house: boolean }) {
     const b = box.current;
     return b ? Math.min(b.clientWidth / extent.w, b.clientHeight / extent.h) : PX_PER_IN;
   };
-  const step = (k: number) => setZoom(Math.min(20, Math.max(1, (zoom ?? fitted()) * k)));
+  const step = (k: number) => setZoom(Math.min(20, Math.max(Math.min(1, fitted()), (zoom ?? fitted()) * k)));
+  useEffect(() => steadyWhileHeld(box.current!), []);
+  // Zoom in on the room being edited, not on the corner of the house.
+  useEffect(() => {
+    const b = box.current;
+    if (!b || !zoom || !planEdit) return;
+    const { map } = useStore.getState().project.rooms.find((x) => x.id === room.id)!, { pad } = houseExtent(rooms, true);
+    b.scrollTo((map.x + map.w / 2 + pad) * zoom - b.clientWidth / 2, (map.y + map.h / 2 + pad) * zoom - b.clientHeight / 2);
+  }, [zoom]);
 
   const savePicture = async () => {
     const svg = box.current?.querySelector('svg');
@@ -149,22 +160,24 @@ function Canvas({ room, house }: { room: Room; house: boolean }) {
             <IconButton icon="right" label="Turn to the wall on the right" size={20} onClick={() => lookAside(1)} />
           </span>
         )}
+        {house && <IconButton icon="edit" label={planEdit ? 'Finish editing the plan' : 'Edit the plan: move rooms and walls'} size={20} pressed={planEdit} onClick={() => setPlanEdit(!planEdit)} />}
+        {planEdit && <IconButton icon="joined" label={together ? 'Walls move the rooms on both sides. Click to move one room only.' : 'Walls move one room only. Click to move both sides.'} size={20} pressed={together} onClick={() => setWallsTogether(!together)} />}
         <span className="spacer" />
         {!noSidebar && <UndoRedo />}
-        <span className="zoom">
+        <span className={`zoom${planEdit ? ' always' : ''}`}>
           <IconButton icon="minus" label="Zoom out" size={20} onClick={() => step(1 / 1.3)} />
           <IconButton icon="plus" label="Zoom in" size={20} onClick={() => step(1.3)} />
           <IconButton icon="fit" label="Fit to the screen" size={20} pressed={zoom === null} onClick={() => setZoom(null)} />
           {!house && <IconButton icon="ruler" label="Fixed scale, 5 pixels per inch" size={20} pressed={zoom === PX_PER_IN} onClick={() => setZoom(PX_PER_IN)} />}
         </span>
-        <IconButton icon="image" label="Save as a picture" size={20} onClick={() => void savePicture()} />
+        {!planEdit && <IconButton icon="image" label="Save as a picture" size={20} onClick={() => void savePicture()} />}
         {!house && <IconButton icon="layers" label="Combos: save and compare" size={20} onClick={() => open({ kind: 'combos', roomId: room.id })} />}
         {!house && <IconButton icon="share" label="Share this room" size={20} onClick={() => open({ kind: 'share', roomId: room.id })} />}
       </div>
       <div className="stage-wrap">
         <div ref={(el) => { box.current = el; setNodeRef(el); }} className="stage" data-zoomed={zoom !== null || undefined} onClick={() => selectSlot(null)}>
           <div style={style} className="sheet">
-            {house ? <HousePlan /> : <r.Component room={shown} lookup={lookup} textures={textures} side={side} interact={interact} />}
+            {planEdit ? <PlanEditor /> : house ? <HousePlan /> : <r.Component room={shown} lookup={lookup} textures={textures} side={side} interact={interact} />}
           </div>
         </div>
         {!narrow && !house && picked && <div className="floating"><strong>{picked.label}</strong><ObjectBar room={room} slot={picked} /></div>}
@@ -270,7 +283,7 @@ function Tray({ room, house }: { room: Room; house: boolean }) {
 export function BuildMode() {
   const room = useRoom();
   const slotId = useStore((s) => s.slotId);
-  const house = useStore((s) => s.house);
+  const house = useStore((s) => s.house), planEdit = useStore((s) => s.planEdit) && house;
   const { open } = useStore.getState();
   const narrow = useNarrow();
   const noSidebar = useMedia('(max-width: 1000px)');
@@ -282,14 +295,14 @@ export function BuildMode() {
         ? (
           <div className="room-select">
             <IconButton icon="map" label="Choose a room" size={22} onClick={() => open({ kind: 'rooms' })} />
-            <strong>{house ? 'Whole house' : room.name}</strong>
+            <strong>{planEdit ? 'Edit the plan' : house ? 'Whole house' : room.name}</strong>
             <UndoRedo />
           </div>
         )
         : <aside className="left"><RoomPanel /></aside>}
       <div className="center">
-        <Canvas key={house ? 'house' : room.id} room={room} house={house} />
-        {!narrow ? <Tray room={room} house={house} /> : picked && !house && (
+        <Canvas key={planEdit ? 'plan' : house ? 'house' : room.id} room={room} house={house} />
+        {!narrow ? !planEdit && <Tray room={room} house={house} /> : picked && !house && (
           <div className="picked">
             <strong>{picked}</strong>
             {object && <ObjectBar room={room} slot={object} />}
@@ -297,7 +310,7 @@ export function BuildMode() {
           </div>
         )}
       </div>
-      {house ? <HouseInspector /> : <Inspector key={`i${room.id}`} room={room} />}
+      {planEdit ? <PlanInspector /> : house ? <HouseInspector /> : <Inspector key={`i${room.id}`} room={room} />}
     </main>
   );
 }

@@ -5,6 +5,7 @@ import { newId } from '../io/schema';
 import { shareUrl, type Shared } from '../io/share';
 import { computeRoomAlone, costByCategory, makeLookup, usd } from '../model/budget';
 import { categoryRank } from '../model/categories';
+import { sizeRoom } from '../model/house';
 import type { Project, Room } from '../model/types';
 import { slotLabel } from '../model/parts';
 import { SIDES } from '../model/types';
@@ -68,7 +69,7 @@ export function CombosDialog({ room, onClose }: { room: Room; onClose: () => voi
               {combo && (
                 <div className="row">
                   <button className="chip" onClick={() => {
-                    edit((p) => { p.rooms = p.rooms.map((r) => (r.id === room.id ? { ...structuredClone(combo.room), id: r.id, name: r.name, map: r.map, budget: r.budget } : r)); });
+                    edit((p) => { p.rooms = p.rooms.map((r) => (r.id === room.id ? { ...sizeRoom(structuredClone(combo.room), r.w, r.d, makeLookup(p.catalog)), id: r.id, name: r.name, map: r.map, budget: r.budget } : r)); });
                     say(`${room.name} now uses ${combo.name}.`, true); onClose();
                   }}>Use this</button>
                   <span className="spacer" />

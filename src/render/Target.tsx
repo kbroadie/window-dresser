@@ -4,6 +4,7 @@ import { accepts } from '../model/categories';
 import { isWall, WALLS } from '../model/parts';
 import type { Slot } from '../model/types';
 import type { Interaction } from './RoomRenderer';
+import { holdTouch } from './touch';
 
 interface Props {
   id: string;
@@ -24,7 +25,8 @@ export function Target(props: Props) {
   return props.interact ? <LiveTarget {...props} interact={props.interact} /> : <g>{props.children}</g>;
 }
 
-const SLOP = 3;
+/** How far it has to go to count as a drag and not a tap, in pixels. Fingers wobble more. */
+const slop = (e: PointerEvent) => (e.pointerType === 'touch' ? 6 : 3);
 
 function LiveTarget({ id, slot, roomId, label, interact, movable, outline, children }: Props & { interact: Interaction }) {
   const { setNodeRef, isOver } = useDroppable({ id: `draw:${id}`, data: { type: 'slot', roomId, slotId: id }, disabled: !slot });
@@ -33,8 +35,6 @@ function LiveTarget({ id, slot, roomId, label, interact, movable, outline, child
   const dragged = useRef(false);
   const selected = interact.selectedId === id || (interact.selectedId === WALLS && !!slot && isWall(slot));
   const welcome = !!slot && !!interact.dragging && accepts(slot, interact.dragging);
-  // On a touch screen you select first, so scrolling the page doesn't push the furniture around.
-  const held = selected || (slot?.kind === 'object' && !!slot.attachTo && slot.attachTo === interact.selectedId);
 
   const delta = (e: PointerEvent) => {
     const s = start.current!;
@@ -42,17 +42,18 @@ function LiveTarget({ id, slot, roomId, label, interact, movable, outline, child
   };
   const down = (e: PointerEvent<SVGGElement>) => {
     dragged.current = false;
-    if (!movable || e.button !== 0 || ((e.pointerType === 'touch' || movable === 'picked') && !held)) return;
+    if (!movable || e.button !== 0 || !e.isPrimary || (movable === 'picked' && !selected)) return;
     const m = e.currentTarget.ownerSVGElement?.getScreenCTM();
     if (!m) return;
     start.current = { id: interact.grab(id), x: e.clientX, y: e.clientY, scale: m.a, moved: false };
     e.currentTarget.setPointerCapture(e.pointerId);
+    holdTouch();
   };
   const move = (e: PointerEvent) => {
     const s = start.current;
     if (!s) return;
     if (!s.moved) {
-      if (Math.hypot(e.clientX - s.x, e.clientY - s.y) < SLOP) return;
+      if (Math.hypot(e.clientX - s.x, e.clientY - s.y) < slop(e)) return;
       s.moved = true;
       dragged.current = true;
       if (movable === 'locked') { start.current = null; interact.onLocked(id); return; }
@@ -83,7 +84,7 @@ function LiveTarget({ id, slot, roomId, label, interact, movable, outline, child
     <g
       ref={setNodeRef as unknown as (el: SVGGElement | null) => void}
       className="target" role="button" tabIndex={0} aria-label={label} aria-pressed={selected} data-slot={id}
-      style={{ cursor, touchAction: movable && movable !== 'locked' && held ? 'none' : undefined }}
+      style={{ cursor }}
       onClick={(e) => { e.stopPropagation(); if (dragged.current) dragged.current = false; else interact.onSelect(id); }}
       onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onKeyDown={key}
     >

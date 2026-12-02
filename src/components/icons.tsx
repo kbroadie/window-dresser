@@ -30,6 +30,7 @@ const PATHS = {
   door: 'M6 20V4h12v16M3 20h18M14.500 12h.010',
   window: 'M5 4h14v16H5zM12 4v16M5 12h14M3 20h18',
   plan: 'M4 4h16v16H4zM13 4v6M13 14v6M4 13h5',
+  joined: 'M3 4h18v16H3zM12 4v16M8.500 12h7M10 10l-2 2 2 2M14 10l2 2-2 2',
   walls: 'M4 4h16v16H4zM8 8h8v8H8z',
   copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
   compare: 'M12 4v16M8 20h8M5 7h14M5 7l-3 7h6zM19 7l-3 7h6z',

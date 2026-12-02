@@ -6,6 +6,7 @@ import { computeBudget, computeRoomAlone, floorBoxes, makeLookup } from './budge
 import { formatHsl, parseColor, toHsl, toInputColor } from './color';
 import { fitIssues } from './fit';
 import { ceilingAt, openFloorSqFt, wallAreaIn } from './geometry';
+import { freeSpot, moveRoom, moveWall, offPlan, overlapping, resizeRoom, sizeRoom, tidyHouse } from './house';
 import { partLabel, slotsFor, WALLS } from './parts';
 import type { ObjectSlot, Project, ZoneSlot } from './types';
 
@@ -195,6 +196,51 @@ describe('geometry', () => {
     expect(fitIssues(r, lookup).some((i) => /Vanity and Tub|clearance/.test(i.text))).toBe(false);
     (r.slots.find((s) => s.id === 'vanity') as ObjectSlot).x = 60;
     expect(fitIssues(r, lookup).some((i) => /overlap/.test(i.text))).toBe(true);
+  });
+});
+
+describe('house plan', () => {
+  const start = () => { const p = defaultProject(); return { rooms: p.rooms, lookup: makeLookup(p.catalog) }; };
+  const at = (rooms: Project['rooms'], id: string) => rooms.find((r) => r.id === id)!;
+  it('keeps things against the wall that moves, and the rest where it was', () => {
+    const { rooms, lookup } = start(), r = at(rooms, 'primary-bath');
+    const obj = (x: typeof r, id: string) => x.slots.find((s) => s.id === id) as ObjectSlot;
+    const wider = resizeRoom(r, 'E', 12, lookup);
+    expect([wider.w, obj(wider, 'tub').x, obj(wider, 'tub-shower-trim').x, obj(wider, 'toilet').x]).toEqual([144, 114, 130, 18]);
+    expect((wider.slots.find((s) => s.id === 'tub-surround') as ZoneSlot).rects[0]).toMatchObject({ x: 84, w: 60 });
+    // That door is measured from the right, so staying put means a bigger number.
+    expect(wider.openings[0].x).toBe(102);
+    const left = resizeRoom(r, 'W', 12, lookup);
+    expect([obj(left, 'vanity').x, obj(left, 'tub').x, left.openings[0].x]).toEqual([66, 114, 90]);
+    const back = resizeRoom(wider, 'E', -12, lookup);
+    expect(back).toEqual(r);
+    const tiny = sizeRoom(r, 30, 30, lookup);
+    for (const o of tiny.openings) expect(o.x >= 0 && o.x + o.w <= 30).toBe(true);
+  });
+  it('moves a wall for every room along it, or just one', () => {
+    const { rooms, lookup } = start();
+    const all = moveWall(rooms, 'hall-bath', 'E', 18, lookup);
+    expect(all.filter((r, i) => r !== rooms[i]).map((r) => r.id)).toEqual(['primary-bath', 'hall-bath', 'primary-bedroom', 'hall']);
+    expect([at(all, 'hall-bath').map.w, at(all, 'hall-bath').w]).toEqual([126, 126]);
+    expect(at(all, 'primary-bedroom').map).toMatchObject({ x: 396, w: 180 });
+    // Its entered size never matched the plan, so it's left alone.
+    expect([at(all, 'primary-bath').w, at(all, 'primary-bath').map.w]).toEqual([132, 126]);
+    // Close to the kitchen's wall, it lines up with that instead.
+    expect(at(moveWall(rooms, 'hall-bath', 'E', 14, lookup), 'hall-bath').map.w).toBe(118);
+    const one = moveWall(rooms, 'hall-bath', 'E', 12, lookup, { together: false });
+    expect(one.filter((r, i) => r !== rooms[i]).map((r) => r.id)).toEqual(['hall-bath']);
+    expect(overlapping(one, at(one, 'hall-bath')).map((r) => r.id)).toEqual(['primary-bedroom']);
+    expect(at(moveWall(rooms, 'laundry', 'W', -900, lookup), 'laundry').map.w).toBe(24);
+  });
+  it('lines rooms up when they come close, and starts the plan at zero', () => {
+    const { rooms } = start();
+    expect(at(moveRoom(rooms, 'laundry', 4, 3), 'laundry').map).toMatchObject({ x: 576, y: 52 });
+    const off = moveRoom(rooms, 'bedroom-2', -50, 0);
+    expect(at(off, 'bedroom-2').map.x).toBe(-48);
+    const tidy = tidyHouse(off);
+    expect([at(tidy, 'bedroom-2').map.x, at(tidy, 'living').map.x]).toEqual([0, 48]);
+    expect(freeSpot(rooms)).toEqual({ x: 0, y: 374 });
+    expect(rooms.filter(offPlan).map((r) => r.id)).toEqual(['primary-bath']);
   });
 });
 

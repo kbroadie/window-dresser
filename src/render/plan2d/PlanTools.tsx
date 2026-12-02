@@ -3,7 +3,9 @@ import { wallName } from '../../data/rooms';
 import { bounds, canTurn, hangs } from '../../model/arrange';
 import { objectSize, type Lookup } from '../../model/geometry';
 import { SIDES, type ObjectSlot, type Room } from '../../model/types';
+import { useNarrow } from '../../components/ui';
 import type { Interaction } from '../RoomRenderer';
+import { holdTouch } from '../touch';
 
 const INK = 'hsl(168, 70%, 22%)';
 
@@ -37,8 +39,9 @@ export function Compass({ room, interact, margin, wall }: { room: Room; interact
 /** Click to turn a quarter, or drag around the object. */
 export function TurnHandle({ room, slot, lookup, interact, margin }: { room: Room; slot: ObjectSlot; lookup: Lookup; interact: Interaction; margin: number }) {
   const start = useRef<{ x: number; y: number; cx: number; cy: number; rot: ObjectSlot['rot']; moved: boolean } | null>(null);
+  const narrow = useNarrow();
   if (slot.locked || hangs(slot) || !canTurn(slot)) return null;
-  const k = Math.max(1, Math.max(room.w, room.d) / 130);
+  const k = Math.max(1, Math.max(room.w, room.d) / 130) * (narrow ? 1.3 : 1);
   const b = bounds(slot, lookup);
   // Off the front corner, clear of the distances, which run from the middle of each side.
   const size = objectSize(slot, lookup(slot.optionId)), across = size.w / 2 + 5 * k, reach = size.d + 5 * k;
@@ -63,6 +66,7 @@ export function TurnHandle({ room, slot, lookup, interact, margin }: { room: Roo
         if (e.button !== 0) return;
         start.current = { x: e.clientX, y: e.clientY, cx: (b.x0 + b.x1) / 2, cy: (b.y0 + b.y1) / 2, rot: slot.rot, moved: false };
         e.currentTarget.setPointerCapture(e.pointerId);
+        holdTouch();
       }}
       onPointerMove={(e) => {
         const s = start.current;
