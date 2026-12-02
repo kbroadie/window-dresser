@@ -1,5 +1,6 @@
 import type { ComponentType } from 'react';
 import type { Lookup } from '../model/geometry';
+import type { Turn } from './turn';
 import type { ObjectSlot, Room, Side, Textures } from '../model/types';
 
 /**
@@ -13,6 +14,8 @@ export interface RoomRendererProps {
   textures: Textures;
   /** Which wall to face. Ignored by views that show the whole room. */
   side?: Side;
+  /** Which way up to draw it, for views from above. */
+  turn?: Turn;
   /** Unset for still pictures: comparisons, shared links, thumbnails. */
   interact?: Interaction;
   title?: string;
@@ -28,7 +31,7 @@ export interface Interaction {
   onSelect: (id: string) => void;
   /** Which thing a drag on this one should move: itself, or what it is attached to. */
   grab: (id: string) => string;
-  /** Inches moved across the drawing: right and down. Until `done`, it's only a preview. */
+  /** Inches moved across the page: right and down. Until `done`, it's only a preview. */
   onMove: (id: string, dx: number, dy: number, how: { done: boolean; snap: boolean }) => void;
   onTurn: (id: string, rot: ObjectSlot['rot'], done: boolean) => void;
   /** Someone tried to move something that is locked. */

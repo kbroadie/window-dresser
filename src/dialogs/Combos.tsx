@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { WALL_PLACE, WallIcon } from '../components/icons';
+import { usePlaces, wallPlace, WallIcon } from '../components/icons';
 import { Dialog, Icon, IconButton, Segmented } from '../components/ui';
 import { newId } from '../io/schema';
 import { shareUrl, type Shared } from '../io/share';
@@ -12,14 +12,16 @@ import { SIDES } from '../model/types';
 import { RENDERERS } from '../render';
 import { useMoney, useStore, type View } from '../store';
 
-const ViewPicker = ({ value, onChange }: { value: View; onChange: (v: View) => void }) =>
-  <Segmented<View> label="View" value={value} onChange={onChange} options={[{ value: 'plan', label: 'Floor plan', icon: 'plan' }, ...SIDES.map((s) => ({ value: s as View, label: WALL_PLACE[s], picture: <WallIcon side={s} /> }))]} />;
+function ViewPicker({ value, onChange }: { value: View; onChange: (v: View) => void }) {
+  const places = usePlaces();
+  return <Segmented<View> label="View" value={value} onChange={onChange} options={[{ value: 'plan', label: 'Floor plan', icon: 'plan' }, ...SIDES.map((s) => ({ value: s as View, label: wallPlace(places[s]), picture: <WallIcon side={s} /> }))]} />;
+}
 
 function Still({ project, room, view }: { project: Project; room: Room; view: View }) {
-  const textures = useStore((s) => s.textures);
+  const textures = useStore((s) => s.textures), turn = useStore((s) => s.turn);
   const lookup = useMemo(() => makeLookup(project.catalog), [project.catalog]);
   const R = view === 'plan' ? RENDERERS.plan.Component : RENDERERS.elevation.Component;
-  return <R room={room} lookup={lookup} textures={textures} side={view === 'plan' ? undefined : view} title={`${room.name}, ${view === 'plan' ? 'floor plan' : 'facing a wall'}`} />;
+  return <R room={room} lookup={lookup} textures={textures} side={view === 'plan' ? undefined : view} turn={turn} title={`${room.name}, ${view === 'plan' ? 'floor plan' : 'facing a wall'}`} />;
 }
 
 const signed = (n: number) => (Math.abs(n) < 0.005 ? 'Same' : `${n > 0 ? '+' : '−'}${usd(Math.abs(n))}`);

@@ -8,7 +8,7 @@ import { CombosDialog, ShareDialog, SharedView } from './dialogs/Combos';
 import { ImportDialog } from './dialogs/ImportDialog';
 import { BudgetDialog, CompareProducts, SettingsDialog } from './dialogs/MoneyDialogs';
 import { ProductEditor } from './dialogs/ProductEditor';
-import { AddSlotDialog, ApplyDialog, buildSlot, NewRoomDialog, RoomDialog } from './dialogs/RoomDialogs';
+import { AddSlotDialog, ApplyDialog, buildSlot, NewRoomDialog } from './dialogs/RoomDialogs';
 import { TextureStudio } from './dialogs/TextureStudio';
 import { readShareHash, type Shared } from './io/share';
 import { accepts } from './model/categories';
@@ -16,6 +16,7 @@ import { partLabel, slotsFor } from './model/parts';
 import { BuildMode } from './modes/build/BuildMode';
 import { PartDetail } from './modes/build/SlotDetail';
 import { BuyMode } from './modes/buy/BuyMode';
+import { Showroom } from './modes/showroom/Showroom';
 import { chooseFor, naturalSlots, useRoom, useStore, type DialogState, type Mode } from './store';
 
 type DropData = { type: 'slot'; roomId: string; slotId: string } | { type: 'room'; roomId: string } | { type: 'set'; setId: string };
@@ -77,7 +78,7 @@ function SlotSheet({ onClose }: { onClose: () => void }) {
 
 function OpenDialog({ d }: { d: DialogState }) {
   const { project, close } = useStore();
-  const room = 'roomId' in d ? project.rooms.find((r) => r.id === d.roomId) : d.kind === 'room' ? project.rooms.find((r) => r.id === d.id) : undefined;
+  const room = 'roomId' in d ? project.rooms.find((r) => r.id === d.roomId) : undefined;
   const option = 'id' in d && d.id ? project.catalog.find((o) => o.id === d.id) : undefined;
   switch (d.kind) {
     case 'edit': return d.id && !option ? null : <ProductEditor option={option} category={d.category} onClose={close} />;
@@ -85,7 +86,7 @@ function OpenDialog({ d }: { d: DialogState }) {
     case 'apply': return option ? <ApplyDialog option={option} onClose={close} /> : null;
     case 'import': return <ImportDialog onClose={close} />;
     case 'compareProducts': return <CompareProducts onClose={close} />;
-    case 'room': return d.id ? (room ? <RoomDialog room={room} onClose={close} /> : null) : <NewRoomDialog onClose={close} />;
+    case 'newRoom': return <NewRoomDialog onClose={close} />;
     case 'addSlot': return room ? <AddSlotDialog room={room} onClose={close} /> : null;
     case 'combos': return room ? <CombosDialog room={room} onClose={close} /> : null;
     case 'share': {
@@ -137,7 +138,7 @@ export function App() {
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const typing = (e.target as HTMLElement).closest?.('input, textarea');
-      if (typing || useStore.getState().dialogs.length) return;
+      if (typing || useStore.getState().dialogs.length || useStore.getState().mode === 'showroom') return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) useStore.getState().redo(); else useStore.getState().undo(); }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); useStore.getState().redo(); }
       if (e.key === 'Escape') useStore.getState().selectSlot(null);
@@ -149,7 +150,7 @@ export function App() {
   if (!ready) return <p className="loading">Opening your project…</p>;
   const closeShared = () => { setShared(null); setBadLink(false); history.replaceState(null, '', location.pathname + location.search); };
   const dragged = catalog.find((o) => o.id === dragId);
-  const tabs: { value: Mode; label: string; hint: string }[] = [{ value: 'buy', label: 'Buy', hint: 'Catalog' }, { value: 'build', label: 'Build', hint: 'Rooms' }];
+  const tabs: { value: Mode; label: string; hint: string }[] = [{ value: 'buy', label: 'Buy', hint: 'Catalog' }, { value: 'build', label: 'Build', hint: 'Rooms' }, { value: 'showroom', label: 'Showroom', hint: 'Look around' }];
 
   return (
     <DndContext
@@ -170,7 +171,7 @@ export function App() {
           </span>
         </header>
         {saveError && <p className="save-error" role="alert">{saveError}</p>}
-        {mode === 'buy' ? <BuyMode /> : <BuildMode />}
+        {mode === 'buy' ? <BuyMode /> : mode === 'build' ? <BuildMode /> : <Showroom />}
         {mode === 'buy' && <FundsBar />}
       </div>
       <Toast />

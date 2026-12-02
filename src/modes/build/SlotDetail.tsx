@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { WALL_PLACE, WallIcon } from '../../components/icons';
+import { usePlaces, wallPlace, WallIcon } from '../../components/icons';
 import { OptionThumb } from '../../components/OptionThumb';
 import { sizeText } from '../../components/ProductCard';
 import { Icon, IconButton, IconPicker, NumberField, Segmented, Stepper } from '../../components/ui';
@@ -22,6 +22,7 @@ const plainNotes = (notes = '') => notes.split('. ').filter((x) => !x.includes('
 export function PartDetail({ room }: { room: Room }) {
   const id = useStore((s) => s.slotId);
   const { selectSlot, setView, view } = useStore.getState();
+  const places = usePlaces();
   const opening = openingFor(room, id), slots = slotsFor(room, id), walls = wallSlots(room);
   if (opening) return <OpeningDetail room={room} opening={opening} />;
   if (!slots.length) return null;
@@ -31,7 +32,7 @@ export function PartDetail({ room }: { room: Room }) {
         <div className="row">
           <Segmented<string>
             label="Which walls" value={id!}
-            options={[{ value: WALLS, label: 'All walls', picture: <WallIcon side="all" /> }, ...walls.map((w) => ({ value: w.id, label: WALL_PLACE[w.surface as Side], picture: <WallIcon side={w.surface as Side} /> }))]}
+            options={[{ value: WALLS, label: 'All walls', picture: <WallIcon side="all" /> }, ...walls.map((w) => ({ value: w.id, label: wallPlace(places[w.surface as Side]), picture: <WallIcon side={w.surface as Side} /> }))]}
             onChange={(v) => { selectSlot(v); const w = walls.find((x) => x.id === v); if (w && view !== 'plan') setView(w.surface as Side); }}
           />
         </div>
@@ -64,7 +65,7 @@ function SlotDetail({ room, slots, name }: { room: Room; slots: Slot[]; name: st
   const slot = slots[0];
   const catalog = useStore((s) => s.project.catalog);
   const { edit, open, selectSlot, close } = useStore.getState();
-  const lookup = useMemo(() => makeLookup(catalog), [catalog]);
+  const lookup = useMemo(() => makeLookup(catalog), [catalog]), places = usePlaces();
   const same = slots.every((s) => s.optionId === slot.optionId);
   const option = same ? lookup(slot.optionId) : undefined;
   const change = (f: (s: Slot, r: Room) => void, key?: string) =>
@@ -158,7 +159,7 @@ function SlotDetail({ room, slots, name }: { room: Room; slots: Slot[]; name: st
       {slot.kind === 'zone' && slot.rects.map((r, i) => (
         <div className="nums" key={i} role="group" aria-label={`Area ${i + 1}`}>
           <div className="full"><Segmented<Side>
-            label="Wall" value={r.wall} options={SIDES.map((w) => ({ value: w, label: WALL_PLACE[w], picture: <WallIcon side={w} /> }))}
+            label="Wall" value={r.wall} options={SIDES.map((w) => ({ value: w, label: wallPlace(places[w]), picture: <WallIcon side={w} /> }))}
             onChange={(w) => { change((s) => { if (s.kind === 'zone') { const q = s.rects[i]; q.wall = w; q.x = Math.max(0, Math.min(q.x, wallLength(room, w) - q.w)); } }); if (useStore.getState().view !== 'plan') useStore.getState().setView(w); }}
           /></div>
           {(['x', 'y', 'w', 'h'] as const).map((k) => (

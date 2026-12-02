@@ -1,4 +1,6 @@
-import type { RoomType, Side, Status, Unit } from '../model/types';
+import { SIDES, type RoomType, type Side, type Status, type Unit } from '../model/types';
+import { pageSide } from '../render/turn';
+import { useStore } from '../store';
 
 const PATHS = {
   undo: 'M9 7H4V2M4 7c2-3 5-4.500 8.500-4.500A7.500 7.500 0 1 1 5 13',
@@ -49,6 +51,7 @@ const PATHS = {
   moon: 'M20 14.500A8.500 8.500 0 1 1 9.500 4a7 7 0 0 0 10.500 10.500z',
   folder: 'M3 6h6l2 2.500h10V19H3z',
   all: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
+  list: 'M9 6h11M9 12h11M9 18h11M4 6h.010M4 12h.010M4 18h.010',
   sort: 'M4 6h16M4 12h11M4 18h6',
   sortLow: 'M7 20V5M3.500 8.500L7 5l3.500 3.500M14 8h2M14 13h4M14 18h7',
   sortHigh: 'M7 4v15M3.500 15.500L7 19l3.500-3.500M14 6h7M14 11h4M14 16h2',
@@ -123,15 +126,20 @@ export const Icon = ({ name, size = 20, fill }: { name: IconName; size?: number;
 );
 
 /** A room from above with the wall or walls it means drawn thick. */
-export const WallIcon = ({ side, size = 20 }: { side: Side | 'all'; size?: number }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="square" aria-hidden="true">
+export function WallIcon({ side: wall, size = 20 }: { side: Side | 'all'; size?: number }) {
+  const turn = useStore((s) => s.turn), side = wall === 'all' ? wall : pageSide(wall, turn);
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="square" aria-hidden="true">
     <path d="M5 5h14v14H5z" strokeWidth={side === 'all' ? 4 : 1.3} strokeDasharray={side === 'all' ? undefined : '0.1 2.9'} strokeLinecap={side === 'all' ? 'square' : 'round'} />
     {side !== 'all' && <path d={{ N: 'M5 5h14', E: 'M19 5v14', S: 'M5 19h14', W: 'M5 5v14' }[side]} strokeWidth={4} />}
-  </svg>
-);
+  </svg>;
+}
 
-/** Where a wall is on the floor plan, for tooltips on its icon. */
-export const WALL_PLACE: Record<Side, string> = { N: 'Wall at the top of the plan', E: 'Wall at the right of the plan', S: 'Wall at the bottom of the plan', W: 'Wall at the left of the plan' };
+/** Where each wall is on the page, whichever way the plan is turned. */
+export function usePlaces(): Record<Side, string> {
+  const turn = useStore((s) => s.turn);
+  return Object.fromEntries(SIDES.map((s) => [s, { N: 'top', E: 'right', S: 'bottom', W: 'left' }[pageSide(s, turn)]])) as Record<Side, string>;
+}
+export const wallPlace = (place: string) => `Wall at the ${place} of the plan`;
 
 const CATEGORY_ICONS: Record<string, IconName> = {
   'Tub surround': 'surround', 'Tub door': 'tubDoor', 'Shower valve': 'valve', 'Tub/shower trim': 'shower', 'Surround install': 'hammer', 'Kitchen faucet': 'kitchenFaucet',

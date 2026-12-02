@@ -4,8 +4,9 @@ import { defaultProject } from './data/defaultProject';
 import { parseProject, parseTextures } from './io/schema';
 import { accepts } from './model/categories';
 import type { Option, Project, Room, Side, Slot, StoredTexture, Textures } from './model/types';
+import { asTurn, type Turn } from './render/turn';
 
-export type Mode = 'buy' | 'build';
+export type Mode = 'buy' | 'build' | 'showroom';
 export type View = 'plan' | Side;
 export type Theme = 'light' | 'dark';
 export type DialogState =
@@ -14,7 +15,7 @@ export type DialogState =
   | { kind: 'apply'; id: string }
   | { kind: 'import' }
   | { kind: 'compareProducts' }
-  | { kind: 'room'; id: string }
+  | { kind: 'newRoom' }
   | { kind: 'addSlot'; roomId: string }
   | { kind: 'combos'; roomId: string }
   | { kind: 'budget' }
@@ -36,6 +37,8 @@ interface State {
   view: View;
   /** The wall you last looked at, to go back to from the plan. */
   wall: Side;
+  /** How the top-down views are turned on the page. */
+  turn: Turn;
   /** Unset follows the device. */
   theme?: Theme;
   /** Looking at the whole house instead of one room. */
@@ -65,6 +68,7 @@ interface State {
   setWallsTogether: (on: boolean) => void;
   /** Make a room the current one without leaving the house. */
   pickRoom: (id: string) => void;
+  setTurn: (t: Turn) => void;
   setTheme: (t: Theme) => void;
   selectSlot: (id: string | null) => void;
   open: (d: DialogState) => void;
@@ -78,7 +82,7 @@ let lastAt = 0;
 
 const PREFS = 'window-dresser:view';
 const prefs = (() => {
-  try { return JSON.parse(localStorage.getItem(PREFS) ?? '{}') as { mode?: Mode; roomId?: string; house?: boolean; theme?: Theme }; } catch { return {}; }
+  try { return JSON.parse(localStorage.getItem(PREFS) ?? '{}') as { mode?: Mode; roomId?: string; house?: boolean; theme?: Theme; turn?: number }; } catch { return {}; }
 })();
 
 export const useStore = create<State>()((set, get) => ({
@@ -87,10 +91,11 @@ export const useStore = create<State>()((set, get) => ({
   textures: {},
   past: [],
   future: [],
-  mode: prefs.mode === 'buy' ? 'buy' : 'build',
+  mode: prefs.mode === 'buy' || prefs.mode === 'showroom' ? prefs.mode : 'build',
   roomId: prefs.roomId ?? 'primary-bath',
   view: 'N',
   wall: 'N',
+  turn: asTurn(Number(prefs.turn) || 0),
   theme: prefs.theme,
   house: !!prefs.house,
   planEdit: false,
@@ -139,6 +144,7 @@ export const useStore = create<State>()((set, get) => ({
   setPlanEdit: (planEdit, roomId) => set((s) => ({ planEdit, house: true, mode: 'build', slotId: null, dialogs: [], roomId: roomId ?? s.roomId })),
   setWallsTogether: (wallsTogether) => set({ wallsTogether }),
   pickRoom: (roomId) => set({ roomId }),
+  setTurn: (turn) => set({ turn }),
   setTheme: (theme) => set({ theme }),
   selectSlot: (slotId) => set({ slotId }),
   open: (d) => set((s) => ({ dialogs: [...s.dialogs, d] })),
@@ -226,8 +232,8 @@ export async function startStorage() {
   };
 
   useStore.subscribe((s, prev) => {
-    if (s.mode !== prev.mode || s.roomId !== prev.roomId || s.house !== prev.house || s.theme !== prev.theme) {
-      try { localStorage.setItem(PREFS, JSON.stringify({ mode: s.mode, roomId: s.roomId, house: s.house, theme: s.theme })); } catch { /* private mode */ }
+    if (s.mode !== prev.mode || s.roomId !== prev.roomId || s.house !== prev.house || s.theme !== prev.theme || s.turn !== prev.turn) {
+      try { localStorage.setItem(PREFS, JSON.stringify({ mode: s.mode, roomId: s.roomId, house: s.house, theme: s.theme, turn: s.turn })); } catch { /* private mode */ }
     }
     if ((s.project === prev.project && s.textures === prev.textures) || fromOtherTab) return;
     dirty = true;

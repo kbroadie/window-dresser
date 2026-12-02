@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { categoryIcon, ROOM_TYPES } from '../components/icons';
+import { categoryIcon, ROOM_TYPES, usePlaces } from '../components/icons';
 import { Dialog, Field, Icon, IconButton, IconPicker, NumberField, Segmented } from '../components/ui';
 import { item, object, templateSlots, zone } from '../data/rooms';
 import { newId } from '../io/schema';
@@ -9,7 +9,7 @@ import { CATEGORIES, categoryDef, isCovering } from '../model/categories';
 import { formatIn, openFloorSqFt, paintableSqFt, SIDE_ROT, wallLength, wallToRoom } from '../model/geometry';
 import { freeSpot, MIN_ROOM, offPlan, sizeRoom, tidyHouse } from '../model/house';
 import { OPENING_NAMES, slotLabel } from '../model/parts';
-import type { Opening, Option, Room, RoomType, Side, Slot } from '../model/types';
+import { SIDES, type Opening, type Option, type Room, type RoomType, type Side, type Slot } from '../model/types';
 import { setChoice, naturalSlots, useStore } from '../store';
 
 export function NewRoomDialog({ onClose }: { onClose: () => void }) {
@@ -40,37 +40,23 @@ export function NewRoomDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
-export function DeleteRoom({ room, onDone }: { room: Room; onDone?: () => void }) {
+export function DeleteRoom({ room }: { room: Room }) {
   const rooms = useStore((s) => s.project.rooms);
   const { edit, say, pickRoom } = useStore.getState();
   return (
     <IconButton icon="trash" size={20} className="danger" label={`Delete ${room.name}`} disabled={rooms.length < 2} onClick={() => {
       edit((p) => { p.rooms = tidyHouse(p.rooms.filter((r) => r.id !== room.id)); p.combos = p.combos.filter((c) => c.roomId !== room.id); });
       pickRoom(rooms.find((r) => r.id !== room.id)!.id);
-      onDone?.();
       say(`Deleted ${room.name}.`, true);
     }} />
   );
 }
 
-export function RoomDialog({ room, onClose }: { room: Room; onClose: () => void }) {
-  const { openRoom, setPlanEdit } = useStore.getState();
-  return (
-    <Dialog title={room.name} onClose={onClose} footer={
-      <>
-        <DeleteRoom room={room} onDone={() => openRoom(useStore.getState().roomId)} />
-        <span className="spacer" />
-        <button className="btn" onClick={() => setPlanEdit(true, room.id)}><Icon name="plan" size={18} /> Edit on the plan</button>
-        <button className="btn primary" onClick={onClose}>Done</button>
-      </>
-    }>
-      <RoomForm room={room} />
-    </Dialog>
-  );
-}
+const ARROWS = { top: 'north', right: 'east', bottom: 'south', left: 'west' } as const;
 
 /** Everything about a room itself: its name, size, ceiling and areas. */
 export function RoomForm({ room }: { room: Room }) {
+  const places = usePlaces();
   const { edit } = useStore.getState();
   const catalog = useStore((s) => s.project.catalog);
   const lookup = useMemo(() => makeLookup(catalog), [catalog]);
@@ -110,7 +96,7 @@ export function RoomForm({ room }: { room: Room }) {
         <div className="nums wide">
         <div className="field"><span className="field-label">Shape</span><Segmented<Room['ceiling']['rise']>
           label="Ceiling shape" value={room.ceiling.rise}
-          options={[{ value: 'flat', label: 'Flat', icon: 'flat' }, { value: 'N', label: 'Rises toward the top of the plan', icon: 'north' }, { value: 'E', label: 'Rises toward the right of the plan', icon: 'east' }, { value: 'S', label: 'Rises toward the bottom of the plan', icon: 'south' }, { value: 'W', label: 'Rises toward the left of the plan', icon: 'west' }]}
+          options={[{ value: 'flat', label: 'Flat', icon: 'flat' }, ...SIDES.map((s) => ({ value: s, label: `Rises toward the ${places[s]} of the plan`, icon: ARROWS[places[s] as keyof typeof ARROWS] }))]}
           onChange={(v) => change((r) => { r.ceiling.rise = v; if (v !== 'flat' && r.ceiling.high <= r.ceiling.low) r.ceiling.high = r.ceiling.low + 18; }, 'rise')}
         /></div>
         <NumberField label={room.ceiling.rise === 'flat' ? 'Height' : 'Low side'} suffix="in." min={60} value={room.ceiling.low} required onChange={(n) => n && change((r) => { r.ceiling.low = n; if (r.ceiling.rise === 'flat') r.ceiling.high = n; }, 'low')} />

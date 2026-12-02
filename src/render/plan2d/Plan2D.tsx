@@ -9,7 +9,8 @@ import { Distances } from '../Distances';
 import type { RoomRendererProps } from '../RoomRenderer';
 import { topView } from '../shapes';
 import { Target } from '../Target';
-import { Compass, TurnHandle } from './PlanTools';
+import { turnBox } from '../turn';
+import { TurnHandle, WallLetters } from './PlanTools';
 
 /** Wall thickness, in inches. */
 export const T = 5;
@@ -112,22 +113,26 @@ export function PlanBody({ room, lookup, textures, interact }: Pick<RoomRenderer
 }
 
 /** Looking straight down, with the floor at true size. */
-export function Plan2D({ room, lookup, textures, interact, title, dims = true }: RoomRendererProps) {
+export function Plan2D({ room, lookup, textures, interact, title, dims = true, turn = 0 }: RoomRendererProps) {
   const { w, d } = room, M = marginOf(room), size = M * 0.3;
   const out = T + (M - T) / 2;
   const picked = interact && room.slots.find((s): s is ObjectSlot => s.kind === 'object' && s.id === interact.selectedId && isDrawn(s, lookup(s.optionId)));
+  const box = turnBox(-M, -M, w + M * 2, d + M * 2, turn);
+  const pageW = box.w - M * 2, pageH = box.h - M * 2;
   return (
-    <svg className="drawing" viewBox={`${-M} ${-M} ${w + M * 2} ${d + M * 2}`} role={interact ? 'group' : 'img'} aria-label={title ?? `${room.name}, floor plan`}>
-      <PlanBody room={room} lookup={lookup} textures={textures} interact={interact} />
+    <svg className="drawing" viewBox={box.viewBox} role={interact ? 'group' : 'img'} aria-label={title ?? `${room.name}, floor plan`}>
+      <g transform={box.transform}>
+        <PlanBody room={room} lookup={lookup} textures={textures} interact={interact} />
+        {interact && <WallLetters room={room} interact={interact} margin={M} wall={T} turn={turn} />}
+      </g>
       {dims && (
         <g fill={MUTED} fontSize={size} fontFamily="'Jost Variable', Futura, sans-serif" fontWeight={500} textAnchor={interact ? 'start' : 'middle'} pointerEvents="none">
-          <text x={w / 2 + (interact ? M * 0.42 : 0)} y={-out + size * 0.35}>{formatIn(w)}</text>
-          <text transform={`translate(${-out + size * 0.35} ${d / 2 - (interact ? M * 0.42 : 0)}) rotate(-90)`}>{formatIn(d)}</text>
+          <text x={box.x + box.w / 2 + (interact ? M * 0.42 : 0)} y={box.y + M - out + size * 0.35}>{formatIn(pageW)}</text>
+          <text transform={`translate(${box.x + M - out + size * 0.35} ${box.y + box.h / 2 - (interact ? M * 0.42 : 0)}) rotate(-90)`}>{formatIn(pageH)}</text>
         </g>
       )}
-      {interact && <Compass room={room} interact={interact} margin={M} wall={T} />}
-      {interact?.selectedId && <Distances lines={planDistances(room, interact.selectedId, lookup)} size={Math.max(4, Math.max(w, d) / 34)} />}
-      {picked && <TurnHandle room={room} slot={picked} lookup={lookup} interact={interact} margin={M} />}
+      {interact?.selectedId && <Distances lines={planDistances(room, interact.selectedId, lookup).map((l) => { const [x1, y1] = box.at(l.x1, l.y1), [x2, y2] = box.at(l.x2, l.y2); return { ...l, x1, y1, x2, y2 }; })} size={Math.max(4, Math.max(w, d) / 34)} />}
+      {picked && <g transform={box.transform}><TurnHandle room={room} slot={picked} lookup={lookup} interact={interact} margin={M} /></g>}
     </svg>
   );
 }

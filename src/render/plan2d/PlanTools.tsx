@@ -6,11 +6,12 @@ import { SIDES, type ObjectSlot, type Room } from '../../model/types';
 import { useNarrow } from '../../components/ui';
 import type { Interaction } from '../RoomRenderer';
 import { holdTouch } from '../touch';
+import { upright, type Turn } from '../turn';
 
 const INK = 'hsl(168, 70%, 22%)';
 
 /** The four directions, outside the walls. Choosing one turns you to face that wall. */
-export function Compass({ room, interact, margin, wall }: { room: Room; interact: Interaction; margin: number; wall: number }) {
+export function WallLetters({ room, interact, margin, wall, turn }: { room: Room; interact: Interaction; margin: number; wall: number; turn: Turn }) {
   const { w, d } = room, r = margin * 0.28, out = wall + (margin - wall) / 2;
   const at = { N: [w / 2, -out], E: [w + out, d / 2], S: [w / 2, d + out], W: [-out, d / 2] };
   // The whole strip beside a wall is the button, so it's easy to hit on a phone.
@@ -22,14 +23,14 @@ export function Compass({ room, interact, margin, wall }: { room: Room; interact
     <g data-ui fontFamily="'Jost Variable', Futura, sans-serif" fontWeight={600} fontSize={r * 1.25} textAnchor="middle">
       {SIDES.map((s) => (
         <g
-          key={s} className="compass" role="button" tabIndex={0} aria-label={`Face the ${wallName(s).toLowerCase()}`}
+          key={s} className="wall-letter" role="button" tabIndex={0} aria-label={`Face the ${wallName(s).toLowerCase()}`}
           onClick={(e) => { e.stopPropagation(); interact.onFace(s); }}
           onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); interact.onFace(s); } }}
         >
           <title>{`Face the ${wallName(s).toLowerCase()}`}</title>
           <rect {...strip[s]} fill="transparent" />
           <circle cx={at[s][0]} cy={at[s][1]} r={r} />
-          <text x={at[s][0]} y={at[s][1] + r * 0.44}>{s}</text>
+          <text x={at[s][0]} y={at[s][1] + r * 0.44} transform={upright(at[s][0], at[s][1], turn)}>{s}</text>
         </g>
       ))}
     </g>
@@ -51,7 +52,7 @@ export function TurnHandle({ room, slot, lookup, interact, margin }: { room: Roo
 
   const aim = (e: PointerEvent<SVGGElement>): ObjectSlot['rot'] => {
     const s = start.current!;
-    const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(e.currentTarget.ownerSVGElement!.getScreenCTM()!.inverse());
+    const p = new DOMPoint(e.clientX, e.clientY).matrixTransform((e.currentTarget.parentNode as SVGGElement).getScreenCTM()!.inverse());
     // The front of an object with its back to the north wall points down the page, at 90 degrees.
     const deg = (Math.atan2(p.y - s.cy, p.x - s.cx) * 180) / Math.PI - 90;
     return (((Math.round(deg / 90) * 90) % 360) + 360) % 360 as ObjectSlot['rot'];
