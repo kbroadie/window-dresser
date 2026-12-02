@@ -3,7 +3,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { makeLookup } from '../model/budget';
 import { alongOf, elevOf, frontOf, middle, mountOf, roomOf, shapeOf, thingSize, thingSolid } from '../model/things';
 import { walkSolids, walkTo, type Aim, type Measure } from '../model/place';
-import { ceilingAt, faces, formatIn, inShape, isFlat, middleOf, roomAt, roofAt, shapeBox, wallLine, type Solid } from '../model/structure';
+import { ceilingAt, faces, formatIn, inShape, isFlat, middleOf, roomAt, roofAt, shapeBox, wallBox, wallLine, type Solid } from '../model/structure';
 import { NORTH, ROOFS } from '../data/house';
 import { FIRST_SUN, moment, sunAt, toSun } from '../model/sun';
 import type { Lookup, Option, Project, Target, Textures, Thing } from '../model/types';
@@ -201,14 +201,14 @@ export class World {
     const seen = new Set<string>();
     for (const t of p.things) {
       seen.add(t.id);
-      const option = this.lookup(t.optionId), top = this.lookup(t.topId), size = thingSize(t, option), holes = this.holes(p, t, size), bays = this.bays(p, t, size), well = this.well(p, t, size), gap = this.gap(p, t);
+      const option = this.lookup(t.optionId), top = this.lookup(t.topId), size = thingSize(t, option), holes = this.holes(p, t, size), bays = this.bays(p, t, size), well = this.well(p, t, size), gap = this.gap(p, t), outer = this.outer(p, t);
       const shape = shapeOf(t), tall = shape === 'panel' ? Math.min(size.h, Math.max(1, (this.ceiling(t) ?? size.h + t.elev) - t.elev)) : size.h + (well?.up ?? 0), real = { ...size, w: shape === 'tubDoor' ? Math.min(size.w, this.tubOf(p, t)?.w ?? size.w) : size.w, h: tall };
       const look = (o?: Option) => o && [o.id, o.name, o.swatch, o.gen, o.textureId, o.textureWidthIn, o.textureHeightIn, o.textureMode, o.halfDrop, o.sizeIn, o.isNone, o.look, this.files.state(o.look), o.textureId ? this.textures[o.textureId]?.src.length : 0];
-      const key = JSON.stringify([t.category, real, t.repeat, t.flip, t.corner, t.leg, look(option), look(top), holes, bays, well, gap]);
+      const key = JSON.stringify([t.category, real, t.repeat, t.flip, t.corner, t.leg, t.now, look(option), look(top), holes, bays, well, gap, outer]);
       let b = this.things.get(t.id);
       if (!b || b.key !== key) {
         if (b) discard(b.node);
-        const node = buildThing(t, real, { mats: this.mats, files: this.files, textures: this.textures, lookup: this.lookup, option, top, holes, bays, well, gap });
+        const node = buildThing(t, real, { mats: this.mats, files: this.files, textures: this.textures, lookup: this.lookup, option, top, holes, bays, well, gap, outer });
         node.userData.target = { kind: 'thing', id: t.id } satisfies Target;
         this.thingGroup.add(node);
         this.things.set(t.id, b = { thing: t, key, node });
@@ -241,6 +241,14 @@ export class World {
     if (!tub || (shape === 'trim' && (t.rot - tub.rot) % 180 === 0)) return 0;
     const s = shape === 'surround' ? t : p.things.find((x) => x.on === t.on && shapeOf(x) === 'surround'), left = s ? (thingSize(s, this.lookup(s.optionId)).w - tub.w) / 2 : 0;
     return left > 0.4 && left < 4 ? left : 0;
+  }
+
+  /** A cooler has a box outside when it is on an outside wall. */
+  private outer(p: Project, t: Thing): number {
+    if (shapeOf(t) !== 'cooler') return 0;
+    const f = frontOf(t.rot), x = t.x - f.x, y = t.y - f.y, wall = p.walls.find((w) => { const b = wallBox(w, p.walls); return x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1; });
+    const past = wall && roomAt(p.rooms, t.x - f.x * (wall.t + 2), t.y - f.y * (wall.t + 2));
+    return wall && (!past || past.sky) ? wall.t : 0;
   }
 
   /** How a skylight's shaft meets the ceiling: how far it has to go past a lowered one, and the slope along and across it. */
@@ -444,7 +452,7 @@ export class World {
     const p = this.project;
     if (!p) return;
     let at: [number, number, number] | undefined, room: string | undefined;
-    if (t.kind === 'thing') { const b = this.things.get(t.id); if (b) { const c = new THREE.Box3().setFromObject(b.node).getCenter(new THREE.Vector3()); at = [c.x, c.z, c.y]; room = roomOf(p, b.thing, this.lookup); } }
+    if (t.kind === 'thing') { const b = this.things.get(t.id); if (b) { const c = thingSolid(p, b.thing, this.lookup); at = [(c.x0 + c.x1) / 2, (c.y0 + c.y1) / 2, (c.z0 + c.z1) / 2]; room = roomOf(p, b.thing, this.lookup); } }
     else if (t.kind === 'opening') { const o = p.openings.find((q) => q.id === t.id), w = p.walls.find((q) => q.id === o?.wall); if (o && w) at = isFlat(w) ? [o.at + o.w / 2, w.a[1], o.sill + o.h / 2] : [w.a[0], o.at + o.w / 2, o.sill + o.h / 2]; }
     else if (t.kind === 'wall') { const f = faces(p).find((q) => q.id === t.face && q.room === t.room); if (f) { const s = f.strips.reduce((m, q) => (q.c1 - q.c0 > m.c1 - m.c0 ? q : m)), c = (s.c0 + s.c1) / 2; at = isFlat(f.wall) ? [c, f.at, 50] : [f.at, c, 50]; } room = t.room; }
     else { const r = p.rooms.find((q) => q.id === t.room); if (r?.shape.length) at = [...middleOf(p, r), t.kind === 'floor' ? 0 : 96]; room = t.room; }

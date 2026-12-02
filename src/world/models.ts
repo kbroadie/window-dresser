@@ -23,6 +23,8 @@ export interface Stuff {
   well?: Well;
   /** Between a tub and the walls at its ends. */
   gap: number;
+  /** How thick the wall behind it is when the other side is outdoors. Otherwise 0. */
+  outer: number;
 }
 
 /** How far up a skylight's shaft goes past a lowered ceiling, and how much the ceiling rises for every inch along and across it. */
@@ -33,7 +35,7 @@ const PORCELAIN = 'hsl(45, 18%, 95%)', CHROME = 'hsl(205, 5%, 78%)', STEEL = 'hs
 /** What is there today, by shape. */
 const TODAY: Partial<Record<Shape, string>> = {
   vanity: 'hsl(19, 36%, 34%)', cabinetBase: 'hsl(40, 16%, 88%)', cabinetUpper: 'hsl(40, 16%, 88%)', cabinetTall: 'hsl(40, 16%, 88%)', ledge: 'hsl(38, 18%, 84%)', fridge: 'hsl(45, 8%, 92%)', range: 'hsl(45, 8%, 92%)', hood: 'hsl(45, 8%, 92%)', microwave: 'hsl(45, 12%, 92%)', dishwasher: 'hsl(215, 6%, 12%)',
-  faucet: CHROME, trim: CHROME, mirror: CHROME, sconce: CHROME, sink: PORCELAIN, ceilingFan: 'hsl(40, 12%, 90%)', ceilingLight: 'hsl(45, 12%, 94%)', surround: 'hsl(40, 14%, 90%)', towelBar: CHROME, paperHolder: CHROME, vent: 'hsl(48, 16%, 74%)',
+  faucet: CHROME, trim: CHROME, mirror: CHROME, sconce: CHROME, sink: PORCELAIN, ceilingFan: 'hsl(40, 12%, 90%)', ceilingLight: 'hsl(45, 12%, 94%)', surround: 'hsl(40, 14%, 90%)', towelBar: CHROME, paperHolder: CHROME, vent: 'hsl(48, 16%, 74%)', cooler: 'hsl(43, 24%, 75%)',
 };
 const METAL = new Set<Shape>(['faucet', 'trim', 'sconce', 'towelBar', 'paperHolder', 'floorLamp', 'ceilingLight']);
 
@@ -61,7 +63,7 @@ export function buildThing(t: Thing, size: { w: number; d: number; h: number }, 
   return out;
 }
 
-function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mats, textures, option, top, holes, bays, well, gap }: Stuff): THREE.Group {
+function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mats, textures, option, top, holes, bays, well, gap, outer }: Stuff): THREE.Group {
   const k = new Kit(), shape = shapeOf(t), color = option?.swatch ?? t.now ?? TODAY[shape] ?? PORCELAIN;
   if (option?.isNone) return new THREE.Group();
   const flat = (c: string, rough = 0.55, metal = 0) => mats.flat(c, rough, metal), both = { side: THREE.DoubleSide };
@@ -193,6 +195,29 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
         const x = s * (each / 2 + 0.4), n = Math.max(3, Math.round(each / 0.6));
         k.box(dark, each, h - 2.6, 0.05, x, 1.3, d + 0.01);
         for (let i = 0; i < n; i++) k.box(face, 0.2, h - 2.6, 0.25, x - each / 2 + (i + 0.5) * (each / n), 1.3, d + 0.1);
+      }
+      break;
+    }
+    case 'cooler': {
+      // A plain panel with a long handle, over a thin metal sleeve.
+      k.box(steel, w - 1, 0.5, 0.6, 0, 0, 0.3).soft(body, w, h - 0.5, d, 0, 0.5, d / 2, 0.5);
+      const long = w * 0.76, low = h * 0.3, tall = h * 0.11, x = -w / 2 + w * 0.04 + long / 2;
+      k.slabUp(deeper, long, tall, 0.04, x, low, d, tall / 2).slabUp(body, long - 0.4, tall - 0.4, 0.3, x, low + 0.2, d, tall / 2 - 0.2).box(deeper, w * 0.13, tall * 0.5, 0.06, -w / 2 + w * 0.12, low + tall * 0.25, d + 0.3);
+      if (!outer) break;
+      // The box outside, with slats on three sides. It hangs lower than the panel and a little to the right of it.
+      const W = 36, H = 44, D = 29, X = 4.5, Y = 19.3 - H, back = -outer, shell = flat(option ? color : 'hsl(52, 20%, 83%)', 0.5), slats = flat(option ? shade(color, -6) : 'hsl(38, 14%, 72%)', 0.6), inside = flat('hsl(34, 8%, 30%)', 0.9);
+      k.soft(shell, W, 5, D, X, Y, back - D / 2, 0.8).soft(shell, W, 3.5, D, X, Y + H - 3.5, back - D / 2, 0.8).box(inside, W - 2.4, H - 8, D - 1.4, X, Y + 4.8, back - (D - 1.4) / 2);
+      for (const s of [-1, 1]) k.box(shell, 2.4, H - 8, 2.4, X + s * (W / 2 - 1.3), Y + 4.8, back - D + 1.3).box(shell, 1.2, H - 8, 1.5, X + s * (W / 2 - 0.7), Y + 4.8, back - 0.75);
+      const y0 = Y + 5, y1 = Y + H - 3.5, n = Math.round((y1 - y0 - 5) / 1.1);
+      for (let i = 0; i <= n; i++) {
+        const y = y0 + 2.2 + i * 1.1;
+        k.box(slats, W - 5, 0.6, 0.5, X, y, back - D + 0.75);
+        for (const s of [-1, 1]) k.box(slats, 0.5, 0.6, D - 4, X + s * (W / 2 - 0.95), y, back - D / 2 + 0.4);
+      }
+      for (const y of [y0, y1 - 2.2]) { k.box(slats, W - 5, 2.2, 0.6, X, y, back - D + 0.75); for (const s of [-1, 1]) k.box(slats, 0.6, 2.2, D - 4, X + s * (W / 2 - 0.95), y, back - D / 2 + 0.4); }
+      for (let i = 0; i <= 5; i++) {
+        k.box(slats, i % 5 ? 0.7 : 1.4, y1 - y0, 0.6, X + (i / 5 - 0.5) * (W - 6), y0, back - D + 0.72);
+        for (const s of [-1, 1]) k.box(slats, 0.6, y1 - y0, i % 5 ? 0.7 : 1.4, X + s * (W / 2 - 0.92), y0, back - D / 2 + 0.4 + (i / 5 - 0.5) * (D - 5));
       }
       break;
     }

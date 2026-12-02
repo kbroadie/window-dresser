@@ -413,9 +413,9 @@ export class HouseView {
     // The edge of the slab, under the walls.
     const k = new Kit(), slab = mats.flat('hsl(36, 7%, 74%)', 0.9);
     for (const [x0, x1, z0, z1] of [[0.3, 553.7, 0.3, 354.9], [-16.7, 118.7, 345, 356.2], [331.3, 701, 345, 357.9]] as const) k.box(slab, x1 - x0, 4, z1 - z0, (x0 + x1) / 2, -4.06, (z0 + z1) / 2);
-    // A cooler and a compressor, so the outside doesn't look unfinished.
-    const  box = mats.flat('hsl(42, 10%, 82%)', 0.6), dark = mats.flat('hsl(210, 4%, 34%)', 0.7);
-    k.box(box, 30, 32, 34, -15, 72, 281).box(dark, 0.4, 26, 28, -30.2, 75, 281).box(box, 38, 30, 34, 593, -0.5, -31).box(dark, 34, 0.4, 30, 593, 29.6, -31);
+    // A compressor, so the outside doesn't look unfinished.
+    const box = mats.flat('hsl(42, 10%, 82%)', 0.6), dark = mats.flat('hsl(210, 4%, 34%)', 0.7);
+    k.box(box, 38, 30, 34, 593, -0.5, -31).box(dark, 34, 0.4, 30, 593, 29.6, -31);
     // Shrubs along the front and back.
     for (const [x, z, r] of [[40, 404, 17], [72, 398, 13], [352, 370, 11], [392, 370, 12], [473, 370, 12], [618, 370, 13], [-70, 120, 24], [160, -90, 22], [700, -110, 30], [520, -150, 26]] as const) for (let i = 0; i < 3; i++) k.ball(mats.flat(['hsl(96, 18%, 36%)', 'hsl(104, 20%, 30%)', 'hsl(88, 20%, 40%)'][i], 1), r * 0.8, r * 0.7, r * 0.8, x + (i - 1) * r * 0.6, r * 0.5 - 4 + i * 2, z + ((i * 7) % 3) * 4);
     this.yard.add(k.build());

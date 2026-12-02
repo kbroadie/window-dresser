@@ -11,7 +11,7 @@ import type { Combo, House, NowFloor, Opening, OpeningKind, Pt, Room, RoomType, 
 export const NORTH = 180;
 
 /** Goes up when the house is measured again, so saved projects can be brought up to date. */
-export const PLAN = 5;
+export const PLAN = 6;
 
 const wall = (id: string, x0: number, y0: number, x1: number, y1: number, t = 5.5, h?: number): Wall =>
   ({ id, a: [x0, y0], b: [x1, y1], t, ...(h ? { h } : {}) });
@@ -170,6 +170,8 @@ const THINGS: Thing[] = [
   // Laundry
   thing('Washer', 572, 32.75, 0, { id: 'washer' }), thing('Dryer', 604, 32.75, 0, { id: 'dryer' }), light('laundry', 588, 70),
   // Everywhere else
+  // The top is 23.5 below the ceiling.
+  thing('Evaporative cooler', 5.5, 286.5, 270, { id: 'living-cooler', elev: 68.75 }),
   thing('Ceiling fan', 490, 256, 0, { id: 'family-fan' }), thing('Air vent', 417.25, 217.25, 0, { id: 'family-vent', size: { w: 18.5, d: 0.6, h: 9 }, elev: 88 }),
   thing('Sconces', 299, 141.75, 0, { id: 'hallway-sconce', size: { w: 4.5, d: 4.5, h: 7.5 }, elev: 70 }), light('primary-bedroom', 473, 92), light('bedroom-2', 72, 92), light('bedroom-3', 228, 68),
 ];

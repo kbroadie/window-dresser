@@ -200,6 +200,13 @@ describe('saving and sharing', () => {
       expect(byId(p.things)).toEqual(byId(now.things));
       expect(p.rooms.find((r) => r.id === 'primary-bath')!.cover).toEqual({});
     });
+    it('adds the cooler to a house saved before it was drawn, and keeps what was changed', () => {
+      const old = { ...defaultProject(), ...houseAt(5), plan: 5 }, now = defaultProject();
+      old.things.find((t) => t.id === 'fridge')!.x += 6;
+      const p = raw(old);
+      expect(byId(p.things)).toEqual(byId(now.things.map((t) => (t.id === 'fridge' ? { ...t, x: t.x + 6 } : t))));
+      expect(p.things.find((t) => t.id === 'living-cooler')).toMatchObject({ size: { w: 22, h: 15 }, rot: 270 });
+    });
   });
   it('shares the whole house, including products of your own but not your photos', () => {
     const p = defaultProject();
