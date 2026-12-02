@@ -32,10 +32,10 @@ const PORCELAIN = 'hsl(45, 18%, 95%)', CHROME = 'hsl(205, 5%, 78%)', STEEL = 'hs
 
 /** What is there today, by shape. */
 const TODAY: Partial<Record<Shape, string>> = {
-  vanity: 'hsl(35, 22%, 82%)', cabinetBase: 'hsl(40, 16%, 88%)', cabinetUpper: 'hsl(40, 16%, 88%)', cabinetTall: 'hsl(40, 16%, 88%)', ledge: 'hsl(38, 18%, 84%)', fridge: 'hsl(45, 8%, 92%)', range: 'hsl(45, 8%, 92%)', hood: 'hsl(45, 8%, 92%)', microwave: 'hsl(45, 12%, 92%)', dishwasher: 'hsl(215, 6%, 12%)',
-  faucet: CHROME, trim: CHROME, mirror: CHROME, sconce: CHROME, sink: PORCELAIN, ceilingFan: 'hsl(40, 12%, 90%)', ceilingLight: 'hsl(45, 12%, 94%)', surround: 'hsl(40, 14%, 90%)',
+  vanity: 'hsl(19, 36%, 34%)', cabinetBase: 'hsl(40, 16%, 88%)', cabinetUpper: 'hsl(40, 16%, 88%)', cabinetTall: 'hsl(40, 16%, 88%)', ledge: 'hsl(38, 18%, 84%)', fridge: 'hsl(45, 8%, 92%)', range: 'hsl(45, 8%, 92%)', hood: 'hsl(45, 8%, 92%)', microwave: 'hsl(45, 12%, 92%)', dishwasher: 'hsl(215, 6%, 12%)',
+  faucet: CHROME, trim: CHROME, mirror: CHROME, sconce: CHROME, sink: PORCELAIN, ceilingFan: 'hsl(40, 12%, 90%)', ceilingLight: 'hsl(45, 12%, 94%)', surround: 'hsl(40, 14%, 90%)', towelBar: CHROME, paperHolder: CHROME, vent: 'hsl(48, 16%, 74%)',
 };
-const METAL = new Set<Shape>(['faucet', 'trim', 'sconce', 'floorLamp', 'ceilingLight']);
+const METAL = new Set<Shape>(['faucet', 'trim', 'sconce', 'towelBar', 'paperHolder', 'floorLamp', 'ceilingLight']);
 
 /** Doors or drawers across a width, each close to a target size. */
 const across = (w: number, target: number) => { const n = Math.max(1, Math.round(w / target)), each = w / n; return Array.from({ length: n }, (_, i) => ({ x: -w / 2 + each * (i + 0.5), w: each, i, n })); };
@@ -90,11 +90,16 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
       break;
     }
     case 'vanity': {
-      const foot = Math.min(6, h * 0.18), slab = 1.2, ch = h - foot - slab, cw = w - 1, cd = d - 1;
+      // What is there now stands on the floor, with a plain panel over the doors.
+      const foot = option ? Math.min(6, h * 0.18) : 3.5, strip = option ? 0 : 5, slab = 1.2, ch = h - foot - slab, cw = w - 1, cd = d - 1;
       const basin: Hole = holes[0] ?? { x: 0, z: d * 0.54, w: Math.min(17, w * 0.62), d: Math.min(12, d * 0.58), r: 5 };
       carcass(cw, ch, cd - 0.8, foot);
-      for (const c of across(cw - 1, 14)) { front(c.x, foot + 0.6, c.w, ch - 1.2, cd - 0.8); pull(c.x + (c.n === 1 || c.i < c.n / 2 ? 1 : -1) * (c.w / 2 - 1.8), foot + ch * 0.68, cd - 0.8); }
-      for (const x of [-cw / 2 + 2, cw / 2 - 2]) for (const z of [2, cd - 2.5]) splayed(x, z, foot, 0.6);
+      for (const c of across(cw - 1, 14)) {
+        const x = c.x + (c.n === 1 || c.i < c.n / 2 ? 1 : -1) * (c.w / 2 - 1.8), y = foot + (ch - strip) * 0.68;
+        front(c.x, foot + 0.6, c.w, ch - strip - 1.2, cd - 0.8);
+        if (option) pull(x, y, cd - 0.8); else k.rod(chrome, 0.25, [x, y, cd - 0.2], [x, y, cd + 0.8]).ball(chrome, 0.65, 0.65, 0.45, x, y, cd + 1);
+      }
+      if (strip) { front(0, foot + ch - strip - 0.3, cw - 1, strip, cd - 0.8); k.box(dark, cw, foot, cd - 3, 0, 0, (cd - 3) / 2); } else for (const x of [-cw / 2 + 2, cw / 2 - 2]) for (const z of [2, cd - 2.5]) splayed(x, z, foot, 0.6);
       k.slab(counter ?? white, w, slab, d, 0, h - slab, d / 2, 0.3, [basin]).bowl(white, basin, h - 0.05, 5.5);
       k.box(counter ?? white, w, 2.6, 0.7, 0, h, 0.35).post(chrome, 0.8, 0.8, 0.15, basin.x, h - 5.5, basin.z);
       break;
@@ -146,6 +151,16 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
       break;
     }
     case 'sconce': {
+      if (!option && w > 10) {
+        // Two glass bells on arms that curve out from an oval plate.
+        k.add(chrome, new THREE.CylinderGeometry(1, 1, 0.7, 32).rotateX(Math.PI / 2).scale(2.1, h * 0.36, 1).translate(0, h * 0.55, 0.35));
+        for (const s of [-1, 1]) {
+          const x = s * (w / 2 - 2.9), z = d - 3, y = h * 0.66;
+          k.pipe(chrome, 0.25, [[s * 0.4, h * 0.6, 0.6], [x * 0.5, h - 0.3, z * 0.7], [x * 0.9, h - 0.4, z], [x, y, z]]).post(chrome, 1.1, 1.3, 1.4, x, y - 0.6, z);
+          k.turned(mats.glow(), [[1.2, y - 0.4], [1.6, y - 1.6], [1.9, y - 3.6], [2.8, 0]], x, 0, z, 1);
+        }
+        break;
+      }
       if (!option) {
         // A white glass tube on a small plate.
         const r = Math.min(w, d - 0.6) / 2;
@@ -155,6 +170,30 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
       k.rod(face, Math.min(2.4, w * 0.35), [0, h * 0.4, 0], [0, h * 0.4, 0.7]).rod(face, 0.35, [0, h * 0.4, 0.5], [0, h * 0.4, d * 0.55]).post(face, 0.9, 0.9, 1, 0, h * 0.34, d * 0.55);
       if (w > 14) for (const x of [-w * 0.35, 0, w * 0.35]) k.ball(mats.glow(), 2.3, 2.3, 2.3, x, h * 0.6, d * 0.55).rod(face, 0.4, [-w * 0.35, h * 0.4, d * 0.55], [w * 0.35, h * 0.4, d * 0.55]);
       else k.ball(mats.glow(), w * 0.42, Math.min(h * 0.3, w * 0.5), w * 0.42, 0, h * 0.64, d * 0.55);
+      break;
+    }
+    case 'towelBar': {
+      const y = h / 2;
+      for (const s of [-1, 1]) k.box(face, 2, 2, 0.4, s * (w / 2 - 1), y - 1, 0.2).box(face, 1, 1, d - 0.3, s * (w / 2 - 1), y - 0.5, (d - 0.3) / 2);
+      k.box(face, w - 2, 0.7, 0.7, 0, y - 0.35, d - 0.7);
+      break;
+    }
+    case 'paperHolder': {
+      const r = Math.min(2, h * 0.34), z = Math.max(r * 0.6, d - r), y = h * 0.46;
+      k.box(face, w, h, 0.3, 0, 0, 0.15).box(dark, w - 1.4, h - 1.6, 0.1, 0, 0.8, 0.32);
+      for (const s of [-1, 1]) k.box(face, 0.4, 1.4, z + 0.5, s * (w / 2 - 0.6), y - 0.7, (z + 0.5) / 2);
+      k.rod(flat('hsl(45, 10%, 95%)', 0.95), r, [-w / 2 + 1, y, z], [w / 2 - 1, y, z]);
+      break;
+    }
+    case 'vent': {
+      // Two sets of slats with a bar between them.
+      k.box(face, w, h, d, 0, 0, d / 2);
+      const each = (w - 3.4) / 2;
+      for (const s of [-1, 1]) {
+        const x = s * (each / 2 + 0.4), n = Math.max(3, Math.round(each / 0.6));
+        k.box(dark, each, h - 2.6, 0.05, x, 1.3, d + 0.01);
+        for (let i = 0; i < n; i++) k.box(face, 0.2, h - 2.6, 0.25, x - each / 2 + (i + 0.5) * (each / n), 1.3, d + 0.1);
+      }
       break;
     }
     case 'fan': {

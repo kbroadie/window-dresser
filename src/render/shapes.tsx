@@ -139,6 +139,12 @@ export function frontView(shape: Shape, w: number, h: number, look: Look): React
     }
     case 'skylight':
       return <><rect width={w} height={h} rx={1} fill={color} {...line} /><rect x={1.5} y={1.5} width={w - 3} height={h - 3} rx={Math.min(w, h) * 0.18} fill="hsl(200, 52%, 82%)" {...soft} /><path d={`M${w * 0.24} ${h * 0.4}L${w * 0.44} ${h * 0.2}`} stroke={WHITE} strokeWidth={1} strokeLinecap="round" /></>;
+    case 'towelBar':
+      return <><rect x={1} y={h * 0.3} width={w - 2} height={h * 0.4} fill={color} {...line} /><rect width={h} height={h} rx={0.2} fill={color} {...line} /><rect x={w - h} width={h} height={h} rx={0.2} fill={color} {...line} /></>;
+    case 'paperHolder':
+      return <><rect width={w} height={h} rx={0.4} fill={color} {...line} /><rect x={w * 0.14} y={h * 0.2} width={w * 0.72} height={h * 0.7} rx={0.3} fill={WHITE} {...soft} /></>;
+    case 'vent':
+      return <><rect width={w} height={h} rx={0.3} fill={color} {...line} /><path d={Array.from({ length: Math.floor((w - 3) / 0.7) }, (_, i) => `M${1.6 + i * 0.7} ${h * 0.2}V${h * 0.8}`).join('')} stroke={LINE} strokeWidth={0.3} /></>;
     case 'fan':
       return <rect width={w} height={h} rx={h * 0.45} fill={color} {...line} />;
     case 'cabinetBase': {

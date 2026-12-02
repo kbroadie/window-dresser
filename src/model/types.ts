@@ -116,7 +116,7 @@ export interface Cover {
 export type Mount = 'floor' | 'wall' | 'ceiling' | 'top';
 
 export type Shape =
-  | 'toilet' | 'vanity' | 'tub' | 'tubDoor' | 'surround' | 'panel' | 'trim' | 'faucet' | 'mirror' | 'sconce' | 'fan' | 'skylight'
+  | 'toilet' | 'vanity' | 'tub' | 'tubDoor' | 'surround' | 'panel' | 'trim' | 'faucet' | 'mirror' | 'sconce' | 'fan' | 'skylight' | 'towelBar' | 'paperHolder' | 'vent'
   | 'cabinetBase' | 'cabinetUpper' | 'cabinetTall' | 'sink' | 'fridge' | 'range' | 'hood' | 'microwave' | 'dishwasher'
   | 'washer' | 'dryer' | 'ceilingFan' | 'ceilingLight' | 'ledge' | 'box'
   | 'sofa' | 'armchair' | 'coffeeTable' | 'diningTable' | 'chair' | 'bed' | 'nightstand' | 'dresser' | 'bookcase' | 'desk'

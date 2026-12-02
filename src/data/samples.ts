@@ -76,6 +76,7 @@ export const SAMPLES: Option[] = [
   sized('Mirror', 'Round mirror', BRASS, 24, 1.5, 24), sized('Mirror', 'Tall mirror', BLACK, 22, 1.5, 32),
   sized('Tub/shower trim', 'Chrome trim', STEEL, 8, 6, 56), sized('Tub door', 'Glass tub door', 'hsl(183, 38%, 90%)', 60, 2, 58), sized('Sink faucet', 'Chrome faucet', STEEL, 6, 6, 7), sized('Kitchen faucet', 'Brass faucet', BRASS, 9, 8, 15),
   sized('Sconces', 'Globe sconce', BRASS, 6, 7, 9), sized('Exhaust fan', 'White fan', 'hsl(0, 0%, 98%)', 13, 13, 2),
+  sized('Towel bar', 'Chrome towel bar', STEEL, 18, 3, 2), sized('Towel bar', 'Brass towel bar', BRASS, 24, 3, 2), sized('Toilet paper holder', 'Chrome holder', STEEL, 6.5, 3, 6), sized('Toilet paper holder', 'Brass holder', BRASS, 6.5, 3, 6), sized('Air vent', 'White vent', 'hsl(0, 0%, 97%)', 11.5, 0.6, 8),
   sized('Ceiling light', 'Globe pendant', BRASS, 14, 14, 20), sized('Ceiling light', 'Flush light', WHITE, 14, 14, 5), sized('Ceiling light', 'Saucer pendant', 'hsl(44, 40%, 92%)', 24, 24, 24), sized('Ceiling fan', 'Walnut fan', WALNUT, 52, 52, 14), sized('Ceiling fan', 'White fan', WHITE, 48, 48, 12),
   sized('Base cabinets', 'Walnut base cabinets', WALNUT, 36, 24, 36, walnut), sized('Base cabinets', 'Sage base cabinets', 'hsl(108, 13%, 56%)', 36, 24, 36), sized('Base cabinets', 'White base cabinets', WHITE, 36, 24, 36),
   sized('Upper cabinets', 'Walnut upper cabinets', WALNUT, 36, 12, 30, walnut), sized('Upper cabinets', 'Sage upper cabinets', 'hsl(108, 13%, 56%)', 36, 12, 30), sized('Upper cabinets', 'White upper cabinets', WHITE, 36, 12, 30),

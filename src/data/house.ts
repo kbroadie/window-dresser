@@ -11,7 +11,7 @@ import type { House, NowFloor, Opening, OpeningKind, Pt, Room, RoomType, Thing, 
 export const NORTH = 180;
 
 /** Goes up when the house is measured again, so saved projects can be brought up to date. */
-export const PLAN = 3;
+export const PLAN = 4;
 
 const wall = (id: string, x0: number, y0: number, x1: number, y1: number, t = 5.5, h?: number): Wall =>
   ({ id, a: [x0, y0], b: [x1, y1], t, ...(h ? { h } : {}) });
@@ -54,7 +54,7 @@ const high = [[123, 217], [221, 289], [293, 328], [333, 401], [405, 475], [479, 
 const OPENINGS: Opening[] = [
   open('end-window', 'back', 'window', 67, 135, 47.5, { sill: 31.5 }),
   open('back-slider', 'back', 'slider', 200, 268, 78.5),
-  open('bath-back-door', 'back', 'door', 358.75, 388.75, 78.5, { hinge: 'lo', swing: '-' }),
+  open('bath-back-door', 'back', 'door', 357, 387, 78.5, { hinge: 'lo', swing: '-' }),
   open('primary-window', 'back', 'window', 402, 494, 47.5, { sill: 31.5 }),
   open('front-window-1', 'front', 'window', 123, 217, 73, { sill: 6.5, rail: 24 }),
   open('front-window-2', 'front', 'window', 221, 268, 73, { sill: 6.5, rail: 24 }),
@@ -65,12 +65,12 @@ const OPENINGS: Opening[] = [
   open('bedroom-2-door', 'hall-end', 'door', 146, 176, 80, { hinge: 'hi', swing: '-' }),
   open('bedroom-3-door', 'hall-back', 'door', 182.5, 212.5, 80, { hinge: 'lo', swing: '-' }),
   open('hall-bath-door', 'hall-back', 'door', 330, 358, 80, { hinge: 'hi', swing: '-' }),
-  open('primary-bath-door', 'bath-3', 'door', 9, 37, 80, { hinge: 'lo', swing: '+' }),
+  open('primary-bath-door', 'bath-3', 'door', 11, 39, 80, { hinge: 'lo', swing: '+' }),
   open('primary-door', 'hall-west', 'door', 145, 177, 80, { hinge: 'hi', swing: '+' }),
   open('closet-2-door', 'closet-1', 'closet', 11, 66, 80, { swing: '-' }),
   open('closet-3-door', 'closet-2', 'closet', 77, 127, 80, { swing: '+' }),
   open('furnace-door', 'kitchen-hall', 'closet', 279, 319, 80, { swing: '-' }),
-  open('linen-door', 'hall-west', 'closet', 187, 209, 80, { swing: '-' }),
+  open('linen-door', 'hall-west', 'door', 188.5, 206.5, 80, { hinge: 'hi', swing: '-' }),
   open('primary-closet-door', 'closet-5', 'closet', 475, 546, 80, { swing: '-' }),
   open('hall-opening', 'living-back', 'cased', 233.25, 267.25, 84),
   open('passage-opening', 'passage', 'cased', 398, 437, 84),
@@ -111,7 +111,7 @@ export function thing(category: string, x: number, y: number, rot = 0, more: Par
 
 const cut = (w: number, d: number, h: number): Partial<Thing> => ({ size: { w, d, h }, custom: true });
 
-/** Both tubs are the same. They fill the end of a room that is 60 in. across, less what is on the walls. */
+/** Both tubs are the same. They fill the end of a room that is 60 in. across, less what is on the walls. The panels around the one there now stop below the curtain rod. */
 const TUB = { w: 58, d: 28, h: 16 }, AROUND = { w: 60, d: 28, h: 80 };
 
 const light = (room: string, x: number, y: number) => thing('Ceiling light', x, y - 8, 0, { id: `${room}-light` });
@@ -123,22 +123,28 @@ const THINGS: Thing[] = [
   thing('Tub/shower trim', 307.25, 5.5, 0, { id: 'primary-trim', on: 'primary-tub', optionId: 'trim-moen-align' }),
   thing('Tub door', 319.25, 35.5, 270, { id: 'primary-tub-door', on: 'primary-tub', optionId: 'door-esstdg' }),
   thing(WALL_AREA, 343, 65.5, 180, { id: 'primary-accent', optionId: 'wallpaper-cassava', size: { w: 38, d: 0.25, h: 120 }, custom: true }),
-  thing('Toilet', 345, 65.5, 180, { id: 'primary-toilet', optionId: 'toilet-cadet3' }),
+  thing('Toilet', 342, 65.5, 180, { id: 'primary-toilet', optionId: 'toilet-cadet3' }),
   thing('Vanity', 377, 65.5, 180, { id: 'primary-vanity', optionId: 'vanity-tcyo-30' }),
   thing('Sink faucet', 377, 62.5, 180, { id: 'primary-faucet', on: 'primary-vanity', optionId: 'faucet-homemystique' }),
   thing('Mirror', 377, 65.5, 180, { id: 'primary-mirror', on: 'primary-vanity', elev: 43, optionId: 'mirror-adrinfly' }),
   thing('Sconces', 377, 65.5, 180, { id: 'primary-sconces', on: 'primary-vanity', elev: 70, repeat: { count: 2, spacing: 15 }, optionId: 'sconce-matrix' }),
+  thing('Towel bar', 337, 5.5, 0, { id: 'primary-towel-bar', size: { w: 26, d: 3, h: 2 }, elev: 46 }),
+  thing('Toilet paper holder', 357, 65.5, 180, { id: 'primary-paper' }),
   thing('Exhaust fan', 339, 25, 0, { id: 'primary-fan', optionId: 'fan-broan' }),
   // Hall bath
   thing('Tub', 392.25, 106.25, 90, { id: 'hall-tub', size: TUB }),
-  thing('Tub surround', 392.25, 106.25, 90, { id: 'hall-surround', on: 'hall-tub', size: AROUND }),
+  thing('Tub surround', 392.25, 106.25, 90, { id: 'hall-surround', on: 'hall-tub', size: { ...AROUND, h: 54.5 } }),
   thing('Tub/shower trim', 378.25, 76.25, 0, { id: 'hall-trim', on: 'hall-tub' }),
   thing('Toilet', 293.25, 91.25, 270, { id: 'hall-toilet' }),
-  thing('Vanity', 293.25, 124.25, 270, { id: 'hall-vanity', size: { w: 24, d: 19, h: 33 } }),
-  thing('Sink faucet', 296.25, 124.25, 270, { id: 'hall-faucet', on: 'hall-vanity', elev: 33 }),
-  thing('Mirror', 302, 136.25, 180, { id: 'hall-mirror', size: { w: 16, d: 1.5, h: 26 }, elev: 45 }),
-  thing('Sconces', 293.25, 124.25, 270, { id: 'hall-sconce', on: 'hall-vanity', elev: 73 }),
+  thing('Vanity', 293.25, 121.25, 270, { id: 'hall-vanity', size: { w: 30, d: 19, h: 31 } }),
+  thing('Sink faucet', 296.25, 121.25, 270, { id: 'hall-faucet', on: 'hall-vanity', elev: 31 }),
+  thing('Mirror', 302, 136.25, 180, { id: 'hall-mirror', name: 'Medicine cabinet', size: { w: 16, d: 1.5, h: 26 }, elev: 42 }),
+  thing('Mirror', 293.25, 121.75, 270, { id: 'hall-wide-mirror', on: 'hall-vanity', size: { w: 28, d: 0.5, h: 26 }, elev: 42 }),
+  thing('Sconces', 293.25, 118, 270, { id: 'hall-sconce', name: 'Vanity light', on: 'hall-vanity', size: { w: 14, d: 7, h: 9 }, elev: 72 }),
   thing('Exhaust fan', 320.5, 106.875, 0, { id: 'hall-fan', size: { w: 10.75, d: 10.75, h: 2 } }),
+  thing('Towel bar', 331.25, 76.25, 0, { id: 'hall-towel-bar', elev: 43 }),
+  thing('Toilet paper holder', 321, 76.25, 0, { id: 'hall-paper' }),
+  thing('Air vent', 344.75, 136.25, 180, { id: 'hall-vent', elev: 87 }),
   thing('Skylight', 346, 107.75, 90, { id: 'hall-skylight', size: { w: 21, d: 13, h: 13 } }),
   // Kitchen
   thing('Range', 338.25, 184.75, 0, { id: 'range', size: { w: 30, d: 27, h: 36 } }),
@@ -156,13 +162,14 @@ const THINGS: Thing[] = [
   thing('Tall cabinet', 272.75, 238, 270, { id: 'pantry', name: 'Pantry', ...cut(26.5, 24, 84) }),
   thing('Refrigerator', 272.75, 268, 270, { id: 'fridge', size: { w: 33, d: 30, h: 67 } }),
   thing('Ceiling fan', 319, 226, 0, { id: 'kitchen-fan' }), thing('Ceiling light', 389, 244, 0, { id: 'kitchen-spot', size: { w: 7, d: 7, h: 1.5 } }),
+  thing('Air vent', 376.5, 184.75, 0, { id: 'kitchen-vent', size: { w: 13.5, d: 0.6, h: 8 }, elev: 85 }),
   // Entry
   thing('Base cabinets', 398.5, 351, 180, { id: 'entry-cabinet', ...cut(63, 22, 36) }),
   light('entry', 304.5, 324),
   // Laundry
   thing('Washer', 572, 32.75, 0, { id: 'washer' }), thing('Dryer', 604, 32.75, 0, { id: 'dryer' }), light('laundry', 588, 70),
   // Everywhere else
-  thing('Ceiling fan', 490, 256, 0, { id: 'family-fan' }),
+  thing('Ceiling fan', 490, 256, 0, { id: 'family-fan' }), thing('Air vent', 417.25, 217.25, 0, { id: 'family-vent', size: { w: 18.5, d: 0.6, h: 9 }, elev: 88 }),
   thing('Sconces', 299, 141.75, 0, { id: 'hallway-sconce', size: { w: 4.5, d: 4.5, h: 7.5 }, elev: 70 }), light('primary-bedroom', 473, 92), light('bedroom-2', 72, 92), light('bedroom-3', 228, 68),
 ];
 

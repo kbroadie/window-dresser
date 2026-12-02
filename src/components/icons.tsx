@@ -85,6 +85,9 @@ const PATHS = {
   toilet: 'M6 3h5v8H6zM4 11h15.500a6 6 0 0 1-6 6H9zM9 17l-1 4h7l-1-4',
   tub: 'M3 12h18v2a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5zM6 12V6a2.500 2.500 0 0 1 5 0M7 19l-1 2M17 19l1 2',
   skylight: 'M3 17h18v3H3zM5.500 17c0-5 2.500-7 6.500-7s6.500 2 6.500 7M12 3v3M5 5.500l2 2M19 5.500l-2 2',
+  towelBar: 'M2.500 5h4v4h-4zM17.500 5h4v4h-4zM6.500 7h11M8 7v13h8V7M8 16.500h8',
+  paperHolder: 'M4 4v7M4 4h4M4 11h3M7 11a5 5 0 1 0 10 0a5 5 0 1 0-10 0M10.500 11a1.500 1.500 0 1 0 3 0a1.500 1.500 0 1 0-3 0M17 11v10h-5v-5',
+  airVent: 'M3 6h18v12H3zM7 9v6M10 9v6M14 9v6M17 9v6',
   exhaust: 'M4 4h16v16H4zM8 8.500h8M8 12h8M8 15.500h8',
   hood: 'M9 3h6v7l5 5v3H4v-3l5-5z',
   floor: 'M3 19L7 5h10l4 14zM5 12h14M12 5v7M9 12l-1.500 7M15 12l1.500 7',
@@ -153,7 +156,7 @@ export const Icon = ({ name, size = 20, fill }: { name: IconName; size?: number;
 
 const CATEGORY_ICONS: Record<string, IconName> = {
   'Tub surround': 'surround', 'Tub door': 'tubDoor', 'Shower valve': 'valve', 'Tub/shower trim': 'shower', 'Surround install': 'hammer', 'Kitchen faucet': 'kitchenFaucet',
-  'Sink faucet': 'faucet', Sconces: 'sconce', Mirror: 'mirror', Vanity: 'vanity', Toilet: 'toilet', Tub: 'tub', 'Exhaust fan': 'exhaust', 'Range hood': 'hood',
+  'Sink faucet': 'faucet', Sconces: 'sconce', Mirror: 'mirror', Vanity: 'vanity', Toilet: 'toilet', Tub: 'tub', 'Exhaust fan': 'exhaust', 'Towel bar': 'towelBar', 'Toilet paper holder': 'paperHolder', 'Air vent': 'airVent', 'Range hood': 'hood',
   Floor: 'floor', 'Wall paint': 'paint', 'Accent wallpaper': 'wallpaper', Backsplash: 'backsplash', 'Wall tile': 'grid', Ceiling: 'ceiling', 'Baseboard & trim': 'baseboard',
   Refrigerator: 'fridge', Range: 'range', Dishwasher: 'dishwasher', Microwave: 'microwave', Countertop: 'countertop', 'Base cabinets': 'baseCabinet', 'Upper cabinets': 'upperCabinet',
   'Kitchen sink': 'sink', Washer: 'washer', Dryer: 'dryer', 'Water heater': 'heater', 'Ceiling fan': 'ceilingFan', 'Ceiling light': 'pendant', 'Heating & cooling': 'hvac',

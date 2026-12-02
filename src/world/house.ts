@@ -266,12 +266,17 @@ export class HouseView {
       k.add(o.frosted ? mats.frosted() : mats.glass(), new THREE.ShapeGeometry(new THREE.Shape(pane.getPoints())).translate(0, 0, 0.1));
     } else if (o.kind === 'cased') {
       // Nothing hangs in it.
-    } else {
+    } else if (o.kind === 'door') {
+      // The door closes against a thin stop.
+      const s = (o.swing === '+') === flat ? 1 : -1, z = s * (w.t / 2 - 2.1);
+      for (const x of [-1, 1]) k.box(trim, 0.45, tall, 1.2, x * (o.w / 2 - 0.22), o.sill, z);
+      k.box(trim, o.w, 0.45, 1.2, 0, o.sill + tall - 0.45, z);
+    } else if (o.kind !== 'closet') {
       const jamb = 0.75;
       k.box(trim, jamb, tall, deep, -o.w / 2 + jamb / 2, o.sill, 0).box(trim, jamb, tall, deep, o.w / 2 - jamb / 2, o.sill, 0).box(trim, o.w, jamb, deep, 0, o.sill + tall - jamb, 0);
     }
     // Plaster inside the hole in the wall.
-    const reveal = mats.flat(outer ? 'hsl(42, 14%, 84%)' : 'hsl(43, 16%, 88%)', 0.85), slope = (top1 - top0) / o.w, hw = o.w / 2, z4: [number, number][] = [[0, 0], [1, 0], [1, 1], [0, 1]];
+    const reveal = o.kind === 'door' || o.kind === 'closet' ? trim : mats.flat(outer ? 'hsl(42, 14%, 84%)' : 'hsl(43, 16%, 88%)', 0.85), slope = (top1 - top0) / o.w, hw = o.w / 2, z4: [number, number][] = [[0, 0], [1, 0], [1, 1], [0, 1]];
     const line4 = (m: THREE.Material, z0: number, z1: number) => {
       const pos: number[] = [], uv: number[] = [];
       quad(pos, uv, [[-hw, o.sill, z1], [-hw, o.sill, z0], [-hw, top0, z0], [-hw, top0, z1]], z4);
@@ -283,15 +288,15 @@ export class HouseView {
     if (w.id === 'front') { line4(mats.product(NOW_FRAME, {}), -deep / 2, 0); line4(mats.product(NOW_FRAME_OUT, {}), 0, deep / 2); } else line4(reveal, -deep / 2, deep / 2);
     if (!outer && way && o.kind !== 'garage' && o.kind !== 'cased' || (outer && o.kind === 'door')) for (const s of outer ? [w.id === 'back' ? 1 : -1] : [-1, 1]) {
       // Casing around the doorway.
-      const c = 2.2, z = s * (w.t / 2 + 0.3), over = o.sill + tall;
-      k.box(trim, c, over + c, 0.6, -hw - c / 2 + 0.2, 0, z).box(trim, c, over + c, 0.6, hw + c / 2 - 0.2, 0, z).box(trim, o.w + c * 2 - 0.4, c, 0.6, 0, over, z);
+      const c = 1.5, z = s * (w.t / 2 + 0.3), over = o.sill + tall;
+      k.box(trim, c, over + c, 0.6, -hw - c / 2, 0, z).box(trim, c, over + c, 0.6, hw + c / 2, 0, z).box(trim, o.w, c, 0.6, 0, over, z);
     }
     set(k.build());
 
     const x = flat ? o.at + o.w / 2 : line, y = flat ? line : o.at + o.w / 2, add = (node: THREE.Object3D, id: string, reach: number, move: Leaf['move']) => { node.userData.target = target; node.userData.id = id; this.doors.add(node); this.leaves.push({ node, open: 0, want: 0, move, x, y, reach }); };
     const leafM = option ? mats.product(option, textures, {}, undefined, 'plain', 0.45) : undefined, swing = o.swing === '+' ? 1 : -1;
     if (o.kind === 'door') {
-      const front = o.id === 'front-door', lw = o.w - 1.7, lh = tall - 1.2, m = leafM ?? mats.flat('hsl(43, 14%, 91%)', 0.5), d = new Kit(), knob = mats.flat('hsl(41, 45%, 55%)', 0.25, 0.95);
+      const front = o.id === 'front-door', lw = o.w - 0.25, lh = tall - 0.65, m = leafM ?? mats.flat('hsl(43, 14%, 91%)', 0.5), d = new Kit(), knob = mats.flat('hsl(41, 45%, 55%)', 0.25, 0.95);
       if (front && !option) {
         // Hinged on the right, so its back is to the street: brown with pale panels there, and white inside.
         const out = o.hinge === 'hi' ? -1 : 1;
@@ -305,7 +310,7 @@ export class HouseView {
         d.box(m, lw, y, 1.4, lw / 2, 0.5, 0).box(m, lw, lh - y - gh, 1.4, lw / 2, 0.5 + y + gh, 0).box(m, side, gh, 1.4, side / 2, 0.5 + y, 0).box(m, side, gh, 1.4, lw - side / 2, 0.5 + y, 0).box(mats.frosted(), lw - side * 2, gh, 0.2, lw / 2, 0.5 + y, 0);
       } else d.box(m, lw, lh, 1.4, lw / 2, 0.5, 0);
       for (const s of [-1, 1]) d.rod(knob, 0.5, [lw - 2.6, 36, 0], [lw - 2.6, 36, s * 2]).ball(knob, 1.15, 1.15, 0.9, lw - 2.6, 36, s * 2.6);
-      const leaf = d.build(), lo = o.hinge !== 'hi', along = lo ? 1 : -1, hinge = lo ? o.at + 0.85 : o.at + o.w - 0.85, off = line + swing * (w.t / 2 - 0.75);
+      const leaf = d.build(), lo = o.hinge !== 'hi', along = lo ? 1 : -1, hinge = lo ? o.at + 0.12 : o.at + o.w - 0.12, off = line + swing * (w.t / 2 - 0.75);
       leaf.position.set(flat ? hinge : off, 0, flat ? off : hinge);
       const turn = (v: [number, number]) => Math.atan2(-v[1], v[0]), shut = turn(flat ? [along, 0] : [0, along]);
       let by = turn(flat ? [0, swing] : [swing, 0]) - shut;

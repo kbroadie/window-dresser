@@ -179,7 +179,14 @@ describe('saving and sharing', () => {
       expect(back.project.things.find((t) => t.id === 'fridge')!.optionId).toBe('x');
       const next = decodeShare(compressToEncodedURIComponent(JSON.stringify({ v: 2, p: 2, n: 'Later', h: { things: { x: ['hall-mirror'] } }, o: [] })), defaultProject());
       if (!next || next === 'old') throw new Error('unreadable');
-      expect(byId(next.project.things)).toEqual(byId(defaultProject().things.filter((t) => t.id !== 'hall-mirror')));
+      expect(byId(next.project.things)).toEqual(byId(defaultProject().things.filter((t) => t.id !== 'hall-mirror' && t.id !== 'hall-wide-mirror')));
+    });
+    it('brings doors and fixtures from the third measurements up to date', () => {
+      const old = { ...defaultProject(), ...houseAt(3), plan: 3 }, now = defaultProject(), door = old.openings.find((o) => o.id === 'linen-door')!;
+      expect(blank(raw(old))).toEqual(blank(now));
+      expect(byId(raw(old).things)).toEqual(byId(now.things));
+      door.optionId = 'my-door';
+      expect(raw(old).openings.find((o) => o.id === 'linen-door')).toMatchObject({ kind: 'door', hinge: 'hi', w: 18, optionId: 'my-door' });
     });
   });
   it('shares the whole house, including products of your own but not your photos', () => {

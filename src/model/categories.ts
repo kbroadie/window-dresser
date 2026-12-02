@@ -22,6 +22,7 @@ export interface CategoryDef {
 export const CATEGORIES: CategoryDef[] = [
   // The height is how far the bottom of the dome is above the ceiling.
   { name: 'Skylight', group: 'Doors & windows', kind: 'object', unit: 'each', shape: 'skylight', mount: 'ceiling', size: { w: 22.5, d: 22.5, h: 13 }, hints: /sky ?light/ },
+  { name: 'Air vent', group: 'Lighting & air', kind: 'object', unit: 'each', shape: 'vent', mount: 'wall', size: { w: 11.5, d: 0.6, h: 8 }, elev: 87, hints: /air vent|vent cover|\bregister\b|return (air )?grille/ },
   { name: 'Tub surround', group: 'Bath', kind: 'object', unit: 'kit', shape: 'surround', mount: 'wall', size: { w: 60, d: 30, h: 80 }, elev: 16, hints: /tub surround|shower surround|shower wall|surround/ },
   { name: 'Tub door', group: 'Bath', kind: 'object', unit: 'each', shape: 'tubDoor', mount: 'floor', size: { w: 60, d: 2, h: 60 }, elev: 16, hints: /(tub|shower|bathtub).*door/ },
   { name: 'Shower valve', group: 'Bath', kind: 'item', unit: 'each', hints: /rough.?in.*valve|valve.*rough/ },
@@ -32,6 +33,8 @@ export const CATEGORIES: CategoryDef[] = [
   { name: 'Sconces', group: 'Lighting & air', kind: 'object', unit: 'each', shape: 'sconce', mount: 'wall', size: { w: 7, d: 8, h: 11 }, elev: 60, hints: /sconce|vanity light/ },
   { name: 'Mirror', group: 'Bath', kind: 'object', unit: 'each', shape: 'mirror', mount: 'wall', size: { w: 24, d: 1.5, h: 24 }, elev: 44, hints: /mirror|medicine cabinet/ },
   { name: 'Vanity', group: 'Bath', kind: 'object', unit: 'each', shape: 'vanity', mount: 'floor', size: { w: 30, d: 18, h: 34 }, elev: 0, hints: /vanity|vanities/ },
+  { name: 'Toilet paper holder', group: 'Bath', kind: 'object', unit: 'each', shape: 'paperHolder', mount: 'wall', size: { w: 6.5, d: 3, h: 6 }, elev: 20, hints: /(toilet paper|tissue|paper roll).*holder/ },
+  { name: 'Towel bar', group: 'Bath', kind: 'object', unit: 'each', shape: 'towelBar', mount: 'wall', size: { w: 18, d: 3, h: 2 }, elev: 44, hints: /towel (bar|rack|rail)/ },
   { name: 'Toilet', group: 'Bath', kind: 'object', unit: 'each', shape: 'toilet', mount: 'floor', size: { w: 17, d: 29, h: 30 }, elev: 0, hints: /toilet|bidet/ },
   { name: 'Tub', group: 'Bath', kind: 'object', unit: 'each', shape: 'tub', mount: 'floor', size: { w: 60, d: 30, h: 16 }, elev: 0, hints: /bathtub|soaking tub|alcove tub/ },
   { name: 'Exhaust fan', group: 'Lighting & air', kind: 'object', unit: 'each', shape: 'fan', mount: 'ceiling', size: { w: 13, d: 13, h: 2 }, hints: /exhaust|ventilation|cfm.*fan/ },
