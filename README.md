@@ -4,8 +4,10 @@ Choose finishes, fixtures and appliances for a remodel one room at a time, see t
 
 **Open it: https://kbroadie.github.io/window-dresser/**
 
-- **Buy** is the catalog. Add, import, compare and sort products there, and make textures for them.
+- **Buy** is the catalog. Add, import, compare and sort products there, make textures for them, and watch the budget. Prices only show here.
 - **Build** is the house. Pick a room, then click or drag products onto the drawing, the list or the house map.
+
+The moon and sun button at the top switches between light and dark. Until you use it, the app follows your device.
 
 Everything is saved in your browser. There is no account and no server, and the app never reads a store's website by itself.
 
@@ -65,7 +67,10 @@ A new project starts from [`src/data/seed.json`](src/data/seed.json) and the roo
 
 Work from the floor plan or facing a wall. Point at any button to see what it does.
 
-- **Move**: drag it. On a phone, tap it first, then drag. The plan shows its distance to each wall. A vanity, toilet, tub, cabinet or appliance turns its back to a wall you drag it to.
+- **Move**: drag it. On a phone, tap it first, then drag. It snaps to every 6 in. and to walls and neighbors. Hold Alt to move it freely. A vanity, toilet, tub, cabinet or appliance turns its back to a wall you drag it to.
+- **Distances** to whatever is nearest on each side show while you drag and while something is selected.
+- **Doors and windows** move the same way, along a wall or onto another one. Add them with the plus button next to the room's name.
+- **Wallpaper, surrounds and backsplashes** move when you face their wall. Select one first, then drag it. They don't follow a tub or vanity you move.
 - **Turn**: click the round handle for a quarter turn, or drag the handle around. Mirrors, lights and other wall pieces change walls instead.
 - **Flip** swaps left and right, such as which end of the tub has the drain.
 - **Lock** keeps something where it is. The tub starts out locked, so unlock it to move it.
@@ -78,7 +83,9 @@ Work from the floor plan or facing a wall. Point at any button to see what it do
 | Ctrl + Z, Ctrl + Y | Undo, redo |
 | Esc | Let go of the selection |
 
-**House**, at the bottom left, shows every room from above with its cost and budget. Click a room to open it, or drop a product on one.
+To face a wall, click N, E, S or W around the floor plan. The arrows above the drawing go to the next wall.
+
+The house button above the drawing shows every room from above and how much of each is decided. Click a room to open it, or drop a product on one.
 
 ## Textures
 
@@ -95,14 +102,14 @@ Drawn textures travel in share links. Photo textures stay on your device and in 
 
 - Flooring is square feet plus 10% for waste, rounded up to whole boxes. The same floor in several rooms is added up first, then rounded once.
 - Paint assumes 350 sq ft per gallon and 2 coats.
-- Sales tax starts at 9.25%. Tax, waste, coats and budgets are under **Budget**.
+- Sales tax starts at 9.25%. Tax, waste, coats and budgets are under **Budget** in Buy.
 
 Room sizes marked as scaled from the floor plan are estimates. Measure before you order.
 
 ## Backup and sharing
 
 - **Settings > Download backup** saves everything in one file. Clearing your browser's data deletes the project, so do this now and then.
-- **Share** in Build copies a link to one room. The whole room is in the link itself.
+- **Share** in Build copies a link to one room. The whole room is in the link itself. Prices aren't shown to whoever opens it, but they are in the link.
 - On an iPhone, use Share > Add to Home Screen. Safari can clear a website's data after a week without a visit, and an app on the Home Screen is exempt.
 
 ## How the code is laid out

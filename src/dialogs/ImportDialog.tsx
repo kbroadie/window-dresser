@@ -4,7 +4,7 @@ import { priceText, sizeText } from '../components/ProductCard';
 import { Dialog, download, Field, Icon } from '../components/ui';
 import { bookmarkletHref } from '../io/bookmarklet';
 import { CSV_TEMPLATE, parseImport, planImport, type ImportKind } from '../io/importer';
-import { useStore } from '../store';
+import { useMoney, useStore } from '../store';
 
 const KIND: Record<ImportKind, string> = {
   urls: 'a list of links', csv: 'a table', json: 'JSON', capture: 'copied product pages', specs: 'product specifications', backup: 'a full backup', empty: '',
@@ -20,6 +20,7 @@ function Bookmarklet() {
 
 export function ImportDialog({ onClose }: { onClose: () => void }) {
   const catalog = useStore((s) => s.project.catalog);
+  const money = useMoney();
   const { edit, say, replaceAll } = useStore.getState();
   const [text, setText] = useState('');
   const [skip, setSkip] = useState<Set<number>>(new Set());
@@ -89,7 +90,7 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
                     <OptionThumb option={p.result} />
                     <span>
                       <span className="pick-name">{p.result.name}</span>
-                      <span className="meta">{[p.result.category, priceText(p.result), sizeText(p.result)].filter(Boolean).join(' · ')}</span>
+                      <span className="meta">{[p.result.category, money && priceText(p.result), sizeText(p.result)].filter(Boolean).join(' · ')}</span>
                       <span className={`tag${p.match ? '' : ' new'}`}>{nothing ? 'Already up to date' : p.match ? `Updates ${p.changed.map((c) => FIELD[c] ?? c).join(', ')}` : p.result.needsDetails ? 'New, needs details' : 'New'}</span>
                     </span>
                   </label>

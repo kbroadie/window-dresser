@@ -1,6 +1,6 @@
 import type { ComponentType } from 'react';
 import type { Lookup } from '../model/geometry';
-import type { ObjectSlot, Room, Side, Slot, Textures } from '../model/types';
+import type { ObjectSlot, Room, Side, Textures } from '../model/types';
 
 /**
  * The contract every room view follows. A renderer gets a room in inches and reports
@@ -21,17 +21,20 @@ export interface RoomRendererProps {
 }
 
 export interface Interaction {
+  /** A slot, a door or window, or WALLS for every wall at once. */
   selectedId: string | null;
   /** Category being dragged from the catalog, to light up where it can go. */
   dragging: string | null;
-  onSelect: (slot: Slot) => void;
-  /** Which thing a drag on this slot should move: itself, or what it is attached to. */
-  grab: (slot: Slot) => string;
+  onSelect: (id: string) => void;
+  /** Which thing a drag on this one should move: itself, or what it is attached to. */
+  grab: (id: string) => string;
   /** Inches moved across the drawing: right and down. Until `done`, it's only a preview. */
-  onMove: (slotId: string, dx: number, dy: number, done: boolean) => void;
-  onTurn: (slotId: string, rot: ObjectSlot['rot'], done: boolean) => void;
-  /** Someone tried to move a locked slot. */
-  onLocked: (slot: Slot) => void;
+  onMove: (id: string, dx: number, dy: number, how: { done: boolean; snap: boolean }) => void;
+  onTurn: (id: string, rot: ObjectSlot['rot'], done: boolean) => void;
+  /** Someone tried to move something that is locked. */
+  onLocked: (id: string) => void;
+  /** Turn to look at a wall. The floor plan is where you say which one. */
+  onFace: (side: Side) => void;
 }
 
 export interface RendererInfo {

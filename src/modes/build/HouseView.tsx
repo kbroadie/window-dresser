@@ -1,9 +1,8 @@
 import { useDndContext, useDroppable } from '@dnd-kit/core';
 import { useMemo } from 'react';
-import { useBudget } from '../../components/FundsBar';
 import { mapLabel } from '../../components/HouseMap';
 import { IconButton, useNarrow } from '../../components/ui';
-import { isDecided, makeLookup, usd0 } from '../../model/budget';
+import { isDecided, makeLookup } from '../../model/budget';
 import { formatIn } from '../../model/geometry';
 import type { Room } from '../../model/types';
 import { PlanBody, T } from '../../render/plan2d/Plan2D';
@@ -63,8 +62,6 @@ export function HousePlan() {
 export function HouseInspector() {
   const project = useStore((s) => s.project);
   const { openRoom, open } = useStore.getState();
-  const budget = useBudget();
-  const k = 1 + project.settings.taxPct / 100;
   const all = project.rooms.flatMap((r) => r.slots);
   return (
     <section className="inspector" aria-label="Rooms in the house">
@@ -78,14 +75,12 @@ export function HouseInspector() {
       <ul className="house-list">
         {project.rooms.map((r) => {
           const done = r.slots.filter(isDecided).length;
-          const cost = (budget.byRoom[r.id] ?? 0) * k;
           return (
             <li key={r.id}>
               <button onClick={() => openRoom(r.id)}>
                 <span className="slot-label">{r.name}</span>
-                <span className={`price${r.budget && cost > r.budget ? ' over' : ''}`}>{usd0(cost)}</span>
-                <span className="progress" role="img" aria-label={`${done} of ${r.slots.length} decided`}><span style={{ width: `${(done / Math.max(1, r.slots.length)) * 100}%` }} /></span>
-                <span className="meta">{r.budget ? `of ${usd0(r.budget)}` : `${done}/${r.slots.length}`}</span>
+                <span className="count">{done}/{r.slots.length}</span>
+                <span className="progress wide" role="img" aria-label={`${done} of ${r.slots.length} decided`}><span style={{ width: `${(done / Math.max(1, r.slots.length)) * 100}%` }} /></span>
                 {offPlan(r) && <span className="meta wide">You entered {formatIn(r.w)} x {formatIn(r.d)}, but the plan shows {formatIn(r.map.w)} x {formatIn(r.map.h)}. It's squeezed to fit here.</span>}
               </button>
             </li>

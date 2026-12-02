@@ -1,23 +1,24 @@
 import { useMemo, useState } from 'react';
+import { WALL_PLACE, WallIcon } from '../components/icons';
 import { Dialog, Icon, IconButton, Segmented } from '../components/ui';
-import { wallName } from '../data/rooms';
 import { newId } from '../io/schema';
 import { shareUrl, type Shared } from '../io/share';
 import { computeRoomAlone, costByCategory, makeLookup, usd } from '../model/budget';
 import { categoryRank } from '../model/categories';
 import type { Project, Room } from '../model/types';
+import { slotLabel } from '../model/parts';
 import { SIDES } from '../model/types';
 import { RENDERERS } from '../render';
-import { useStore, type View } from '../store';
+import { useMoney, useStore, type View } from '../store';
 
 const ViewPicker = ({ value, onChange }: { value: View; onChange: (v: View) => void }) =>
-  <Segmented<View> label="View" value={value} onChange={onChange} options={[{ value: 'plan', label: 'Floor plan', icon: 'plan' }, ...SIDES.map((s) => ({ value: s as View, label: s, tip: wallName(s) }))]} />;
+  <Segmented<View> label="View" value={value} onChange={onChange} options={[{ value: 'plan', label: 'Floor plan', icon: 'plan' }, ...SIDES.map((s) => ({ value: s as View, label: WALL_PLACE[s], picture: <WallIcon side={s} /> }))]} />;
 
 function Still({ project, room, view }: { project: Project; room: Room; view: View }) {
   const textures = useStore((s) => s.textures);
   const lookup = useMemo(() => makeLookup(project.catalog), [project.catalog]);
   const R = view === 'plan' ? RENDERERS.plan.Component : RENDERERS.elevation.Component;
-  return <R room={room} lookup={lookup} textures={textures} side={view === 'plan' ? undefined : view} title={`${room.name}, ${view === 'plan' ? 'floor plan' : wallName(view)}`} />;
+  return <R room={room} lookup={lookup} textures={textures} side={view === 'plan' ? undefined : view} title={`${room.name}, ${view === 'plan' ? 'floor plan' : 'facing a wall'}`} />;
 }
 
 const signed = (n: number) => (Math.abs(n) < 0.005 ? 'Same' : `${n > 0 ? '+' : '−'}${usd(Math.abs(n))}`);
@@ -25,6 +26,7 @@ const signed = (n: number) => (Math.abs(n) < 0.005 ? 'Same' : `${n > 0 ? '+' : '
 export function CombosDialog({ room, onClose }: { room: Room; onClose: () => void }) {
   const project = useStore((s) => s.project);
   const { edit, say, open } = useStore.getState();
+  const money = useMoney();
   const combos = project.combos.filter((c) => c.roomId === room.id);
   const [name, setName] = useState('');
   const [view, setView] = useState<View>(room.type === 'bath' ? 'N' : 'plan');
@@ -51,7 +53,7 @@ export function CombosDialog({ room, onClose }: { room: Room; onClose: () => voi
           <div className="versus-pics">
             {[a, b].map((e) => <figure key={e.id}><figcaption>{e.name}</figcaption><Still project={project} room={e.room} view={view} /></figure>)}
           </div>
-          <CostTable project={project} a={a} b={b} />
+          {money ? <CostTable project={project} a={a} b={b} /> : <ChoiceTable project={project} a={a} b={b} />}
         </section>
       )}
 
@@ -62,7 +64,7 @@ export function CombosDialog({ room, onClose }: { room: Room; onClose: () => voi
             <li key={e.id} className={pair.includes(e.id) ? 'on' : ''}>
               <Still project={project} room={e.room} view={view} />
               <label className="check"><input type="checkbox" checked={pair.includes(e.id)} onChange={() => toggle(e.id)} /><strong>{e.name}</strong></label>
-              <p className="meta">{usd(computeRoomAlone(project, e.room).total)} with tax</p>
+              {money && <p className="meta">{usd(computeRoomAlone(project, e.room).total)} with tax</p>}
               {combo && (
                 <div className="row">
                   <button className="chip" onClick={() => {
@@ -81,6 +83,29 @@ export function CombosDialog({ room, onClose }: { room: Room; onClose: () => voi
         })}
       </ul>
     </Dialog>
+  );
+}
+
+/** What's different between two combos, product by product. */
+function ChoiceTable({ project, a, b }: { project: Project; a: { name: string; room: Room }; b: { name: string; room: Room } }) {
+  const lookup = makeLookup(project.catalog);
+  const picks = (room: Room) => {
+    const m = new Map<string, Set<string>>();
+    for (const s of room.slots) {
+      const name = lookup(s.optionId)?.name ?? (s.resolution === 'keep' ? 'Keeping what is there' : s.resolution === 'none' ? 'Not needed' : 'Not chosen');
+      m.set(slotLabel(s), (m.get(slotLabel(s)) ?? new Set()).add(name));
+    }
+    return m;
+  };
+  const pa = picks(a.room), pb = picks(b.room), text = (m: typeof pa, k: string) => [...(m.get(k) ?? ['Not in the room'])].join(', ');
+  const rank = (k: string) => categoryRank([...a.room.slots, ...b.room.slots].find((s) => slotLabel(s) === k)!.category);
+  const rows = [...new Set([...pa.keys(), ...pb.keys()])].filter((k) => text(pa, k) !== text(pb, k)).sort((x, y) => rank(x) - rank(y));
+  if (!rows.length) return <p className="note">Both use the same products.</p>;
+  return (
+    <div className="table-wrap"><table className="compare">
+      <thead><tr><th scope="col">Different</th><th scope="col">{a.name}</th><th scope="col">{b.name}</th></tr></thead>
+      <tbody>{rows.map((k) => <tr key={k}><th scope="row">{k}</th><td>{text(pa, k)}</td><td>{text(pb, k)}</td></tr>)}</tbody>
+    </table></div>
   );
 }
 
@@ -104,7 +129,7 @@ export function ShareDialog({ room, name, onClose }: { room: Room; name: string;
   const photos = room.slots.some((s) => project.catalog.find((o) => o.id === s.optionId)?.textureId);
   return (
     <Dialog title={`Share ${name}`} onClose={onClose}>
-      <p>Anyone with this link can see the room, its products and its cost. They can't change yours.</p>
+      <p>Anyone with this link can see the room and its products. They can't change yours. Prices aren't shown, but they're in the link and come along if someone saves the room.</p>
       <label className="field"><span className="field-label">Link</span><textarea readOnly rows={4} value={url} onFocus={(e) => e.target.select()} /></label>
       <div className="choice-row">
         <button className="btn primary" onClick={() => void navigator.clipboard.writeText(url).then(() => setCopied(true))}><Icon name={copied ? 'check' : 'copy'} size={18} /> {copied ? 'Copied' : 'Copy link'}</button>
@@ -136,11 +161,10 @@ export function SharedView({ shared, onClose }: { shared: Shared; onClose: () =>
       <ViewPicker value={view} onChange={setView} />
       <div className="shared-pic"><Still project={project} room={shared.room} view={view} /></div>
       <div className="table-wrap"><table>
-        <thead><tr><th scope="col">Product</th><th scope="col">Quantity</th><th scope="col">Cost</th></tr></thead>
+        <thead><tr><th scope="col">Product</th><th scope="col">Quantity</th></tr></thead>
         <tbody>{[...budget.lines].sort((x, y) => categoryRank(x.option.category) - categoryRank(y.option.category)).map((l) => (
-          <tr key={l.option.id}><th scope="row">{l.option.url ? <a href={l.option.url} target="_blank" rel="noopener noreferrer">{l.option.name}</a> : l.option.name}</th><td>{l.qty} {l.option.unit}</td><td>{usd(l.cost)}</td></tr>
+          <tr key={l.option.id}><th scope="row">{l.option.url ? <a href={l.option.url} target="_blank" rel="noopener noreferrer">{l.option.name}</a> : l.option.name}</th><td>{l.qty} {l.option.unit}</td></tr>
         ))}</tbody>
-        <tfoot><tr><th scope="row">Total with tax</th><td /><td>{usd(budget.total)}</td></tr></tfoot>
       </table></div>
     </Dialog>
   );

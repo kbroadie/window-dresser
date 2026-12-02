@@ -1,41 +1,27 @@
 import { useMemo } from 'react';
 import { computeBudget, houseBudget, usd, usd0 } from '../model/budget';
-import { useRoom, useStore } from '../store';
-import { Icon, Segmented, useNarrow } from './ui';
+import { useStore } from '../store';
+import { Icon, useNarrow } from './ui';
 
 export function useBudget() {
   const project = useStore((s) => s.project);
   return useMemo(() => computeBudget(project), [project]);
 }
 
-/** Always on screen: what's left, what's spent. Room and House also switch what Build shows. */
+/** What's left and what's spent, across the bottom of Buy. */
 export function FundsBar() {
   const project = useStore((s) => s.project);
-  const mode = useStore((s) => s.mode);
-  const house = useStore((s) => s.house);
-  const { open, setHouse } = useStore.getState();
+  const { open } = useStore.getState();
   const narrow = useNarrow();
-  const room = useRoom();
-  const budget = useBudget();
-  const inRoom = mode === 'build' && !house;
-  const subtotal = inRoom ? (budget.byRoom[room.id] ?? 0) : budget.subtotal;
-  const tax = subtotal * project.settings.taxPct / 100;
-  const total = subtotal + tax;
-  const ceiling = inRoom ? (room.budget ?? 0) : houseBudget(project);
+  const { subtotal, tax, total } = useBudget();
+  const ceiling = houseBudget(project);
   const left = ceiling - total;
   const used = ceiling ? Math.min(1, total / ceiling) : 0;
-  const where = inRoom ? room.name : 'whole house';
   return (
     <footer className="funds">
-      {mode === 'build' && (
-        <Segmented
-          label="Show" value={house ? 'house' : 'room'} onChange={(v) => setHouse(v === 'house')}
-          options={[{ value: 'room', label: 'Room', icon: 'door', text: !narrow }, { value: 'house', label: 'House', icon: 'house', text: !narrow }]}
-        />
-      )}
       <div className="funds-main" aria-live="polite">
-        <span className="funds-label">{!ceiling ? 'Total so far' : left < 0 ? 'Over budget' : 'Left to spend'}<span className="wide-only">, {where}</span></span>
         <strong className={ceiling && left < 0 ? 'over' : ''} data-testid="funds">{usd0(ceiling ? Math.abs(left) : total)}</strong>
+        <span className="funds-label">{!ceiling ? 'so far' : left < 0 ? 'over budget' : 'left to spend'}</span>
       </div>
       <div className="meter" role="img" aria-label={ceiling ? `${usd(total)} of ${usd(ceiling)} used` : 'No budget set'}>
         <span style={{ width: `${used * 100}%` }} className={left < 0 ? 'over' : ''} />

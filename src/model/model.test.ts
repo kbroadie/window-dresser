@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { defaultProject, SEED_OPTIONS } from '../data/defaultProject';
 import { sheetCell, tileCell } from '../textures/pattern';
-import { dragInPlan, flipObject, moveOnFloor, turnBy } from './arrange';
+import { addOpening, dragInPlan, dragOpening, flipObject, moveOnFloor, moveOnWall, planDistances, slideOpening, slideZone, SNAP, turnBy, wallDistances } from './arrange';
 import { computeBudget, computeRoomAlone, floorBoxes, makeLookup } from './budget';
 import { formatHsl, parseColor, toHsl, toInputColor } from './color';
 import { fitIssues } from './fit';
 import { ceilingAt, openFloorSqFt, wallAreaIn } from './geometry';
-import type { ObjectSlot, Project } from './types';
+import { partLabel, slotsFor, WALLS } from './parts';
+import type { ObjectSlot, Project, ZoneSlot } from './types';
 
 const PX_PER_IN = 5;
 const bath = (p: Project) => p.rooms.find((r) => r.id === 'primary-bath')!;
@@ -138,6 +139,54 @@ describe('geometry', () => {
     const f = flipObject(r, 'tub');
     expect([get(f, 'tub').flip, get(f, 'tub-shower-trim').x]).toEqual([true, 86]);
     expect(flipObject(f, 'tub')).toEqual(r);
+  });
+  it('snaps a drag to 6 in. from the walls, and flush against a close neighbor', () => {
+    const p = defaultProject(), lookup = makeLookup(p.catalog), r = bath(p);
+    const get = (x: typeof r, id: string) => x.slots.find((s) => s.id === id) as ObjectSlot;
+    // The vanity is 30 in. wide, so its left edge starts at 39.
+    expect(get(dragInPlan(r, 'vanity', lookup, -8, 1, SNAP), 'vanity')).toMatchObject({ x: 45, y: 0 });
+    const out = dragInPlan(r, 'vanity', lookup, -8, 40, SNAP);
+    expect([get(out, 'vanity').x - 15, get(out, 'vanity').y]).toEqual([30, 42]);
+    // The tub starts at 72.
+    expect(get(dragInPlan(r, 'vanity', lookup, 4, 0, SNAP), 'vanity').x + 15).toBe(72);
+    expect(get(dragInPlan(r, 'mirror', lookup, 8, 0, SNAP), 'mirror')).toMatchObject({ x: 60, attachTo: 'vanity' });
+    expect(get(moveOnWall(r, 'mirror', lookup, 0, 7, SNAP), 'mirror')).toMatchObject({ x: 54, elev: 54 });
+    expect(get(dragInPlan(r, 'exhaust-fan', lookup, 7, 1, SNAP), 'exhaust-fan').x).toBe(66);
+  });
+  it('measures to the nearest thing on each side, or the wall', () => {
+    const p = defaultProject(), lookup = makeLookup(p.catalog), r = bath(p);
+    const lengths = (list: { length: number }[]) => list.map((d) => d.length);
+    // Toilet's right edge is at 26.5, the tub starts at 72, and the vanity is 18.5 in. deep or so.
+    expect(lengths(planDistances(r, 'vanity', lookup)).slice(0, 2)).toEqual([39 - 26.5, 3]);
+    expect(lengths(planDistances(r, 'door-S-90', lookup))).toEqual([12, 90]);
+    expect(lengths(wallDistances(r, 'S', 'door-S-90', lookup))).toEqual([90, 12, 16]);
+    expect(wallDistances(r, 'E', 'vanity', lookup)).toEqual([]);
+    const moved = dragOpening(r, 'door-S-90', lookup, -60, -30, SNAP);
+    const toilet = dragInPlan(moved, 'toilet', lookup, 22, 40, SNAP);
+    // Straight across from the door, it's the wall that counts.
+    expect(lengths(planDistances(toilet, 'toilet', lookup))[0]).toBe(30);
+  });
+  it('moves doors, windows and wall areas', () => {
+    const p = defaultProject(), lookup = makeLookup(p.catalog), r = bath(p);
+    expect(dragOpening(r, 'door-S-90', lookup, 20, 0, SNAP).openings[0]).toMatchObject({ wall: 'S', x: 72 });
+    expect(dragOpening(r, 'door-S-90', lookup, -60, -30, SNAP).openings[0].wall).toBe('W');
+    expect(slideOpening(r, 'door-S-90', lookup, -500, 20, SNAP).openings[0]).toMatchObject({ x: 0, sill: 0 });
+    const withWindow = addOpening(r, 'w1', 'window', 'W', lookup);
+    expect(withWindow.openings[1]).toMatchObject({ wall: 'W', x: 6, w: 36, sill: 44 });
+    const two = addOpening(withWindow, 'w2', 'window', 'W', lookup), three = addOpening(two, 'w3', 'window', 'W', lookup);
+    expect(two.openings[2]).toMatchObject({ wall: 'W', x: 42 });
+    // That wall is full, so the third goes somewhere else.
+    expect(three.openings[3].wall).not.toBe('W');
+    expect(slideOpening(withWindow, 'w1', lookup, 0, 8, SNAP).openings[1].sill).toBe(54);
+    const zone = (x: typeof r) => (x.slots.find((s) => s.id === 'accent-wallpaper') as ZoneSlot).rects[0];
+    expect(zone(slideZone(r, 'accent-wallpaper', 0, lookup, 13, 0, SNAP)).x).toBe(12);
+    expect(zone(slideZone(r, 'accent-wallpaper', 0, lookup, 500, 50, SNAP))).toMatchObject({ x: 96, y: 0 });
+  });
+  it('treats the walls as one thing, without compass names', () => {
+    const r = bath(defaultProject());
+    r.slots.find((s) => s.id === 'wall-N')!.label = 'North wall';
+    expect(slotsFor(r, WALLS).map((s) => s.id)).toEqual(['wall-N', 'wall-E', 'wall-S', 'wall-W']);
+    expect([partLabel(r, WALLS), partLabel(r, 'wall-N'), partLabel(r, 'door-S-90'), partLabel(r, 'gone')]).toEqual(['Walls', 'Wall', 'Door', '']);
   });
   it('warns when things will not fit', () => {
     const p = defaultProject(), r = bath(p), lookup = makeLookup(p.catalog);

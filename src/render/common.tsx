@@ -1,15 +1,17 @@
 import type { ReactNode } from 'react';
 import { wallLength, type Lookup } from '../model/geometry';
+import { slotLabel } from '../model/parts';
 import type { ObjectSlot, Option, Room, Slot, SurfaceSlot, Textures, ZoneSlot } from '../model/types';
 import { covering } from './Covering';
 import { EXISTING, GHOST, type Look } from './shapes';
 
 export const UNDECIDED_WALL = 'hsl(150, 6%, 91%)';
 export const UNDECIDED_FLOOR = 'hsl(150, 5%, 82%)';
-export const MUTED = 'hsl(165, 12%, 34%)';
+/** Text outside the walls. The fallback is for pictures saved to a file, which have a white background. */
+export const MUTED = 'var(--ink-2, hsl(165, 12%, 34%))';
 
-export const slotText = (slot: Slot, opt: Option | undefined) =>
-  `${slot.label}: ${opt ? opt.name : slot.resolution === 'keep' ? 'keep existing' : slot.resolution === 'none' ? 'not needed' : 'not chosen yet'}`;
+export const slotText = (slot: Slot, opt: Option | undefined, label = slotLabel(slot)) =>
+  `${label}: ${opt ? opt.name : slot.resolution === 'keep' ? 'keep existing' : slot.resolution === 'none' ? 'not needed' : 'not chosen yet'}`;
 
 /** Fill for a floor, wall, ceiling or zone, falling back to a neutral when nothing is chosen. */
 export function surfaceFill(

@@ -19,7 +19,7 @@ function Drawn({ option }: { option: Option }) {
   const uid = safeId(useId());
   const textures = useStore((s) => s.textures);
   if (option.isNone) {
-    return <svg className="thumb" viewBox="0 0 40 30" aria-hidden="true"><rect width="40" height="30" fill="hsl(150, 8%, 92%)" /><path d="M12 22L28 8" stroke="hsl(165, 12%, 45%)" strokeWidth="1" strokeLinecap="round" /></svg>;
+    return <svg className="thumb" viewBox="0 0 40 30" aria-hidden="true"><rect width="40" height="30" fill="var(--thumb)" /><path d="M12 22L28 8" stroke="var(--ink-2)" strokeWidth="1" strokeLinecap="round" /></svg>;
   }
   const { defs, fill } = covering({ id: uid, option, textures, layout: option.checker ? 'grid' : 'half' });
   const def = categoryDef(option.category);
@@ -39,10 +39,10 @@ function Drawn({ option }: { option: Option }) {
     return (
       <svg className="thumb" viewBox={`${(w - W) / 2} ${(h - H) / 2} ${W} ${H}`} aria-hidden="true">
         <defs>{defs}</defs>
-        <rect x={(w - W) / 2} y={(h - H) / 2} width={W} height={H} fill="hsl(150, 8%, 92%)" />
+        <rect x={(w - W) / 2} y={(h - H) / 2} width={W} height={H} fill="var(--thumb)" />
         {frontView(def.shape, w, h, { color: option.swatch, face: fill })}
       </svg>
     );
   }
-  return <svg className="thumb" viewBox="0 0 40 30" aria-hidden="true"><rect width="40" height="30" fill="hsl(150, 8%, 92%)" /><rect x="11" y="6" width="18" height="18" rx="2" fill={option.swatch} stroke="hsla(165, 25%, 14%, 0.4)" strokeWidth="0.5" /></svg>;
+  return <svg className="thumb" viewBox="0 0 40 30" aria-hidden="true"><rect width="40" height="30" fill="var(--thumb)" /><rect x="11" y="6" width="18" height="18" rx="2" fill={option.swatch} stroke="hsla(165, 25%, 14%, 0.4)" strokeWidth="0.5" /></svg>;
 }

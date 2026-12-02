@@ -1,8 +1,9 @@
 import { closestCenter, DndContext, DragOverlay, MouseSensor, pointerWithin, TouchSensor, useSensor, useSensors, type CollisionDetection, type DragEndEvent } from '@dnd-kit/core';
 import { useEffect, useState } from 'react';
 import { FundsBar } from './components/FundsBar';
+import { RoomPanel } from './components/HouseMap';
 import { OptionThumb } from './components/OptionThumb';
-import { Dialog, IconButton } from './components/ui';
+import { Dialog, IconButton, useMedia } from './components/ui';
 import { CombosDialog, ShareDialog, SharedView } from './dialogs/Combos';
 import { ImportDialog } from './dialogs/ImportDialog';
 import { BudgetDialog, CompareProducts, SettingsDialog } from './dialogs/MoneyDialogs';
@@ -11,14 +12,18 @@ import { AddSlotDialog, ApplyDialog, buildSlot, NewRoomDialog, RoomDialog } from
 import { TextureStudio } from './dialogs/TextureStudio';
 import { readShareHash, type Shared } from './io/share';
 import { accepts } from './model/categories';
+import { partLabel, slotsFor } from './model/parts';
 import { BuildMode } from './modes/build/BuildMode';
-import { SlotDetail } from './modes/build/SlotDetail';
+import { PartDetail } from './modes/build/SlotDetail';
 import { BuyMode } from './modes/buy/BuyMode';
 import { chooseFor, naturalSlots, useRoom, useStore, type DialogState, type Mode } from './store';
 
 type DropData = { type: 'slot'; roomId: string; slotId: string } | { type: 'room'; roomId: string } | { type: 'set'; setId: string };
 
-const findSlot = (d: DropData) => (d.type === 'slot' ? useStore.getState().project.rooms.find((r) => r.id === d.roomId)?.slots.find((s) => s.id === d.slotId) : undefined);
+const findSlot = (d: DropData) => {
+  const room = d.type === 'slot' && useStore.getState().project.rooms.find((r) => r.id === d.roomId);
+  return room ? slotsFor(room, d.slotId)[0] : undefined;
+};
 
 /** Drop on the smallest thing under the pointer that can take the product. */
 const collide: CollisionDetection = (args) => {
@@ -46,8 +51,8 @@ function onDrop(e: DragEndEvent) {
   }
   const room = s.project.rooms.find((r) => r.id === d.roomId)!;
   if (d.type === 'slot') {
-    chooseFor(room.id, [d.slotId], option);
-    s.say(`${findSlot(d)?.label}: ${option.name}`, true);
+    chooseFor(room.id, slotsFor(room, d.slotId).map((x) => x.id), option);
+    s.say(`${partLabel(room, d.slotId)}: ${option.name}`, true);
     return;
   }
   const slots = naturalSlots(room, option.category);
@@ -57,7 +62,7 @@ function onDrop(e: DragEndEvent) {
   } else if (option.isNone || ['Floor', 'Ceiling', 'Wall paint'].includes(option.category)) {
     s.say(`${room.name} has nowhere for that.`);
   } else {
-    const slot = { ...buildSlot(room, option.category), optionId: option.id };
+    const slot = { ...buildSlot(room, option.category, option.category, s.roomId === room.id && s.view !== 'plan' ? s.view : 'N'), optionId: option.id };
     s.edit((p) => { p.rooms.find((r) => r.id === room.id)!.slots.push(slot); });
     if (s.roomId === room.id) s.selectSlot(slot.id);
     s.say(`Added ${option.name} to ${room.name}.`, true);
@@ -66,9 +71,8 @@ function onDrop(e: DragEndEvent) {
 
 function SlotSheet({ onClose }: { onClose: () => void }) {
   const room = useRoom();
-  const slot = room.slots.find((s) => s.id === useStore.getState().slotId);
-  if (!slot) return null;
-  return <Dialog title={slot.label} onClose={onClose}><SlotDetail room={room} slot={slot} /></Dialog>;
+  const title = partLabel(room, useStore((s) => s.slotId));
+  return title ? <Dialog title={title} onClose={onClose}><PartDetail room={room} /></Dialog> : null;
 }
 
 function OpenDialog({ d }: { d: DialogState }) {
@@ -91,6 +95,7 @@ function OpenDialog({ d }: { d: DialogState }) {
     }
     case 'budget': return <BudgetDialog onClose={close} />;
     case 'settings': return <SettingsDialog onClose={close} />;
+    case 'rooms': return <Dialog title="Rooms" onClose={close}><RoomPanel sheet /></Dialog>;
     case 'slot': return <SlotSheet onClose={close} />;
   }
 }
@@ -108,7 +113,9 @@ function Toast() {
 
 export function App() {
   const { ready, mode, dialogs, saveError } = useStore();
-  const { setMode, open } = useStore.getState();
+  const { setMode, setTheme, open } = useStore.getState();
+  const theme = useStore((s) => s.theme), darkDevice = useMedia('(prefers-color-scheme: dark)');
+  const dark = theme ? theme === 'dark' : darkDevice;
   const catalog = useStore((s) => s.project.catalog);
   const [dragId, setDragId] = useState<string | null>(null);
   const [shared, setShared] = useState<Shared | null>(null);
@@ -126,9 +133,10 @@ export function App() {
     addEventListener('hashchange', read);
     return () => removeEventListener('hashchange', read);
   }, []);
+  useEffect(() => { if (theme) document.documentElement.dataset.theme = theme; }, [theme]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      const typing = (e.target as HTMLElement).closest?.('input, textarea, select');
+      const typing = (e.target as HTMLElement).closest?.('input, textarea');
       if (typing || useStore.getState().dialogs.length) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) useStore.getState().redo(); else useStore.getState().undo(); }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); useStore.getState().redo(); }
@@ -156,11 +164,14 @@ export function App() {
           <nav className="modes" aria-label="Mode">
             {tabs.map((t) => <button key={t.value} aria-current={mode === t.value ? 'page' : undefined} onClick={() => setMode(t.value)}>{t.label}<small>{t.hint}</small></button>)}
           </nav>
-          <IconButton icon="settings" label="Settings and backup" size={20} className="on-dark" onClick={() => open({ kind: 'settings' })} />
+          <span className="icons">
+            <IconButton icon={dark ? 'sun' : 'moon'} label={dark ? 'Light mode' : 'Dark mode'} size={20} className="on-dark" onClick={() => setTheme(dark ? 'light' : 'dark')} />
+            <IconButton icon="settings" label="Settings and backup" size={20} className="on-dark" onClick={() => open({ kind: 'settings' })} />
+          </span>
         </header>
         {saveError && <p className="save-error" role="alert">{saveError}</p>}
         {mode === 'buy' ? <BuyMode /> : <BuildMode />}
-        <FundsBar />
+        {mode === 'buy' && <FundsBar />}
       </div>
       <Toast />
       <DragOverlay dropAnimation={null}>{dragged && <div className="drag-ghost"><OptionThumb option={dragged} /><span>{dragged.name}</span></div>}</DragOverlay>

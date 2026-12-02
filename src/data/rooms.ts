@@ -2,13 +2,14 @@ import { categoryDef } from '../model/categories';
 import type { ItemSlot, ObjectSlot, Opening, Room, RoomType, Side, Slot, SurfaceSlot, WallRect, ZoneSlot } from '../model/types';
 
 const SIDE_NAMES: Record<Side, string> = { N: 'North', E: 'East', S: 'South', W: 'West' };
+/** Only the floor plan talks about compass directions. */
 export const wallName = (s: Side) => `${SIDE_NAMES[s]} wall`;
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-');
 
 export function surfaces(floorId: string | null = null, wallId: string | null = null): Slot[] {
   const wall = (side: Side): SurfaceSlot => ({
-    id: `wall-${side}`, label: wallName(side), category: 'Wall paint', kind: 'surface', surface: side, optionId: wallId,
+    id: `wall-${side}`, label: 'Wall', category: 'Wall paint', kind: 'surface', surface: side, optionId: wallId,
   });
   return [
     { id: 'floor', label: 'Floor', category: 'Floor', kind: 'surface', surface: 'floor', optionId: floorId, layout: 'half' },

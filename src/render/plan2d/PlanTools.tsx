@@ -1,38 +1,35 @@
 import { useRef, type PointerEvent } from 'react';
+import { wallName } from '../../data/rooms';
 import { bounds, canTurn, hangs } from '../../model/arrange';
-import { formatIn, objectSize, type Lookup } from '../../model/geometry';
-import type { ObjectSlot, Room } from '../../model/types';
+import { objectSize, type Lookup } from '../../model/geometry';
+import { SIDES, type ObjectSlot, type Room } from '../../model/types';
 import type { Interaction } from '../RoomRenderer';
 
 const INK = 'hsl(168, 70%, 22%)';
 
-/** Distance from the selected object to each wall. */
-export function Gaps({ room, slot, lookup }: { room: Room; slot: ObjectSlot; lookup: Lookup }) {
-  const b = bounds(slot, lookup);
-  const cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2;
-  const size = Math.max(4, Math.max(room.w, room.d) / 34);
-  const lines = [
-    { x1: 0, y1: cy, x2: b.x0, y2: cy }, { x1: b.x1, y1: cy, x2: room.w, y2: cy },
-    { x1: cx, y1: 0, x2: cx, y2: b.y0 }, { x1: cx, y1: b.y1, x2: cx, y2: room.d },
-  ];
+/** The four directions, outside the walls. Choosing one turns you to face that wall. */
+export function Compass({ room, interact, margin, wall }: { room: Room; interact: Interaction; margin: number; wall: number }) {
+  const { w, d } = room, r = margin * 0.28, out = wall + (margin - wall) / 2;
+  const at = { N: [w / 2, -out], E: [w + out, d / 2], S: [w / 2, d + out], W: [-out, d / 2] };
+  // The whole strip beside a wall is the button, so it's easy to hit on a phone.
+  const strip = {
+    N: { x: 0, y: -margin, width: w, height: margin - wall }, S: { x: 0, y: d + wall, width: w, height: margin - wall },
+    W: { x: -margin, y: 0, width: margin - wall, height: d }, E: { x: w + wall, y: 0, width: margin - wall, height: d },
+  };
   return (
-    <g data-ui pointerEvents="none" stroke={INK} strokeWidth={size * 0.09} fontSize={size} fontFamily="'Jost Variable', Futura, sans-serif" fontWeight={600} textAnchor="middle">
-      {lines.map((l, i) => {
-        const len = Math.abs(l.x2 - l.x1 + l.y2 - l.y1);
-        if (len < 0.5 || l.x2 < l.x1 || l.y2 < l.y1) return null;
-        const flat = l.y1 === l.y2;
-        return (
-          <g key={i}>
-            <line {...l} strokeDasharray={`${size * 0.4} ${size * 0.3}`} />
-            {len > size * 1.6 && (
-              <text
-                x={(l.x1 + l.x2) / 2} y={(l.y1 + l.y2) / 2 + (flat ? -size * 0.35 : size * 0.35)} dx={flat ? 0 : size * 1.4}
-                fill={INK} stroke="hsla(0, 0%, 100%, 0.92)" strokeWidth={size * 0.3} strokeLinejoin="round" style={{ paintOrder: 'stroke' }}
-              >{formatIn(len)}</text>
-            )}
-          </g>
-        );
-      })}
+    <g data-ui fontFamily="'Jost Variable', Futura, sans-serif" fontWeight={600} fontSize={r * 1.25} textAnchor="middle">
+      {SIDES.map((s) => (
+        <g
+          key={s} className="compass" role="button" tabIndex={0} aria-label={`Face the ${wallName(s).toLowerCase()}`}
+          onClick={(e) => { e.stopPropagation(); interact.onFace(s); }}
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); interact.onFace(s); } }}
+        >
+          <title>{`Face the ${wallName(s).toLowerCase()}`}</title>
+          <rect {...strip[s]} fill="transparent" />
+          <circle cx={at[s][0]} cy={at[s][1]} r={r} />
+          <text x={at[s][0]} y={at[s][1] + r * 0.44}>{s}</text>
+        </g>
+      ))}
     </g>
   );
 }
@@ -43,10 +40,11 @@ export function TurnHandle({ room, slot, lookup, interact, margin }: { room: Roo
   if (slot.locked || hangs(slot) || !canTurn(slot)) return null;
   const k = Math.max(1, Math.max(room.w, room.d) / 130);
   const b = bounds(slot, lookup);
-  const reach = objectSize(slot, lookup(slot.optionId)).d + 8 * k;
+  // Off the front corner, clear of the distances, which run from the middle of each side.
+  const size = objectSize(slot, lookup(slot.optionId)), across = size.w / 2 + 5 * k, reach = size.d + 5 * k;
   const a = (slot.rot * Math.PI) / 180;
   const keep = (v: number, max: number) => Math.min(max + margin - 5 * k, Math.max(-margin + 5 * k, v));
-  const x = keep(slot.x - Math.sin(a) * reach, room.w), y = keep(slot.y + Math.cos(a) * reach, room.d);
+  const x = keep(slot.x + Math.cos(a) * across - Math.sin(a) * reach, room.w), y = keep(slot.y + Math.sin(a) * across + Math.cos(a) * reach, room.d);
 
   const aim = (e: PointerEvent<SVGGElement>): ObjectSlot['rot'] => {
     const s = start.current!;

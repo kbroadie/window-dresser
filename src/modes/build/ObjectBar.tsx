@@ -1,9 +1,10 @@
 import { useMemo } from 'react';
-import { IconButton } from '../../components/ui';
+import { IconButton, Segmented } from '../../components/ui';
 import { canFlip, canTurn, flipObject, hangs, turnBy } from '../../model/arrange';
 import { makeLookup } from '../../model/budget';
 import { backSide } from '../../model/geometry';
-import type { ObjectSlot, Room } from '../../model/types';
+import { OPENING_NAMES } from '../../model/parts';
+import type { ObjectSlot, Opening, Room } from '../../model/types';
 import { useStore } from '../../store';
 
 /** Turn, flip and lock, for the buttons and the keyboard. */
@@ -33,6 +34,26 @@ export function ObjectBar({ room, slot }: { room: Room; slot: ObjectSlot }) {
       {canTurn(slot) && <IconButton icon="turn" label={wall ? 'Next wall (R)' : 'Turn right (R)'} disabled={slot.locked} onClick={() => act.turn(1)} />}
       {canFlip(room, slot) && <IconButton icon="flip" label="Swap left and right" disabled={slot.locked} onClick={act.flip} />}
       <IconButton icon={slot.locked ? 'lock' : 'unlock'} label={slot.locked ? 'Unlock' : 'Lock in place'} pressed={!!slot.locked} onClick={act.lock} />
+    </span>
+  );
+}
+
+/** What kind of opening it is, and a way to take it out. */
+export function OpeningBar({ room, opening }: { room: Room; opening: Opening }) {
+  const { edit, selectSlot, say, close } = useStore.getState();
+  const openings = (f: (list: Opening[]) => Opening[]) => edit((p) => { const r = p.rooms.find((x) => x.id === room.id)!; r.openings = f(r.openings); });
+  return (
+    <span className="object-bar">
+      <Segmented<Opening['kind']>
+        label="Type" value={opening.kind} options={(['door', 'window', 'cased'] as const).map((k) => ({ value: k, label: OPENING_NAMES[k], icon: k }))}
+        onChange={(kind) => openings((list) => list.map((o) => (o.id === opening.id ? { ...o, kind, sill: kind === 'window' ? o.sill || 36 : 0 } : o)))}
+      />
+      <IconButton icon="trash" className="danger" label={`Remove this ${OPENING_NAMES[opening.kind].toLowerCase()}`} onClick={() => {
+        openings((list) => list.filter((o) => o.id !== opening.id));
+        selectSlot(null);
+        if (useStore.getState().dialogs.at(-1)?.kind === 'slot') close();
+        say(`Removed a ${OPENING_NAMES[opening.kind].toLowerCase()} from ${room.name}.`, true);
+      }} />
     </span>
   );
 }

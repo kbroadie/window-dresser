@@ -1,17 +1,21 @@
 import { useId } from 'react';
+import { wallName } from '../../data/rooms';
+import { planDistances } from '../../model/arrange';
 import { copies, formatIn, isDrawn, objectSize, wallLength } from '../../model/geometry';
+import { OPENING_NAMES } from '../../model/parts';
 import { SIDES, type ObjectSlot, type Room, type Side, type SurfaceSlot, type ZoneSlot } from '../../model/types';
 import { MUTED, objectLook, openingRoomRect, safeId, slotText, surfaceFill, UNDECIDED_FLOOR, UNDECIDED_WALL } from '../common';
+import { Distances } from '../Distances';
 import type { RoomRendererProps } from '../RoomRenderer';
 import { topView } from '../shapes';
 import { Target } from '../Target';
-import { Gaps, TurnHandle } from './PlanTools';
+import { Compass, TurnHandle } from './PlanTools';
 
 /** Wall thickness, in inches. */
 export const T = 5;
-const M = 17;
+const marginOf = (room: Room) => Math.max(17, Math.max(room.w, room.d) * 0.12);
 
-export const planExtent = (room: Room) => ({ w: room.w + M * 2, h: room.d + M * 2 });
+export const planExtent = (room: Room) => ({ w: room.w + marginOf(room) * 2, h: room.d + marginOf(room) * 2 });
 
 const wallShape = (r: Room, s: Side) => ({
   N: `M${-T} ${-T}H${r.w + T}L${r.w} 0H0Z`,
@@ -40,7 +44,7 @@ export function PlanBody({ room, lookup, textures, interact }: Pick<RoomRenderer
     <>
       <defs>{floorFill.defs}</defs>
       {floor && (
-        <Target slot={floor} roomId={room.id} interact={interact} label={slotText(floor, lookup(floor.optionId))} outline={<rect x={0.4} y={0.4} width={w - 0.8} height={d - 0.8} />}>
+        <Target id={floor.id} slot={floor} roomId={room.id} interact={interact} label={slotText(floor, lookup(floor.optionId))} outline={<rect x={0.4} y={0.4} width={w - 0.8} height={d - 0.8} />}>
           <rect width={w} height={d} fill={floorFill.fill} data-part="floor" />
         </Target>
       )}
@@ -51,7 +55,7 @@ export function PlanBody({ room, lookup, textures, interact }: Pick<RoomRenderer
         const shape = <path d={wallShape(room, s)} />;
         const body = <path d={wallShape(room, s)} fill={opt && !opt.isNone ? opt.swatch : UNDECIDED_WALL} stroke={LINE} strokeWidth={0.4} />;
         return slot
-          ? <Target key={s} slot={slot} roomId={room.id} interact={interact} label={slotText(slot, opt)} outline={shape}>{body}</Target>
+          ? <Target key={s} id={slot.id} slot={slot} roomId={room.id} interact={interact} label={slotText(slot, opt, wallName(s))} outline={shape}>{body}</Target>
           : <g key={s}>{body}</g>;
       })}
 
@@ -70,17 +74,19 @@ export function PlanBody({ room, lookup, textures, interact }: Pick<RoomRenderer
         const a = { N: 0, E: 90, S: 180, W: 270 }[o.wall];
         // Draw the swing in wall coordinates, then turn it into place.
         const origin = { N: [o.x, 0], E: [w, o.x], S: [w - o.x, d], W: [0, wallLength(room, 'W') - o.x] }[o.wall];
+        const grip = openingRoomRect(room, o, T + 6);
         return (
-          <g key={o.id} pointerEvents="none">
+          <Target key={o.id} id={o.id} roomId={room.id} interact={interact} movable label={`${OPENING_NAMES[o.kind]}, ${formatIn(o.w)} wide`} outline={<rect x={b.x - 0.6} y={b.y - 0.6} width={b.w + 1.2} height={b.h + 1.2} />}>
+            {interact && <rect data-ui x={grip.x} y={grip.y} width={grip.w} height={grip.h} fill="transparent" />}
             <rect x={b.x} y={b.y} width={b.w} height={b.h} fill={o.kind === 'window' ? 'hsl(190, 45%, 88%)' : 'hsl(150, 8%, 96%)'} stroke={LINE} strokeWidth={0.3} />
             {o.kind === 'window' && <path d={flat ? `M${b.x} ${b.y + T / 2}h${b.w}` : `M${b.x + T / 2} ${b.y}v${b.h}`} stroke={LINE} strokeWidth={0.4} />}
             {o.kind === 'door' && (
-              <g transform={`translate(${origin[0]} ${origin[1]}) rotate(${a})`} fill="none" stroke={LINE}>
+              <g transform={`translate(${origin[0]} ${origin[1]}) rotate(${a})`} fill="none" stroke={LINE} pointerEvents="none">
                 <path d={`M0 0V${o.w}`} strokeWidth={1} />
                 <path d={`M0 ${o.w}A${o.w} ${o.w} 0 0 0 ${o.w} 0`} strokeWidth={0.35} strokeDasharray="1.6 1.2" />
               </g>
             )}
-          </g>
+          </Target>
         );
       })}
 
@@ -91,7 +97,7 @@ export function PlanBody({ room, lookup, textures, interact }: Pick<RoomRenderer
         const place = `translate(${s.x} ${s.y}) rotate(${s.rot})`;
         return (
           <Target
-            key={s.id} slot={s} roomId={room.id} interact={interact} movable={s.locked ? 'locked' : true} label={slotText(s, opt)}
+            key={s.id} id={s.id} slot={s} roomId={room.id} interact={interact} movable={s.locked ? 'locked' : true} label={slotText(s, opt)}
             outline={<g transform={place}>{copies(s).map((a) => <rect key={a} x={a - size.w / 2 - 0.6} y={-0.6} width={size.w + 1.2} height={Math.max(2, size.d) + 1.2} />)}</g>}
           >
             <defs>{defs}</defs>
@@ -107,22 +113,20 @@ export function PlanBody({ room, lookup, textures, interact }: Pick<RoomRenderer
 
 /** Looking straight down, with the floor at true size. */
 export function Plan2D({ room, lookup, textures, interact, title, dims = true }: RoomRendererProps) {
-  const { w, d } = room;
+  const { w, d } = room, M = marginOf(room), size = M * 0.3;
+  const out = T + (M - T) / 2;
   const picked = interact && room.slots.find((s): s is ObjectSlot => s.kind === 'object' && s.id === interact.selectedId && isDrawn(s, lookup(s.optionId)));
   return (
     <svg className="drawing" viewBox={`${-M} ${-M} ${w + M * 2} ${d + M * 2}`} role={interact ? 'group' : 'img'} aria-label={title ?? `${room.name}, floor plan`}>
       <PlanBody room={room} lookup={lookup} textures={textures} interact={interact} />
       {dims && (
-        <g fill={MUTED} fontSize={5} fontFamily="'Jost Variable', Futura, sans-serif" fontWeight={500} textAnchor="middle" pointerEvents="none">
-          <text x={w / 2} y={-T - 3.5}>{formatIn(w)}</text>
-          <text transform={`translate(${-T - 3.5} ${d / 2}) rotate(-90)`}>{formatIn(d)}</text>
-          <g fontSize={4} opacity={0.75}>
-            <text x={w / 2} y={d + T + 6}>South</text>
-            <text transform={`translate(${w + T + 6} ${d / 2}) rotate(-90)`}>East</text>
-          </g>
+        <g fill={MUTED} fontSize={size} fontFamily="'Jost Variable', Futura, sans-serif" fontWeight={500} textAnchor={interact ? 'start' : 'middle'} pointerEvents="none">
+          <text x={w / 2 + (interact ? M * 0.42 : 0)} y={-out + size * 0.35}>{formatIn(w)}</text>
+          <text transform={`translate(${-out + size * 0.35} ${d / 2 - (interact ? M * 0.42 : 0)}) rotate(-90)`}>{formatIn(d)}</text>
         </g>
       )}
-      {picked && <Gaps room={room} slot={picked} lookup={lookup} />}
+      {interact && <Compass room={room} interact={interact} margin={M} wall={T} />}
+      {interact?.selectedId && <Distances lines={planDistances(room, interact.selectedId, lookup)} size={Math.max(4, Math.max(w, d) / 34)} />}
       {picked && <TurnHandle room={room} slot={picked} lookup={lookup} interact={interact} margin={M} />}
     </svg>
   );

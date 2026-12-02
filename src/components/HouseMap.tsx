@@ -1,9 +1,10 @@
 import { useDndContext, useDroppable } from '@dnd-kit/core';
 import { useId, useMemo } from 'react';
-import { isDecided, makeLookup } from '../model/budget';
+import { isDecided, makeLookup, usd0 } from '../model/budget';
 import type { Room, SurfaceSlot } from '../model/types';
 import { safeId, surfaceFill, UNDECIDED_FLOOR } from '../render/common';
-import { useRoom, useStore } from '../store';
+import { useMoney, useRoom, useStore } from '../store';
+import { useBudget } from './FundsBar';
 import { IconButton } from './ui';
 
 /** Lettered the way the old plan sheets were. */
@@ -60,7 +61,7 @@ export function HouseMap() {
   );
 }
 
-function RoomRow({ room, active }: { room: Room; active: boolean }) {
+function RoomRow({ room, active, cost }: { room: Room; active: boolean; /** In Buy, what it adds up to with tax. */ cost?: number }) {
   const { setNodeRef, isOver } = useDroppable({ id: `row:${room.id}`, data: { type: 'room', roomId: room.id } });
   const openRoom = useStore((s) => s.openRoom);
   const done = room.slots.filter(isDecided).length;
@@ -68,23 +69,27 @@ function RoomRow({ room, active }: { room: Room; active: boolean }) {
     <li ref={setNodeRef}>
       <button className={`room-row${isOver ? ' over' : ''}`} aria-current={active || undefined} onClick={() => openRoom(room.id)}>
         <span>{room.name}</span>
-        <span className="count" aria-label={`${done} of ${room.slots.length} decided`}>{done}/{room.slots.length}</span>
+        {cost === undefined
+          ? <span className="count" aria-label={`${done} of ${room.slots.length} decided`}>{done}/{room.slots.length}</span>
+          : <span className={`count${room.budget && cost > room.budget ? ' over' : ''}`} title={room.budget ? `Budget ${usd0(room.budget)}` : 'No budget set'}>{usd0(cost)}</span>}
       </button>
     </li>
   );
 }
 
-export function RoomPanel({ hint }: { hint: string }) {
+export function RoomPanel({ sheet }: { /** In a dialog, which has its own title and nothing to drag from. */ sheet?: boolean }) {
   const rooms = useStore((s) => s.project.rooms);
   const open = useStore((s) => s.open);
   const current = useRoom();
+  const money = useMoney(), budget = useBudget();
+  const tax = useStore((s) => 1 + s.project.settings.taxPct / 100);
   const house = useStore((s) => s.house && s.mode === 'build');
   return (
     <div className="room-panel">
-      <div className="panel-head"><h2>Rooms</h2><IconButton icon="plus" label="Add a room" onClick={() => open({ kind: 'room', id: '' })} /></div>
+      <div className="panel-head">{sheet ? <span /> : <h2>Rooms</h2>}<IconButton icon="plus" label="Add a room" onClick={() => open({ kind: 'room', id: '' })} /></div>
       <HouseMap />
-      <p className="hint">{hint}</p>
-      <ul className="room-list">{rooms.map((r) => <RoomRow key={r.id} room={r} active={!house && r.id === current.id} />)}</ul>
+      {!sheet && <p className="hint">Drop a product on a room to use it there.</p>}
+      <ul className="room-list">{rooms.map((r) => <RoomRow key={r.id} room={r} active={!house && r.id === current.id} cost={money ? (budget.byRoom[r.id] ?? 0) * tax : undefined} />)}</ul>
     </div>
   );
 }

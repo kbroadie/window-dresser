@@ -1,5 +1,5 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
-import { ColorField, Dialog, Field, Icon, IconButton, NumberField, Segmented } from '../components/ui';
+import { ColorField, Dialog, Field, Icon, IconButton, IconPicker, NumberField, Segmented } from '../components/ui';
 import { newId } from '../io/schema';
 import { formatHsl, rgbToHsl } from '../model/color';
 import type { GenKind, GenTexture, Option, TextureMode } from '../model/types';
@@ -9,6 +9,13 @@ import { averageColor, findRepeat, FULL, loadPhoto, makeTile, quadAspect, type Q
 import { resolveTexture } from '../textures/pattern';
 
 type Shows = 'tile' | 'pattern' | 'material';
+
+/** Colors for the little picture of each material. */
+const SAMPLE: Record<GenKind, string[]> = {
+  terrazzo: ['hsl(40, 25%, 88%)', 'hsl(168, 30%, 38%)', 'hsl(18, 55%, 55%)', 'hsl(42, 60%, 60%)'], limestone: ['hsl(40, 24%, 82%)', 'hsl(36, 18%, 66%)'], marble: ['hsl(200, 8%, 94%)', 'hsl(205, 8%, 50%)'],
+  checker: ['hsl(168, 28%, 24%)', 'hsl(45, 30%, 90%)'], wood: ['hsl(30, 45%, 52%)', 'hsl(26, 45%, 34%)'], palm: ['hsl(45, 30%, 92%)', 'hsl(150, 35%, 34%)', 'hsl(140, 28%, 52%)', 'hsl(120, 20%, 66%)'],
+  cane: ['hsl(38, 50%, 68%)', 'hsl(30, 30%, 32%)'], grasscloth: ['hsl(44, 32%, 74%)', 'hsl(38, 26%, 58%)'], diamond: ['hsl(160, 22%, 72%)', 'hsl(160, 20%, 48%)'], plaster: ['hsl(20, 30%, 82%)', 'hsl(18, 22%, 68%)'],
+};
 
 /** Nine copies side by side, so a bad seam is obvious before you save. */
 function Repeats({ src, w, h, mirror, halfDrop, n = 3 }: { src: string; w: number; h: number; mirror?: boolean; halfDrop?: boolean; n?: number }) {
@@ -246,7 +253,7 @@ export function TextureStudio({ option, onClose }: { option: Option; onClose: ()
         <div className="studio">
           <div><Repeats src={drawn.src} w={shown.widthIn} h={shown.widthIn} n={2} /></div>
           <div>
-            <Field label="Material"><select value={gen.kind} onChange={(e) => setKind(e.target.value as GenKind)}>{Object.entries(GEN_INFO).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select></Field>
+            <IconPicker<GenKind> label="Material" value={gen.kind} onChange={setKind} options={Object.entries(GEN_INFO).map(([k, v]) => ({ value: k as GenKind, label: v.label, picture: <img src={generateTexture({ kind: k as GenKind, colors: SAMPLE[k as GenKind], ...v.defaults, seed: 1 }).src} alt="" /> }))} />
             {full.colors.map((c, i) => <ColorField key={i} label={info.colors[i] ?? `Color ${i + 1}`} value={c} onChange={(v) => setGen({ ...gen, colors: full.colors.map((x, k) => (k === i ? v : x)) })} />)}
             <div className="nums">
               <NumberField label={info.feature} suffix="in." min={0.1} max={120} value={gen.featureIn} required onChange={(n) => n && setGen({ ...gen, featureIn: n })} />

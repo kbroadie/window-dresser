@@ -1,19 +1,18 @@
 import { useState } from 'react';
+import { categoryIcon, STATUSES, UNITS } from '../components/icons';
 import { OptionThumb } from '../components/OptionThumb';
-import { ColorField, Dialog, Field, IconButton, NumberField, Stepper } from '../components/ui';
+import { ColorField, Dialog, Field, IconButton, IconPicker, NumberField, Segmented, Stepper } from '../components/ui';
 import { completeOption, newId, today } from '../io/schema';
 import { parseSpecs, specsToSize } from '../io/specs';
 import { safeUrl, storeName } from '../io/urls';
 import { defaultQty } from '../model/budget';
-import { CATEGORIES, categoryDef, isCovering } from '../model/categories';
+import { CATEGORIES, categoryDef, categoryRank, isCovering } from '../model/categories';
 import type { Option, Status, Unit } from '../model/types';
-import { STATUSES } from '../modes/buy/BuyMode';
-import { useStore } from '../store';
-
-const UNITS: Unit[] = ['each', 'box', 'case', 'roll', 'gallon', 'kit', 'allowance', 'sq ft', 'linear ft', 'sheet'];
+import { useMoney, useStore } from '../store';
 
 export function ProductEditor({ option, category, onClose }: { option?: Option; category?: string; onClose: () => void }) {
   const { edit, say, open } = useStore.getState();
+  const money = useMoney();
   const sets = useStore((s) => s.project.sets);
   const [o, setO] = useState<Option>(() => option ?? { ...completeOption({ category: category ?? 'Floor', name: '', store: '' }), id: newId('opt'), needsDetails: undefined });
   const [w, setW] = useState(o.sizeIn?.w);
@@ -34,7 +33,7 @@ export function ProductEditor({ option, category, onClose }: { option?: Option; 
       store: o.store.trim() || (safeUrl(o.url) ? storeName(safeUrl(o.url)!) : 'Other'),
       sizeIn: w && h ? { w, h } : undefined,
       priceAsOf: option && option.price === o.price ? o.priceAsOf : today(),
-      needsDetails: o.price > 0 ? undefined : o.needsDetails,
+      needsDetails: o.price > 0 ? undefined : o.needsDetails || (!option && !money) || undefined,
     };
     edit((p) => {
       const i = p.catalog.findIndex((x) => x.id === next.id);
@@ -100,29 +99,27 @@ export function ProductEditor({ option, category, onClose }: { option?: Option; 
       </details>
       <div className="form">
         <Field label="Name" wide><input value={o.name} onChange={(e) => set({ name: e.target.value })} /></Field>
-        <Field label="Category">
-          <select value={customCategory ? '+' : o.category} onChange={(e) => {
-            const c = e.target.value === '+' ? 'My category' : e.target.value;
-            set({ category: c, unit: categoryDef(c).unit, qty: defaultQty(c) });
-          }}>
-            {CATEGORIES.map((c) => <option key={c.name}>{c.name}</option>)}
-            <option value="+">My own category…</option>
-          </select>
-        </Field>
-        {customCategory && <Field label="Category name"><input value={o.category} onChange={(e) => set({ category: e.target.value })} /></Field>}
-        <Field label="Status"><select value={o.status} onChange={(e) => set({ status: e.target.value as Status })}>{STATUSES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}</select></Field>
+        <IconPicker<string>
+          label="Category" value={customCategory ? '+' : o.category}
+          options={[...[...CATEGORIES].sort((a, b) => categoryRank(a.name) - categoryRank(b.name)).map((c) => ({ value: c.name, label: c.name, icon: categoryIcon(c.name) })), { value: '+', label: 'My own category', icon: 'plus' as const }]}
+          onChange={(v) => { const c = v === '+' ? 'My category' : v; set({ category: c, unit: categoryDef(c).unit, qty: defaultQty(c) }); }}
+        />
+        {customCategory && <Field label="Category name" wide><input value={o.category} onChange={(e) => set({ category: e.target.value })} /></Field>}
+        <IconPicker<Status> label="Status" value={o.status} options={STATUSES} onChange={(status) => set({ status })} />
+        {money && <>
+        <IconPicker<Unit> label="Sold by the" value={o.unit} options={UNITS} onChange={(unit) => set({ unit })} />
         <div className="nums wide">
         <NumberField label="Price" prefix="$" chars={7} value={o.price || undefined} placeholder="0.00" onChange={(n) => set({ price: n ?? 0 })} hint={option ? `As of ${o.priceAsOf}` : undefined} />
-        <Field label="Sold by the"><select value={o.unit} onChange={(e) => set({ unit: e.target.value as Unit })}>{UNITS.map((u) => <option key={u}>{u}</option>)}</select></Field>
         {covers && <NumberField label={`Sq ft per ${o.unit}`} value={o.sqFtPerUnit} onChange={(n) => set({ sqFtPerUnit: n || undefined })} />}
         </div>
+        </>}
         <div className="nums wide">
         {covers && (
-          <Field label="How many to buy">
-            <select value={typeof o.qty === 'string' ? 'area' : 'fixed'} onChange={(e) => set({ qty: e.target.value === 'area' ? (o.category === 'Floor' ? 'floorBoxes' : 'coverage') : 1 })}>
-              <option value="area">Work out from room size</option><option value="fixed">A set number per room</option>
-            </select>
-          </Field>
+          <div className="field"><span className="field-label">How many to buy</span><Segmented<'area' | 'fixed'>
+            label="How many to buy" value={typeof o.qty === 'string' ? 'area' : 'fixed'}
+            options={[{ value: 'area', label: 'Work out from room size', icon: 'area' }, { value: 'fixed', label: 'A set number per room', icon: 'each' }]}
+            onChange={(v) => set({ qty: v === 'area' ? (o.category === 'Floor' ? 'floorBoxes' : 'coverage') : 1 })}
+          /></div>
         )}
         {typeof o.qty !== 'string' && <div className="field"><span className="field-label">{covers ? 'How many per room' : 'How many each time'}</span><Stepper label={covers ? 'How many per room' : 'How many each time'} value={o.qty} auto={1} onChange={(n) => set({ qty: n })} /></div>}
         </div>

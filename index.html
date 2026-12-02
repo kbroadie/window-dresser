@@ -8,6 +8,10 @@
     <meta name="apple-mobile-web-app-title" content="Window Dresser" />
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <script>
+      // Before anything is drawn, so a dark screen doesn't flash white.
+      try { const t = JSON.parse(localStorage.getItem('window-dresser:view') || '{}').theme; if (t) document.documentElement.dataset.theme = t; } catch { /* private mode */ }
+    </script>
     <title>Window Dresser</title>
   </head>
   <body>

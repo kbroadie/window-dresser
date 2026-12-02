@@ -22,7 +22,6 @@ export function TrayCard({ option, chosen, onPick }: { option: Option; chosen: b
       <button className="tray-card" aria-pressed={chosen} onClick={onPick} title={option.name}>
         <OptionThumb option={option} />
         <span className="tray-name">{option.name}</span>
-        <span className="price">{priceText(option)}</span>
       </button>
     </Draggable>
   );

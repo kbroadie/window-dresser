@@ -1,13 +1,13 @@
 import { useBudget } from '../components/FundsBar';
+import { STATUSES } from '../components/icons';
 import { OptionThumb } from '../components/OptionThumb';
 import { priceText, sizeText } from '../components/ProductCard';
-import { Dialog, download, Icon, NumberField, Stepper } from '../components/ui';
+import { Dialog, download, Icon, IconButton, NumberField, Stepper } from '../components/ui';
 import { defaultProject } from '../data/defaultProject';
 import { today } from '../io/schema';
 import { houseBudget, usd } from '../model/budget';
 import { categoryRank } from '../model/categories';
 import type { Option, Settings } from '../model/types';
-import { STATUSES } from '../modes/buy/BuyMode';
 import { useStore } from '../store';
 
 const setSetting = <K extends keyof Settings>(k: K, v: Settings[K]) =>
@@ -36,11 +36,14 @@ export function BudgetDialog({ onClose }: { onClose: () => void }) {
         <NumberField label="Whole-house budget" prefix="$" chars={8} value={project.settings.budget} placeholder={String(project.rooms.reduce((a, r) => a + (r.budget ?? 0), 0))} onChange={(n) => setSetting('budget', n)} hint={project.settings.budget === undefined ? 'Adds up the room budgets until you set one.' : undefined} />
       </div>
       <h3>Rooms</h3>
-      <div className="table-wrap"><table>
-        <thead><tr><th scope="col">Room</th><th scope="col">With tax</th><th scope="col">Budget</th><th scope="col">Left</th></tr></thead>
+      <div className="table-wrap"><table className="rooms">
+        <thead><tr><th scope="col">Room</th><th scope="col">With tax</th><th scope="col">Budget</th><th scope="col">Left</th><th scope="col"><span className="sr">Combos</span></th></tr></thead>
         <tbody>{project.rooms.map((r) => {
           const t = (b.byRoom[r.id] ?? 0) * (1 + project.settings.taxPct / 100);
-          return <tr key={r.id}><th scope="row"><button className="link" onClick={() => open({ kind: 'room', id: r.id })}>{r.name}</button></th><td>{usd(t)}</td><td>{r.budget ? usd(r.budget) : 'None'}</td><td className={r.budget && t > r.budget ? 'over' : ''}>{r.budget ? usd(r.budget - t) : ''}</td></tr>;
+          return <tr key={r.id}><th scope="row">{r.name}</th><td>{usd(t)}</td>
+            <td className="own"><NumberField bare label={`Budget for ${r.name}, tax included`} prefix="$" chars={7} value={r.budget} placeholder="None" onChange={(n) => edit((p) => { const x = p.rooms.find((y) => y.id === r.id)!; if (n === undefined) delete x.budget; else x.budget = n; }, `budget-${r.id}`)} /></td>
+            <td className={r.budget && t > r.budget ? 'over' : ''}>{r.budget ? usd(r.budget - t) : ''}</td>
+            <td><IconButton icon="layers" label={`Compare what combos cost for ${r.name}`} onClick={() => open({ kind: 'combos', roomId: r.id })} /></td></tr>;
         })}</tbody>
       </table></div>
       <h3>Shopping list</h3>
