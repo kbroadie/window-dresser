@@ -400,7 +400,8 @@ export class Hands {
       p.moved = true;
       if (p.what === 'carry' && p.drop) { this.pickUp({ x: p.x0, y: p.y0 }); if (!S().tool) p.what = world.view === 'over' ? 'pan' : 'look'; }
     }
-    if (p.what === 'carry') { this.aim = { x: p.x, y: p.y }; this.see(); } else if (p.what === 'look') world.look(dx, dy); else if (p.what === 'pan') world.pan(px, py, p.x, p.y); else world.orbit(dx * 0.006, dy * 0.005);
+    // Sideways, a finger pulls the room along with it. A mouse turns your head instead.
+    if (p.what === 'carry') { this.aim = { x: p.x, y: p.y }; this.see(); } else if (p.what === 'look') world.look(e.pointerType === 'mouse' ? dx : -dx, dy); else if (p.what === 'pan') world.pan(px, py, p.x, p.y); else world.orbit(dx * 0.006, dy * 0.005);
     if (S().tool && p.what !== 'carry' && e.pointerType === 'mouse') this.aim = { x: p.x, y: p.y };
     world.canvas.style.cursor = p.what === 'carry' || p.what === 'pan' ? 'grabbing' : 'move';
   };
