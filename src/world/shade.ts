@@ -255,8 +255,12 @@ reflectedLight.indirectSpecular *= saturate(pow(saturate(dot(geometryNormal, geo
 /** Glass only reflects, over what is behind it. Milky glass and plastic glow with the light on their far side. The roof is always outside. */
 export type Sort = 'lit' | 'roof' | 'glass' | 'milky';
 
+/** How many materials there have been. */
+export const made = { count: 0 };
+
 /** Light a material the way the room it is in is lit. */
 export function lit<M extends THREE.Material>(m: M, quick: boolean, sort: Sort = 'lit'): M {
+  made.count++;
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, room);
     s.fragmentShader = `#define ${sort.toUpperCase()}\n#define SEEK ${quick ? 5 : 8}\n#define BLUR ${quick ? 8 : 20}\n${s.fragmentShader}`

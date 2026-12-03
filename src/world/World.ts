@@ -17,7 +17,7 @@ import { Inside, rgb, type Lamp } from './inside';
 import { ROOM, Stored } from './stored';
 import { CLEAR, Lens } from './lens';
 import { lightAt, moonlight, Sky, skyAt } from './light';
-import { room } from './shade';
+import { room, made } from './shade';
 import { discard, type Hole } from './kit';
 import { Marks, type Mark } from './marks';
 import { Materials } from './materials';
@@ -35,6 +35,8 @@ export interface WorldEvents {
   moved: (p: Pose) => void;
   /** The view changed, so whatever follows the pointer should look again. */
   view: () => void;
+  /** The first picture is up. */
+  opened: () => void;
   /** Degrees clockwise the plan is turned on the screen. */
   turned: (deg: number) => void;
 }
@@ -146,10 +148,16 @@ export class World {
   private stopped = false;
   /** Nothing to fly from until there has been a first picture. */
   private drawn = false;
+  /** Waiting for materials. What is on the screen stays there until then. */
+  private waiting = false;
+  /** How many materials there were at the last look, or -1 if one of them got a picture since. */
+  private made = -1;
 
   constructor(private host: HTMLElement, private on: WorldEvents, pose?: Pose) {
     const phone = matchMedia('(pointer: coarse)').matches;
     this.renderer = new THREE.WebGLRenderer({ antialias: false, depth: false, powerPreference: 'high-performance' });
+    // Looking for mistakes in the materials holds up the first picture.
+    this.renderer.debug.checkShaderErrors = import.meta.env.DEV;
     this.canvas = this.renderer.domElement;
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, phone ? 1.75 : 2));
     this.renderer.toneMapping = THREE.CustomToneMapping;
@@ -167,7 +175,7 @@ export class World {
     this.labels.setAttribute('aria-hidden', 'true');
     host.append(this.labels);
 
-    this.mats = new Materials(() => this.redraw(), Math.min(8, this.renderer.capabilities.getMaxAnisotropy()), phone ? 1024 : 2048, phone);
+    this.mats = new Materials(() => { this.made = -1; this.redraw(); }, Math.min(8, this.renderer.capabilities.getMaxAnisotropy()), phone ? 1024 : 2048, phone);
     this.files = new Files(() => { if (this.stopped || !this.project) return; this.furnish(this.project); this.cast(); this.redraw(); this.on.view(); }, this.mats);
     addEventListener('online', this.online);
     this.house = new HouseView(this.mats);
@@ -265,7 +273,7 @@ export class World {
   /** Keep the stored light the way things are now. */
   private store(now: number) {
     const p = this.project, plan = this.inside.plan;
-    if (!p || !plan || !this.lit.shade) return;
+    if (!p || !plan || !this.lit.shade || !this.drawn) return;
     if (this.due && now > this.due && !this.inside.busy) { this.due = 0; this.used = this.inside.version; const { tris, paint } = this.solidsIn(p); this.stored.setScene(p, plan, (id) => this.house.openness(id), tris, paint, this.lighting()); }
     else if (!this.due && this.used !== this.inside.version) { this.used = this.inside.version; this.stored.setLight(this.lighting()); }
   }
@@ -840,7 +848,7 @@ export class World {
     // A little of the light is worked out between pictures.
     this.inside.here = this.walk;
     const working = this.inside.busy;
-    if (!this.drawn) this.inside.work(); else if (this.inside.work(moved || flying || doors ? 5 : 12)) this.dim = true;
+    if (this.inside.work(moved || flying || doors ? 5 : 12)) this.dim = true;
     this.store(now);
     if (this.drawn && this.stored.fade(dt)) this.dim = true;
     if (this.drawn && this.lens.stops !== this.wants) { this.lens.stops = this.still ? this.wants : adapt(this.lens.stops, this.wants, dt); this.dim = true; }
@@ -855,6 +863,13 @@ export class World {
       if (this.drawn && !this.rest) { if (!working && now > this.began + 3000) this.pace = paced(this.pace, took); this.lens.share = SIZES[this.pace.level]; }
       this.rest = 0;
     }
+    if (this.waiting) return;
+    if (this.made !== made.count) {
+      this.made = made.count;
+      const wait = this.lens.prepare(this.scene, this.camera);
+      if (wait) { this.waiting = true; void wait.then(() => { this.waiting = false; this.redraw(); }); return; }
+    }
+    if (!this.drawn) this.inside.work();
     this.dirty = this.dim = false;
     this.place(dt);
     this.nearby();
@@ -865,7 +880,7 @@ export class World {
     // The first picture, and the first one after a jump, is exposed right away.
     if (!this.drawn && !this.lens.even) { for (let i = 0; i < 2; i++) { this.lens.stops = this.wants = this.lens.meterNow(); this.lens.draw(this.scene, this.camera); } }
     else this.lens.meter((stops) => { if (Math.abs(stops - this.wants) < 0.04 || this.stopped) return; this.wants = stops; });
-    if (!this.drawn) this.began = now;
+    if (!this.drawn) { this.began = now; this.on.opened(); }
     this.drawn = true;
     this.tag();
   };

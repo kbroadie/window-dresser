@@ -129,6 +129,19 @@ void main() {
 
   get share() { return this.part; }
 
+  private newest = 0;
+  /** Get every material ready on the side, all at once, so the page never freezes for it. Gives back something to wait for if any of them are new. */
+  prepare(scene: THREE.Scene, camera: THREE.PerspectiveCamera): Promise<unknown> | undefined {
+    const r = this.renderer;
+    r.setRenderTarget(this.picture);
+    camera.layers.enable(CLEAR);
+    const done = r.compileAsync(scene, camera), newest = Math.max(0, ...r.info.programs!.map((p) => (p as unknown as { id: number }).id));
+    r.setRenderTarget(null);
+    if (newest <= this.newest) return undefined;
+    this.newest = newest;
+    return done;
+  }
+
   draw(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
     const { renderer: r, near } = this;
     room.uAoSize.value.set(0, 0);

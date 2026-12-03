@@ -20,6 +20,7 @@ export default function Stage() {
   const host = useRef<HTMLDivElement>(null);
   const [rig, setRig] = useState<Rig | null>(null);
   const [failed, setFailed] = useState(false);
+  const [open, setOpen] = useState(false);
   const [problem, setProblem] = useState<string>();
   const [turned, setTurned] = useState<number>(useStore.getState().turn);
   const [locked, setLocked] = useState(false);
@@ -32,7 +33,7 @@ export default function Stage() {
     let hands: Hands | undefined, world: World;
     try {
       world = new World(host.current!, {
-        room: (roomId) => useStore.setState({ roomId }), moved: savePose, view: () => hands?.viewed(),
+        room: (roomId) => useStore.setState({ roomId }), moved: savePose, view: () => hands?.viewed(), opened: () => setOpen(true),
         turned: (deg) => { setTurned(deg); const t = asTurn(deg); if (t !== useStore.getState().turn) useStore.getState().setTurn(t); },
       }, pose);
     } catch (e) { console.error(e); setFailed(true); return; }
@@ -65,6 +66,7 @@ export default function Stage() {
   return (
     <main className={`world${build ? ' building' : ''}`} data-view={view}>
       <div className="world-view" ref={host} role="img" aria-label={view === 'walk' ? 'The house in 3D, from where you are standing' : 'The house from above, with the roof off'} />
+      {!open && !failed && <p className="loading" role="status">Opening the house…</p>}
       {failed && <div className="no-world"><h2>3D isn't available here</h2><p>This browser or device has 3D graphics turned off. Try another browser, or turn on hardware acceleration in its settings. Your project is safe, and Buy still works.</p></div>}
       {rig && (
         <RigContext value={rig}>
