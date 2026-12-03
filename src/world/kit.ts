@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { CLEAR } from './lens';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
@@ -106,7 +107,9 @@ export class Kit {
       const mesh = new THREE.Mesh(list.length > 1 ? mergeGeometries(list) : list[0], m), clear = (m as THREE.MeshStandardMaterial).transparent;
       mesh.castShadow = shadows && !clear;
       mesh.receiveShadow = !clear;
-      if (clear) mesh.renderOrder = 2;
+      if (clear) { mesh.renderOrder = 2; mesh.layers.set(CLEAR); }
+      // The bulb is inside, so its shade doesn't block it.
+      if (m.userData.lamp) mesh.castShadow = false;
       out.add(mesh);
       if (list.length > 1) list.forEach((g) => g.dispose());
     }

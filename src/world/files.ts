@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { FILE } from '../io/address';
 import type { Look, Textures } from '../model/types';
 import type { Hole } from './kit';
+import { CLEAR } from './lens';
 import type { Materials } from './materials';
 
 /** 3D models that come from a file, read once and then copied wherever they are used. */
@@ -51,10 +52,12 @@ export function letIn(node: THREE.Group, hole: Hole | undefined, top: number) {
   const mine = (m: THREE.Material) => {
     if ([...own.values()].includes(m)) return m;
     const c = own.get(m) ?? m.clone();
+    // A copy forgets how it is lit.
+    c.onBeforeCompile = m.onBeforeCompile; c.customProgramCacheKey = m.customProgramCacheKey;
     own.set(m, c);
     return c;
   };
-  node.traverse((c) => { if (c instanceof THREE.Mesh) c.material = Array.isArray(c.material) ? c.material.map(mine) : mine(c.material); });
+  node.traverse((c) => { if (c instanceof THREE.Mesh) { c.material = Array.isArray(c.material) ? c.material.map(mine) : mine(c.material); c.layers.set(CLEAR); } });
   for (const m of own.values()) { m.clippingPlanes = planes; m.clipIntersection = true; }
 }
 
@@ -102,8 +105,8 @@ export class Files {
         const clear = [c.material].flat().some((m: THREE.Material) => m.transparent);
         c.userData.shared = true;
         c.castShadow = !clear; c.receiveShadow = true;
-        if (clear) c.renderOrder = 2;
-        for (const m of [c.material].flat() as THREE.MeshStandardMaterial[]) if (m.isMeshStandardMaterial && m.metalness > 0.5 && !m.metalnessMap) this.mats.reflect(m);
+        if (clear) { c.renderOrder = 2; c.layers.set(CLEAR); }
+        for (const m of [c.material].flat() as THREE.Material[]) this.mats.adopt(m);
       });
       entry.box = modelBox(scene);
       entry.scene = scene;
@@ -117,7 +120,7 @@ export class Files {
     for (const r of this.all.values()) r.scene?.traverse((c) => {
       if (!(c instanceof THREE.Mesh)) return;
       c.geometry.dispose();
-      for (const m of [c.material].flat()) { for (const v of Object.values(m)) if (v instanceof THREE.Texture && v !== this.mats.shine) v.dispose(); m.dispose(); }
+      for (const m of [c.material].flat()) { for (const v of Object.values(m)) if (v instanceof THREE.Texture) v.dispose(); m.dispose(); }
     });
     this.all.clear();
   }

@@ -305,7 +305,7 @@ export class Hands {
     void ask({ unadjustedMovement: true }).catch((e: DOMException) => (e.name === 'NotSupportedError' ? ask() : undefined)).catch(() => {});
   }
 
-  /** Open or shut the door or window in front of you, or pick up what you are looking at. */
+  /** Open or shut the door or window in front of you, work a light switch, or pick up what you are looking at. */
   grab() {
     const s = S(), m = this.center(), hit = this.world.at(m.x, m.y), door = this.world.door(hit), t = hit?.target;
     if (door) { this.world.use(door); return; }
@@ -315,7 +315,9 @@ export class Hands {
   }
 
   opens(id: string) { return this.world.opens(id); }
-  openOrShut(id: string) { this.world.use(id); }
+  /** A switch in a room with lamps. */
+  works(id: string) { return this.world.works(id); }
+  work(id: string) { this.world.use(id); }
 
   /** Back to what was in your hand before. */
   swap() {
@@ -423,7 +425,7 @@ export class Hands {
   /** Click in the open: pick something, set down what you hold, or use the brush. */
   private tap(x: number, y: number, e: { shiftKey: boolean; altKey: boolean; touch: boolean }) {
     const s = S();
-    // With nothing to build, a tap opens and shuts things.
+    // With nothing to build, a tap opens and shuts things, and works the switches.
     if (!this.live) { const door = !this.locked && this.world.door(this.world.at(x, y)); if (door) this.world.use(door); return; }
     if (s.tool) {
       this.aim = { x, y };

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
+import { CLEAR } from './lens';
 
 /** Outlines around what you point at and pick, drawn so the finish itself keeps its own color. */
 
@@ -26,7 +27,7 @@ export class Marks {
   get any() { return this.shown.length > 0; }
   clear() { for (const m of this.shown) m.removeFromParent(); this.shown = []; }
 
-  private put(on: THREE.Object3D, m: THREE.Object3D, order: number) { m.raycast = () => {}; m.renderOrder = order; on.add(m); this.shown.push(m); }
+  private put(on: THREE.Object3D, m: THREE.Object3D, order: number) { m.raycast = () => {}; m.renderOrder = order; m.layers.set(CLEAR); on.add(m); this.shown.push(m); }
 
   /** A line around the whole shape of a thing, with none inside it. */
   around(node: THREE.Object3D, how: Mark, inWall = false) {

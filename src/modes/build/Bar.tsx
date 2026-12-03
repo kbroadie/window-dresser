@@ -114,6 +114,7 @@ function PickedRow({ sel }: { sel: Target }) {
         <span className="spacer" />
         <div className={`bar-set actions${thing ? '' : ' few'}`} role="toolbar" aria-label="Actions">
           {thing && <>
+            {hands.works(thing.id) && <IconButton size={22} icon="bulb" label="Lights on or off" onClick={() => hands.work(thing.id)} />}
             <IconButton size={22} icon="move" label="Move" disabled={thing.locked} onClick={() => hands.pickUp()} />
             {canTurn(thing) && <IconButton size={22} icon="turn" label="Turn" disabled={thing.locked} onClick={() => hands.turn(45)} />}
             {canFlip(thing) && <IconButton size={22} icon="flip" label="Swap left and right" onClick={() => hands.flip()} />}
@@ -122,7 +123,7 @@ function PickedRow({ sel }: { sel: Target }) {
           </>}
           {opening && <>
             <IconButton size={22} icon="move" label="Move along the wall, or to another one" onClick={() => hands.pickUp()} />
-            {hands.opens(opening.id) && <IconButton size={22} icon="doorOpen" label="Open or shut" onClick={() => hands.openOrShut(opening.id)} />}
+            {hands.opens(opening.id) && <IconButton size={22} icon="doorOpen" label="Open or shut" onClick={() => hands.work(opening.id)} />}
             {(opening.kind === 'door' || (opening.kind === 'window' && !opening.sloped)) && <IconButton size={22} icon="flip" label="Open it another way" onClick={() => hands.flip()} />}
             <IconButton size={22} icon="copy" label="Copy" onClick={() => hands.copy()} />
           </>}

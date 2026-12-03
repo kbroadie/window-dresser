@@ -114,7 +114,7 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
       break;
     }
     case 'tubDoor': {
-      const g = mats.flat(option ? shade(option.swatch, 0) : 'hsl(183, 30%, 90%)', 0.05, 0, { transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide });
+      const g = mats.glass(0.12, option ? shade(option.swatch, -40) : undefined);
       k.box(chrome, w, 1.2, 2, 0, h - 1.2, d / 2).box(chrome, w, 0.7, 2, 0, 0, d / 2).box(chrome, 0.9, h, 1.6, -w / 2 + 0.45, 0, d / 2).box(chrome, 0.9, h, 1.6, w / 2 - 0.45, 0, d / 2);
       k.box(g, w * 0.53, h - 2, 0.3, -w * 0.23, 0.8, d / 2 - 0.5).box(g, w * 0.53, h - 2, 0.3, w * 0.23, 0.8, d / 2 + 0.5);
       k.rod(chrome, 0.4, [-w * 0.1, h * 0.52, d / 2 - 1.8], [-w * 0.4, h * 0.52, d / 2 - 1.8]).rod(chrome, 0.4, [w * 0.1, h * 0.52, d / 2 + 1.8], [w * 0.4, h * 0.52, d / 2 + 1.8]);
@@ -221,7 +221,7 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
       // A red bulb standing out of a round plate.
       const c = d / 2, r = w / 2, b = r * 0.625, plate = 0.4, low = h - plate;
       k.turned(option ? metal() : body, [[b, h - 0.02], [b, low + 0.1], [b + 0.15, low], [r - 0.25, low], [r, low + 0.15], [r, h]], 0, 0, c);
-      k.turned(mats.glow('hsl(8, 82%, 40%)', 0.45), [0, 0.15, 0.3, 0.45, 0.6, 0.75, 0.9, 1].map((q): [number, number] => [Math.max(0.05, (b - 0.15) * Math.sin((q * Math.PI) / 2)), h * (1 - Math.cos((q * Math.PI) / 2))]), 0, 0, c);
+      k.turned(mats.glow('hsl(8, 82%, 40%)', 1), [0, 0.15, 0.3, 0.45, 0.6, 0.75, 0.9, 1].map((q): [number, number] => [Math.max(0.05, (b - 0.15) * Math.sin((q * Math.PI) / 2)), h * (1 - Math.cos((q * Math.PI) / 2))]), 0, 0, c);
       break;
     }
     case 'cooler': {
@@ -457,7 +457,7 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
       break;
     }
     case 'floorLamp': case 'tableLamp': {
-      const sh = Math.min(11, h * 0.42), c = d / 2, r = w / 2, shadeM = mats.flat('hsl(42, 40%, 90%)', 0.9, 0, { side: THREE.DoubleSide, emissive: 'hsl(36, 70%, 60%)', emissiveIntensity: 0.28 });
+      const sh = Math.min(11, h * 0.42), c = d / 2, r = w / 2, shadeM = mats.glow('hsl(40, 60%, 84%)', 0.5, true);
       if (shape === 'floorLamp') k.post(face, r * 0.6, r * 0.66, 0.9, 0, 0, c).rod(face, 0.4, [0, 0.8, c], [0, h - sh * 0.6, c]);
       else k.turned(option && lightness(color) < 60 && /brass|metal/i.test(option.name) ? metal() : flat(color, 0.25), [[0.1, 0], [r * 0.42, 0], [r * 0.5, 1], [r * 0.72, h * 0.22], [r * 0.5, h * 0.42], [r * 0.16, h * 0.56], [0.1, h * 0.58]], 0, 0, c);
       k.turned(shadeM, [[r, 0], [r * 0.72, sh]], 0, h - sh, c).ball(mats.glow(), 1.4, 1.8, 1.4, 0, h - sh * 0.6, c);

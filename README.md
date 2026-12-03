@@ -89,8 +89,12 @@ The compass turns the view from above. Click it for a quarter turn, or drag the 
 Three buttons on the left work in Build and Show, on foot and from above.
 
 - **Doors** (O) holds every door open, which is how the house starts. With it off, E opens or shuts the one in front of you. On a phone, each one opens as you walk up to it and shuts behind you. Windows only open when you ask.
-- **Shading** (H) turns off sun, shadows and dark corners, so everything gets the same light. Use it to compare colors.
+- **Shading** (H) turns off the sun, lamps, shadows and dark corners, so everything gets nearly the same light and shows its true color. Use it to compare finishes.
 - **Date and time** (T) puts the sun and moon where they are in the sky over Palm Springs, CA, with the moon's phase. It follows the clock there until you change it, and the clock button goes back to that. The strip under the time shows night, sunrise and sunset.
+
+Lamps come on by themselves when it gets dark. Press a light switch with E, or tap it in Show, to turn the lamps in its room on or off. In Build, pick the switch and use the bulb button.
+
+Light works the way it does for a camera. The sun, the sky and each lamp are about as bright next to each other as they really are, daylight comes in through the windows and bounces from room to room, and the picture brightens or darkens as you walk from one to the next. White balance takes most of the color out of lamplight. The night is brighter than it really is, because a screen can't show what your eyes get used to.
 
 The sun and moon are drawn about three times their real size, so you can make out the phase.
 

@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { adapt } from '../model/exposure';
 import { makeLookup } from '../model/budget';
 import { alongOf, elevOf, frontOf, middle, mountOf, roomOf, shapeOf, thingSize, thingSolid } from '../model/things';
+import { pace, paced, SIZES } from '../model/pace';
 import { CROWN, EYE, eyeOf, FIELD, standing, still, stride, turnBy, upright, type Wish } from '../model/legs';
 import { doorways, overhead, walkSolids, walkTo, type Aim, type Measure } from '../model/place';
 import { ceilingAt, faces, formatIn, inShape, isFlat, middleOf, roomAt, roofAt, shapeBox, wallBox, wallLine, type Solid } from '../model/structure';
@@ -10,7 +12,10 @@ import { moonAt } from '../model/moon';
 import { clockAt, moment, sunAt, toSun } from '../model/sun';
 import type { Lookup, Option, Project, Target, Textures, Thing } from '../model/types';
 import { HouseView } from './house';
-import { lightAt, MOONLIGHT, moonlight, Sky } from './light';
+import { Inside, type Lamp } from './inside';
+import { CLEAR, Lens } from './lens';
+import { lightAt, moonlight, Sky, skyAt } from './light';
+import { room } from './shade';
 import { discard, type Hole } from './kit';
 import { Marks, type Mark } from './marks';
 import { Materials } from './materials';
@@ -32,13 +37,38 @@ export interface WorldEvents {
   turned: (deg: number) => void;
 }
 
-const TAU = Math.PI * 2, EVEN = 'hsl(0, 0%, 100%)';
+const TAU = Math.PI * 2;
+/** Lamps come on when there is less light than this outside, in thousands of lux. */
+const DUSK = 1.2;
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
 const ease = (t: number) => t * t * (3 - 2 * t);
 const near = (a: number, b: number) => a + ((((b - a) % TAU) + TAU * 1.5) % TAU) - Math.PI;
 
 
-interface Built { thing: Thing; key: string; node: THREE.Group }
+interface Built { thing: Thing; key: string; node: THREE.Group; /** The parts that light up. */ bulbs: THREE.MeshStandardMaterial[] }
+
+/** What is lit up in a lamp, as its own copy so it can be turned off. */
+function bulbsOf(node: THREE.Group): THREE.MeshStandardMaterial[] {
+  const own = new Map<THREE.Material, THREE.MeshStandardMaterial>();
+  node.traverse((c) => {
+    if (!(c instanceof THREE.Mesh) || Array.isArray(c.material) || !c.material.userData.lamp) return;
+    const was = c.material as THREE.MeshStandardMaterial, m = own.get(was) ?? was.clone();
+    m.onBeforeCompile = was.onBeforeCompile; m.customProgramCacheKey = was.customProgramCacheKey;
+    own.set(was, m); c.material = m;
+  });
+  return [...own.values()];
+}
+
+/** About how much light each kind of lamp gives, in lumens. */
+const LUMENS: Record<string, number> = { ceilingLight: 1700, ceilingFan: 1700, sconce: 900, heatLamp: 600, floorLamp: 1100, tableLamp: 800 };
+function lampOf(node: THREE.Group, shape: string, count: number) {
+  const box = new THREE.Box3(), color = new THREE.Color();
+  node.traverse((c) => { if (c instanceof THREE.Mesh && !Array.isArray(c.material) && c.material.userData.lamp) { box.expandByObject(c); color.copy(c.material.emissive); } });
+  return { at: box.getCenter(new THREE.Vector3()), color, lumens: (LUMENS[shape] ?? 900) * count };
+}
+
+/** How much of the light that reaches the ground outside comes back up, over sand and concrete. */
+const SAND = new THREE.Color().setRGB(0.35, 0.315, 0.27);
 
 export class World {
   readonly canvas: HTMLCanvasElement;
@@ -46,7 +76,12 @@ export class World {
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(62, 1, 1.5, 9000);
   private sun = new THREE.DirectionalLight();
-  private fill = new THREE.HemisphereLight();
+  private lens: Lens;
+  private inside: Inside;
+  /** How far the exposure still has to go, in stops. */
+  private wants = 2;
+  /** Rooms whose lamps were turned on or off by hand. */
+  private switched = new Map<string, boolean>();
   private sky = new Sky();
   /** Where the sun is, on a clock in Palm Springs, and whether it makes light and dark sides. */
   private lit = { at: clockAt(new Date()), shade: true };
@@ -93,6 +128,13 @@ export class World {
   private frame = 0;
   private last = 0;
   private dirty = true;
+  /** Only the light changed. Nothing is moving, so there is time for every pixel. */
+  private dim = false;
+  private pace = pace();
+  /** When the first picture was drawn. Things are still loading right after it. */
+  private began = 0;
+  /** Seconds since the last picture that something moved in. */
+  private rest = 1;
   private marks = new Marks();
   private labels: HTMLDivElement;
   private lines: THREE.LineSegments;
@@ -104,36 +146,41 @@ export class World {
 
   constructor(private host: HTMLElement, private on: WorldEvents, pose?: Pose) {
     const phone = matchMedia('(pointer: coarse)').matches;
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, stencil: true, powerPreference: 'high-performance' });
+    this.renderer = new THREE.WebGLRenderer({ antialias: false, depth: false, powerPreference: 'high-performance' });
     this.canvas = this.renderer.domElement;
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, phone ? 1.75 : 2));
-    this.renderer.toneMapping = THREE.NeutralToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMapping = THREE.CustomToneMapping;
     this.renderer.localClippingEnabled = true;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    // Plain depths, because the shadows are softened by how far away what casts them is.
+    this.renderer.shadowMap.type = THREE.BasicShadowMap;
     this.renderer.shadowMap.autoUpdate = false;
+    this.lens = new Lens(this.renderer, phone);
+    this.inside = new Inside(phone ? 2 : 4, phone ? 256 : 512);
     host.append(this.canvas);
     this.labels = document.createElement('div');
     this.labels.className = 'world-labels';
     this.labels.setAttribute('aria-hidden', 'true');
     host.append(this.labels);
 
-    this.mats = new Materials(() => this.redraw(), Math.min(8, this.renderer.capabilities.getMaxAnisotropy()), phone ? 1024 : 2048);
-    this.files = new Files(() => { if (this.stopped || !this.project) return; this.furnish(this.project); this.renderer.shadowMap.needsUpdate = true; this.redraw(); this.on.view(); }, this.mats);
+    this.mats = new Materials(() => this.redraw(), Math.min(8, this.renderer.capabilities.getMaxAnisotropy()), phone ? 1024 : 2048, phone);
+    this.files = new Files(() => { if (this.stopped || !this.project) return; this.furnish(this.project); this.cast(); this.redraw(); this.on.view(); }, this.mats);
     addEventListener('online', this.online);
     this.house = new HouseView(this.mats);
     this.scene.add(this.house.group, this.thingGroup);
     const env = new THREE.PMREMGenerator(this.renderer), room = new RoomEnvironment();
     this.scene.environment = env.fromScene(room, 0.04).texture;
-    this.mats.shine = this.scene.environment;
     env.dispose();
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.setScalar(phone ? 2048 : 4096);
-    this.sun.shadow.normalBias = 1.2;
-    this.scene.add(this.fill, this.sun, this.sun.target, this.sky.mesh);
+    this.sun.shadow.autoUpdate = false;
+    this.sun.shadow.normalBias = 1;
+    // Half as wide as the sun looks from here, for every inch a shadow falls.
+    this.sun.shadow.radius = 0.0047;
+    this.shadowMost = phone ? 2048 : 4096;
+    this.scene.add(this.sun, this.sun.target, this.sky.mesh, ...this.inside.lights);
     this.light();
-    this.lines = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 'hsl(42, 95%, 60%)', depthTest: false, transparent: true }));
+    this.lines = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 'hsl(42, 95%, 60%)', depthTest: false, transparent: true, toneMapped: false }));
+    this.lines.layers.set(CLEAR); this.ray.layers.enable(CLEAR);
     this.lines.renderOrder = 10; this.lines.frustumCulled = false;
     this.scene.add(this.lines);
     this.camera.rotation.order = 'YXZ';
@@ -152,6 +199,7 @@ export class World {
     this.files.dispose();
     cancelAnimationFrame(this.frame);
     this.mats.dispose();
+    this.lens.dispose(); this.inside.dispose();
     this.renderer.dispose();
     this.canvas.remove();
     this.labels.remove();
@@ -170,20 +218,70 @@ export class World {
     this.redraw();
   }
 
+  /** Where the sun and moon are, and what that does to the light. */
   private light() {
-    const { sun, fill, scene, lit } = this, when = moment(lit.at), where = sunAt(when), moon = moonAt(when), way = (s: typeof where) => { const d = toSun(s, NORTH); return new THREE.Vector3(d.x, d.z, d.y); }, toward = way(where), toMoon = way(moon), day = lightAt(lit.shade ? where.altitude : 90);
+    const { sun, lit } = this, when = moment(lit.at), where = sunAt(when), moon = moonAt(when), way = (s: typeof where) => { const d = toSun(s, NORTH); return new THREE.Vector3(d.x, d.z, d.y); }, toward = way(where), toMoon = way(moon), day = lightAt(lit.shade ? where.altitude : 60);
     this.sky.set(day, toward, toMoon, lit.shade);
-    this.mats.setShade(lit.shade);
-    this.mats.setDay(day.fill);
-    if (lit.shade) { fill.color.copy(day.sky); fill.groundColor.copy(day.ground); fill.intensity = 1.5 * day.fill; scene.environmentIntensity = 0.42 * day.fill; }
-    else { fill.color.set(EVEN); fill.groundColor.set(EVEN); fill.intensity = 2.5; scene.environmentIntensity = 0.3; }
+    this.lens.even = !lit.shade;
+    room.uEven.value = lit.shade ? 0 : 1;
+    room.uOpen.value = this.house.lid.visible ? 0 : 1;
+    this.mats.setDay(lit.shade ? skyAt(where.altitude) : 4);
     // After dark the same light is the moon's.
-    const night = day.sun ? 0 : moonlight(where.altitude, moon.altitude, moon.lit);
-    if (night) sun.color.set(MOONLIGHT); else sun.color.copy(day.warm);
-    // With the roof off there is so much more of it.
-    sun.intensity = lit.shade ? (this.house.lid.visible ? 3.4 : 2.3) * (day.sun || night) : 0;
-    if (sun.intensity) this.aimShadow(night ? toMoon : toward);
-    this.renderer.shadowMap.needsUpdate = true;
+    const night = where.altitude < -0.8, from = night ? toMoon : toward;
+    sun.color.copy(night ? moonlight(where.altitude, moon.altitude, moon.lit) : day.sun);
+    sun.intensity = lit.shade && sun.color.g > 0.0001 ? 1 : 0;
+    if (sun.intensity) this.aimShadow(from);
+    const all = sun.color.clone().multiplyScalar(sun.intensity * Math.max(0, from.y)).add(day.sky), ground = all.multiply(SAND);
+    room.uSkyE.value.set(day.sky.r, day.sky.g, day.sky.b); room.uGroundE.value.set(ground.r, ground.g, ground.b);
+    room.uSkyTop.value.set(day.top.r, day.top.g, day.top.b); room.uSkyLow.value.set(day.low.r, day.low.g, day.low.b);
+    this.inside.setDay([day.sky.r + ground.r, day.sky.g + ground.g, day.sky.b + ground.b].map((c) => c / 2) as [number, number, number], { x: from.x, y: from.z, z: from.y }, sun.intensity ? [sun.color.r, sun.color.g, sun.color.b] : [0, 0, 0]);
+    this.dark = skyAt(where.altitude) < DUSK;
+    if (this.project) this.wire(this.project);
+    this.sun.shadow.needsUpdate = this.renderer.shadowMap.needsUpdate = true;
+  }
+
+  private dark = false;
+  /** Doors were moving in the last picture. */
+  private ajar = false;
+  private shadowMost = 4096;
+
+  /** Something moved, so its shadows have to be drawn again. */
+  private cast() { this.sun.shadow.needsUpdate = this.renderer.shadowMap.needsUpdate = true; this.inside.cast(); }
+
+  /** Follow the light through the house again. */
+  private trace() {
+    const p = this.project;
+    if (p) this.inside.setHouse(p, this.lookup, [ROOFS.house, ROOFS.porch, ...ROOFS.garage], this.house.lights, (id) => this.house.openness(id));
+  }
+
+  /** Every lamp, and whether it is on. */
+  private lamps: Lamp[] = [];
+  private wire(p: Project) {
+    this.lamps = [...this.things.values()].flatMap((b): Lamp[] => {
+      if (!b.bulbs.length) return [];
+      b.node.updateMatrixWorld(true);
+      const id = roomOf(p, b.thing, this.lookup) ?? '', on = this.lit.shade && (this.switched.get(id) ?? this.dark);
+      return [{ id: b.thing.id, on, ...lampOf(b.node, shapeOf(b.thing), b.thing.repeat?.count ?? 1), bulbs: b.bulbs }];
+    });
+    this.inside.setLamps(this.lamps);
+    this.nearby();
+  }
+
+  /** The lamps that matter most from here get their own light and shadows. */
+  private nearby() { if (this.inside.choose(this.view === 'walk' ? this.walk : this.over)) this.renderer.shadowMap.needsUpdate = true; }
+
+  /** The room whose lamps a switch works. */
+  private wired(id: string) { const b = this.things.get(id), p = this.project; return p && b && (shapeOf(b.thing) === 'switch' || /switch/i.test(b.thing.name ?? '')) ? roomOf(p, b.thing, this.lookup) : undefined; }
+  /** True for a switch in a room with lamps. */
+  works(id: string) { const r = this.wired(id), p = this.project; return !!r && !!p && [...this.things.values()].some((b) => b.bulbs.length && roomOf(p, b.thing, this.lookup) === r); }
+  private flip(id: string) { const r = this.wired(id); if (!r || !this.project) return; this.switched.set(r, !(this.switched.get(r) ?? this.dark)); this.wire(this.project); this.redraw(); }
+
+  /** A camera takes most of the color out of the light, so white walls look white under a lamp and by a window. */
+  private balance(dt: number) {
+    const p = this.walk, [r, g, b] = this.lit.shade ? (this.view === 'walk' || this.dark ? this.inside.at(p.x, p.y) : this.inside.day.out) : [1, 1, 1], k = 1 - Math.exp(-dt * 3), w = room.uWhite.value;
+    const to = new THREE.Vector3((g / Math.max(1e-6, r)) ** 0.8, 1, (g / Math.max(1e-6, b)) ** 0.8);
+    to.clampScalar(0.45, 2.4); to.multiplyScalar(1 / (to.x * 0.2126 + to.y * 0.7152 + to.z * 0.0722));
+    if (w.distanceTo(to) > 0.01) { w.lerp(to, this.still ? 1 : k); this.dim = true; }
   }
 
   /** Fit the shadows closely around the house from where the sun is, so they stay sharp. */
@@ -198,7 +296,9 @@ export class World {
     // Long evening shadows reach far past the house.
     Object.assign(cam, { left: -w, right: w, top: h, bottom: -h, near: near - 20, far: away + Math.min(5000, 900 + 150 / Math.max(0.02, toward.y)) });
     cam.updateProjectionMatrix();
-    sun.shadow.bias = -0.84 / (cam.far - cam.near);
+    sun.shadow.mapSize.setScalar(this.shadowMost);
+    sun.shadow.bias = -0.6 / (cam.far - cam.near);
+    room.uSunSpan.value.set(w * 2, h * 2, cam.far - cam.near);
   }
 
   /* ---------- What is drawn ---------- */
@@ -213,8 +313,8 @@ export class World {
     this.textures = textures;
     const built = this.house.update(p, this.lookup, textures, changed);
     if (was?.things !== p.things || built || changed) { this.furnish(p); this.solids = walkSolids(p, this.lookup); this.doorways = doorways(p); this.overhead = overhead(p); }
-    if (built) this.light();
-    this.renderer.shadowMap.needsUpdate = true;
+    if (built) { this.trace(); this.light(); }
+    this.cast();
     this.redraw();
   }
 
@@ -228,11 +328,11 @@ export class World {
       const key = JSON.stringify([t.category, real, t.repeat, t.flip, t.corner, t.leg, t.now, look(option), look(top), holes, bays, well, gap, outer]);
       let b = this.things.get(t.id);
       if (!b || b.key !== key) {
-        if (b) discard(b.node);
+        if (b) this.drop(b);
         const node = buildThing(t, real, { mats: this.mats, files: this.files, textures: this.textures, lookup: this.lookup, option, top, holes, bays, well, gap, outer });
         node.userData.target = { kind: 'thing', id: t.id } satisfies Target;
         this.thingGroup.add(node);
-        this.things.set(t.id, b = { thing: t, key, node });
+        this.things.set(t.id, b = { thing: t, key, node, bulbs: bulbsOf(node) });
       }
       b.thing = t;
       // Taps go on the front of what covers the wall.
@@ -241,8 +341,11 @@ export class World {
       b.node.rotation.y = (-t.rot * Math.PI) / 180;
       letIn(b.node, holes[0], real.h);
     }
-    for (const [id, b] of this.things) if (!seen.has(id)) { discard(b.node); this.things.delete(id); }
+    for (const [id, b] of this.things) if (!seen.has(id)) { this.drop(b); this.things.delete(id); }
+    this.wire(p);
   }
+
+  private drop(b: Built) { discard(b.node); for (const m of b.bulbs) m.dispose(); }
 
   private ceiling(t: Thing) {
     const p = this.project!, r = roomAt(p.rooms, t.x - Math.sin((t.rot * Math.PI) / 180) * 2, t.y + Math.cos((t.rot * Math.PI) / 180) * 2);
@@ -416,11 +519,12 @@ export class World {
 
   /** True for a door or window that moves. */
   opens(id: string) { return this.house.hinged(id); }
-  /** The door or window you are pointing at, if you can reach it. */
+  /** The door, window or light switch you are pointing at, if you can reach it. */
   door(hit: Hit | null): string | undefined {
     if (this.view !== 'walk') return undefined;
     const t = hit?.target, near = (x: number, y: number) => Math.hypot(x - this.walk.x, y - this.walk.y) < 84;
     if (t?.kind === 'opening' && this.house.hinged(t.id) && near(hit!.aim.x, hit!.aim.y)) return t.id;
+    if (t?.kind === 'thing' && near(hit!.aim.x, hit!.aim.y) && this.works(t.id)) return t.id;
     // The panes of an open window are out of the way, so pointing through it counts.
     const p = this.project, { origin: o, direction: d } = this.ray.ray;
     return p?.openings.find((q) => {
@@ -430,7 +534,8 @@ export class World {
       return k > 0 && along > q.at && along < q.at + q.w && up > q.sill && up < q.sill + q.h && near(x, y) && (!hit || Math.hypot(hit.aim.x - o.x, hit.aim.y - o.z, hit.aim.z - o.y) > k);
     })?.id;
   }
-  use(id: string) { this.house.use(id); this.redraw(); }
+  /** Open or shut it, or turn the lights it works on or off. */
+  use(id: string) { if (this.things.has(id)) this.flip(id); else this.house.use(id); this.redraw(); }
 
   private ground(x: number, y: number): THREE.Vector3 | null {
     this.camera.updateMatrixWorld();
@@ -665,25 +770,47 @@ export class World {
     const above = camera.position.y > 96 && (this.view === 'over' || !!this.fly);
     if (this.house.lid.visible === above) {
       this.house.lid.visible = !above;
-      this.light();
+      this.light(); this.inside.cast();
     }
   }
 
   private tick = (now: number) => {
     if (this.stopped) return;
     this.frame = requestAnimationFrame(this.tick);
-    const dt = Math.min(0.05, (now - this.last) / 1000);
+    const took = (now - this.last) / 1000, dt = Math.min(0.05, took);
     this.last = now;
     const moved = this.step(dt), flying = !!this.fly;
     if (moved) this.changed();
     const doors = this.house.swing(this.view === 'walk' && !flying ? this.walk : null, dt, !!(this.glide.x || this.glide.y || this.body.vx || this.body.vy), this.captured);
-    if (doors) this.renderer.shadowMap.needsUpdate = true;
-    if (!this.dirty && !moved && !flying && !doors) return;
-    this.dirty = false;
+    if (doors) this.cast(); else if (this.ajar) this.trace();
+    this.ajar = doors;
+    // A little of the light is worked out between pictures.
+    this.inside.here = this.walk;
+    const working = this.inside.busy;
+    if (!this.drawn) this.inside.work(); else if (this.inside.work(moved || flying || doors ? 5 : 12)) this.dim = true;
+    if (this.drawn && this.lens.stops !== this.wants) { this.lens.stops = this.still ? this.wants : adapt(this.lens.stops, this.wants, dt); this.dim = true; }
+    if (!this.dirty && !moved && !flying && !doors) {
+      this.rest += took;
+      // Once things stop, the picture is drawn again with every pixel.
+      const sharpen = this.lens.share !== 1 && this.rest >= 0.15;
+      if (sharpen) this.lens.share = 1;
+      if (!sharpen && !this.dim) return;
+    } else {
+      // The first picture after a rest still gets every pixel, so a single change never looks blurred.
+      if (this.drawn && !this.rest) { if (!working && now > this.began + 3000) this.pace = paced(this.pace, took); this.lens.share = SIZES[this.pace.level]; }
+      this.rest = 0;
+    }
+    this.dirty = this.dim = false;
     this.place(dt);
+    this.nearby();
     if (moved || flying || doors || this.aimed) this.on.view();
     this.aimed = false;
-    this.renderer.render(this.scene, this.camera);
+    this.balance(this.drawn ? dt : 99);
+    this.lens.draw(this.scene, this.camera);
+    // The first picture, and the first one after a jump, is exposed right away.
+    if (!this.drawn && !this.lens.even) { for (let i = 0; i < 2; i++) { this.lens.stops = this.wants = this.lens.meterNow(); this.lens.draw(this.scene, this.camera); } }
+    else this.lens.meter((stops) => { if (Math.abs(stops - this.wants) < 0.04 || this.stopped) return; this.wants = stops; });
+    if (!this.drawn) this.began = now;
     this.drawn = true;
     this.tag();
   };
@@ -701,6 +828,7 @@ export class World {
     const w = this.host.clientWidth, h = this.host.clientHeight;
     if (!w || !h) return;
     this.renderer.setSize(w, h);
+    this.lens.resize(this.canvas.width, this.canvas.height);
     this.marks.resize(w, h);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
@@ -709,8 +837,8 @@ export class World {
 
   /** A small picture of what is on the screen. */
   shot(width = 360): string {
-    this.clearMarks(); this.lines.visible = false;
-    this.renderer.render(this.scene, this.camera);
+    this.clearMarks(); this.lines.visible = false; this.lens.share = 1;
+    this.lens.draw(this.scene, this.camera);
     const c = document.createElement('canvas');
     c.width = width; c.height = Math.round(width / 1.5);
     const sw = Math.min(this.canvas.width, this.canvas.height * 1.5), sh = sw / 1.5;

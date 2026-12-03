@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { lightness, shade } from '../model/color';
 import type { Cover, GenTexture, Lookup, NowFloor, Option, Textures } from '../model/types';
+import { lit, type Sort } from './shade';
 import { fillWith, isTiled, resolveTexture, sheetCell, tileCell, type Placed, type Tex } from '../textures/pattern';
 
 /** Turns products into materials. Pictures are drawn to a canvas at their real size and repeat by the inch. */
 
-/** How a material is shaded where surfaces meet. */
-export type Shading = 'wall' | 'floor' | 'ceiling' | 'plain';
+/** What a material is on. The roof is always outside, whatever is under it. */
+export type Shading = 'wall' | 'floor' | 'ceiling' | 'plain' | 'roof';
 
 const JOINT = 0.16;
 
@@ -126,74 +127,38 @@ const GRAIN: Record<string, Grain> = { 'now-wall': SPRAYED, 'now-low': SPRAYED, 
 /** A coat of paint with no pattern of its own. */
 const isPaint = (o: Option) => (o.category === 'Wall paint' || o.category === 'Ceiling') && !o.gen && !o.textureId && !o.look?.maps;
 
-const COMMON = '#include <common>', COLOR = '#include <color_fragment>';
-
 export class Materials {
   private cache = new Map<string, THREE.MeshStandardMaterial>();
-  private white = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
-  /** Soft shade where things meet the floor: walls in red, furniture in green. */
-  private corners = { uAo: { value: this.white as THREE.Texture }, uAoBox: { value: new THREE.Vector4(0, 0, 1, 1) }, uShade: { value: 1 } };
-
   /** `loaded` is called when a picture arrives after its material is already in use. */
-  constructor(private loaded: () => void, private anisotropy: number, private most: number) { this.white.needsUpdate = true; }
+  constructor(private loaded: () => void, private anisotropy: number, private most: number, private quick: boolean) {}
 
-  setCorners(map: THREE.Texture, box: THREE.Vector4) { this.corners.uAo.value = map; this.corners.uAoBox.value = box; }
+  /** Light a material that came with a model. */
+  adopt(m: THREE.Material) { if ((m as THREE.MeshStandardMaterial).isMeshStandardMaterial) lit(m, this.quick); }
 
-  /** Draw the shade where surfaces meet, or leave every color as it is. */
-  setShade(on: boolean) { this.corners.uShade.value = on ? 1 : 0; }
-
-  private shaded(m: THREE.MeshStandardMaterial, shading: Shading) {
-    if (shading === 'plain') return;
-    m.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, this.corners);
-      if (shading === 'wall') {
-        s.vertexShader = s.vertexShader.replace(COMMON, `${COMMON}\nattribute vec4 edge;\nvarying vec4 vEdge;`).replace('#include <begin_vertex>', '#include <begin_vertex>\nvEdge = edge;');
-        s.fragmentShader = s.fragmentShader.replace(COMMON, `${COMMON}\nvarying vec4 vEdge;\nuniform float uShade;`)
-          .replace(COLOR, `${COLOR}\nvec4 near = exp(-max(vEdge, 0.0) / vec4(9.0, 9.0, 7.0, 10.0)) * uShade;\ndiffuseColor.rgb *= (1.0 - 0.2 * near.x) * (1.0 - 0.2 * near.y) * (1.0 - 0.2 * near.z) * (1.0 - 0.14 * near.w);`);
-      } else {
-        s.vertexShader = s.vertexShader.replace(COMMON, `${COMMON}\nvarying vec2 vPlan;`).replace('#include <begin_vertex>', '#include <begin_vertex>\nvPlan = (modelMatrix * vec4(position, 1.0)).xz;');
-        s.fragmentShader = s.fragmentShader.replace(COMMON, `${COMMON}\nvarying vec2 vPlan;\nuniform sampler2D uAo;\nuniform vec4 uAoBox;\nuniform float uShade;`)
-          .replace(COLOR, `${COLOR}\nvec3 ao = texture2D(uAo, (vPlan - uAoBox.xy) / uAoBox.zw).rgb * uShade;\ndiffuseColor.rgb *= ${shading === 'floor' ? '(1.0 - 0.42 * ao.r) * (1.0 - 0.62 * ao.g)' : '(1.0 - 0.3 * ao.r)'};`);
-      }
-    };
-    m.customProgramCacheKey = () => shading;
-  }
-
-  private make(key: string, shading: Shading, params: THREE.MeshStandardMaterialParameters) {
+  private make(key: string, shading: Shading, params: THREE.MeshStandardMaterialParameters, sort?: Sort) {
     const m = new THREE.MeshStandardMaterial(params);
     // Both sides of a wall block the sun, so none gets in at the corners.
     if (shading === 'wall' || shading === 'ceiling') m.shadowSide = THREE.DoubleSide;
-    this.shaded(m, shading);
+    lit(m, this.quick, shading === 'roof' ? 'roof' : sort);
     this.cache.set(key, m);
     return m;
   }
 
-  /** What metal reflects. It gets more of it than the rest of the room, or it looks black. */
-  shine: THREE.Texture | null = null;
-  private shiny = new Map<THREE.MeshStandardMaterial, number>();
-  /** Give something its own reflections, which go dark at night with everything else. */
-  reflect(m: THREE.MeshStandardMaterial, much = 1.15) {
-    m.envMap = this.shine; m.envMapIntensity = much * this.fill;
-    this.shiny.set(m, much);
-    m.addEventListener('dispose', () => this.shiny.delete(m));
-    return m;
-  }
-
   /** A single color. */
-  flat(color: string, rough = 0.6, metal = 0, more: THREE.MeshStandardMaterialParameters = {}, shading: Shading = 'plain') {
-    const key = JSON.stringify([color, rough, metal, more, shading]);
+  flat(color: string, rough = 0.6, metal = 0, more: THREE.MeshStandardMaterialParameters = {}, shading: Shading = 'plain', sort?: Sort) {
+    const key = JSON.stringify([color, rough, metal, more, shading, sort]);
     const had = this.cache.get(key);
     if (had) return had;
-    const m = this.make(key, shading, { color, roughness: rough, metalness: metal, ...more });
-    return metal > 0.5 || more.envMapIntensity ? this.reflect(m, more.envMapIntensity) : m;
+    return this.make(key, shading, { color, roughness: rough, metalness: metal, ...more }, sort);
   }
 
-  glass() {
-    return this.flat('hsl(190, 22%, 88%)', 0.04, 0, { transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 0.6 });
+  /** Clear glass: `dark` is how much light it stops. */
+  glass(dark = 0.07, color = 'hsl(180, 20%, 4%)') {
+    return this.flat(color, 0.03, 0, { transparent: true, opacity: dark, premultipliedAlpha: true, depthWrite: false, side: THREE.DoubleSide }, 'plain', 'glass');
   }
 
   frosted() {
-    return this.flat('hsl(195, 14%, 90%)', 0.5, 0, { transparent: true, opacity: 0.72, depthWrite: false, side: THREE.DoubleSide });
+    return this.flat('hsl(195, 14%, 90%)', 0.5, 0, { transparent: true, opacity: 0.82, depthWrite: false, side: THREE.DoubleSide }, 'plain', 'milky');
   }
 
   /** Milky plastic with the sky behind it, as bright as the day is. */
@@ -203,12 +168,15 @@ export class Materials {
     return m;
   }
 
-  private day = 0.8;
-  private fill = 1;
-  setDay(k: number) { this.day = k * k * 0.8; this.fill = k; this.dome(); for (const [m, much] of this.shiny) m.envMapIntensity = much * k; }
+  private day = 1;
+  /** Light on flat ground from the sky. */
+  setDay(sky: number) { this.day = (sky * 0.45) / Math.PI; this.dome(); }
 
-  glow(color = 'hsl(40, 100%, 88%)', strength = 1.2) {
-    return this.flat(color, 0.5, 0, { emissive: color, emissiveIntensity: strength });
+  /** The part of a lamp that lights up. Each lamp gets its own copy, so it can be on or off. */
+  glow(color = 'hsl(40, 100%, 88%)', strength = 1.2, cloth = false) {
+    const m = this.flat(color, cloth ? 0.9 : 0.5, 0, { emissive: color, emissiveIntensity: strength, ...(cloth && { side: THREE.DoubleSide }) });
+    m.userData.lamp = strength;
+    return m;
   }
 
   /** A product at its real size. */

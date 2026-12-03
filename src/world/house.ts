@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { ROOFS } from '../data/house';
 import { coverFor } from '../model/budget';
 import { ceilingAt, faces, inShape, isFlat, isWay, opensHow, openingTop, OUTSIDE, roofAt, shapeBox, wallBox, wallEnds, wallLine, type Box, type Face } from '../model/structure';
-import { mountOf, skylights, thingSize } from '../model/things';
+import { skylights } from '../model/things';
 import type { House, Lookup, Opening, Option, Project, Room, Target, Textures, Wall } from '../model/types';
 import { discard, Kit } from './kit';
 import { NOW_BEAM, NOW_BLOCK, NOW_CEILING, NOW_FLOOR, NOW_FRAME, NOW_FRAME_OUT, NOW_FRONT, NOW_GRAVEL, NOW_LOW, NOW_POPCORN, NOW_SAND, NOW_STUCCO, NOW_WALL, type Materials } from './materials';
@@ -15,16 +15,14 @@ interface Leaf { node: THREE.Object3D; open: number; want: number; move: (k: num
 const quad = (pos: number[], uv: number[], p: [number, number, number][], t: [number, number][]) => {
   for (const i of [0, 1, 2, 0, 2, 3]) { pos.push(...p[i]); uv.push(...t[i]); }
 };
-const geometry = (pos: number[], uv: number[], edge?: number[]) => {
+const geometry = (pos: number[], uv: number[]) => {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  if (edge) g.setAttribute('edge', new THREE.Float32BufferAttribute(edge, 4));
   g.computeVertexNormals();
   return g;
 };
 
-const FAR = 999;
 /** The front wall, from one end to the other. Its middle is window framing. */
 const FRONT = new Set(['front-stucco', 'front', 'front-block']);
 const OUTER = new Set([...FRONT, 'back', 'end', 'patio-side']);
@@ -49,9 +47,8 @@ export class HouseView {
   private endMesh: { mesh: THREE.Mesh; wall: Wall; side: '-' | '+'; room: string }[] = [];
   private was?: House;
   private textures?: Textures;
-  private shade?: THREE.CanvasTexture;
   /** Skylights, which go through the ceiling and the roof. */
-  private lights: Box[] = [];
+  lights: Box[] = [];
 
   constructor(private mats: Materials) { this.group.add(this.shell, this.lid, this.caps, this.doors, this.yard); this.ground(); }
 
@@ -63,7 +60,6 @@ export class HouseView {
     if (built) this.build(p);
     if (built || optionsChanged || textures !== this.textures) this.hang(p, lookup, textures);
     if (finished) this.finish(p, lookup, textures);
-    if (built || was?.things !== p.things || optionsChanged) this.corners(p, lookup);
     this.was = { walls: p.walls, openings: p.openings, rooms: p.rooms, low: p.low, roof: p.roof, things: p.things };
     this.textures = textures;
     return finished || was?.things !== p.things;
@@ -95,13 +91,13 @@ export class HouseView {
       return m;
     };
     const boxes = h.walls.map((w) => wallBox(w, h.walls));
-    for (const f of faces(h)) this.wallMesh.set(`${f.room}|${f.id}`, put(this.face(f, boxes, h.walls), this.shell, { kind: 'wall', room: f.room, face: f.id }));
+    for (const f of faces(h)) this.wallMesh.set(`${f.room}|${f.id}`, put(this.face(f), this.shell, { kind: 'wall', room: f.room, face: f.id }));
     // Where the framing is set back over the block, the end of the wall only shows below it.
     for (const e of wallEnds(h).map((q) => (q.wall.id === 'front-block' && q.room === OUTSIDE && q.n0 >= wallLine(q.wall) + q.wall.t / 2 - SET_BACK - 0.01 ? { ...q, t0: BLOCK_TOP, t1: BLOCK_TOP } : q))) {
       const flat = isFlat(e.wall), right = flat ? -e.dir : e.dir, pos: number[] = [], uv: number[] = [];
       const p: [number, number, number][] = ([[e.n0, e.bottom], [e.n1, e.bottom], [e.n1, e.t1], [e.n0, e.t0]] as const).map(([n, y]) => (flat ? [e.at, y, n] : [n, y, e.at])), t: [number, number][] = [[e.n0 * right, e.bottom], [e.n1 * right, e.bottom], [e.n1 * right, e.t1], [e.n0 * right, e.t0]];
       if (right > 0) quad(pos, uv, p, t); else quad(pos, uv, [p[0], p[3], p[2], p[1]], [t[0], t[3], t[2], t[1]]);
-      this.endMesh.push({ mesh: put(geometry(pos, uv, Array.from({ length: 24 }, () => FAR)), this.shell, { kind: 'wall', room: e.room, face: e.wall.id + e.side }), wall: e.wall, side: e.side, room: e.room });
+      this.endMesh.push({ mesh: put(geometry(pos, uv), this.shell, { kind: 'wall', room: e.room, face: e.wall.id + e.side }), wall: e.wall, side: e.side, room: e.room });
     }
 
     for (const r of h.rooms) {
@@ -127,8 +123,8 @@ export class HouseView {
     this.roof(h);
   }
 
-  private face(f: Face, boxes: ReturnType<typeof wallBox>[], walls: Wall[]): THREE.BufferGeometry {
-    const flat = isFlat(f.wall), s = f.side === '+' ? 1 : -1, pos: number[] = [], uv: number[] = [], edge: number[] = [];
+  private face(f: Face): THREE.BufferGeometry {
+    const flat = isFlat(f.wall), s = f.side === '+' ? 1 : -1, pos: number[] = [], uv: number[] = [];
     const at = (c: number, y: number): [number, number, number] => (flat ? [c, y, f.at] : [f.at, y, c]);
     // Left to right as you look at it.
     const right = flat ? s : -s, u = (c: number) => c * right;
@@ -138,8 +134,6 @@ export class HouseView {
       const last = runs[runs.length - 1];
       if (last && last[1] === ends[i]) last[1] = ends[i + 1]; else runs.push([ends[i], ends[i + 1]]);
     }
-    const inner = (c: number, dir: number) => { const n = f.at + s * 1.5, e = c + dir, [x, y] = flat ? [e, n] : [n, e]; return boxes.some((b, i) => walls[i] !== f.wall && walls[i].h === undefined && x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1); };
-    const shade = new Map(runs.map((r) => [r, [inner(r[0], -0.5), inner(r[1], 0.5)]]));
     // Painted framing, on a low strip of stucco.
     const street = s > 0 && f.room === OUTSIDE, block = street && f.wall.id === 'front-block', parts = block || (street && f.wall.id === 'front');
     const low = (q: Face['strips'][number]) => (block ? q.t0 <= BLOCK_TOP : q.b0 === 0 && q.t0 < CURB);
@@ -149,21 +143,18 @@ export class HouseView {
     for (const q of strips) {
       if (parts && low(q)) first += 6;
       const back = block && !low(q) ? SET_BACK : 0;
-      const run = runs.find((r) => q.c0 >= r[0] && q.c1 <= r[1])!, [a, b] = shade.get(run)!;
-      const p: [number, number, number, number][] = [[q.c0, q.b0, q.h0, 0], [q.c1, q.b1, q.h1, 0], [q.c1, q.t1, q.h1, 0], [q.c0, q.t0, q.h0, 0]];
+      const p: [number, number][] = [[q.c0, q.b0], [q.c1, q.b1], [q.c1, q.t1], [q.c0, q.t0]];
       const order = right > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2];
       for (const i of order) {
-        const [c, y, top] = p[i];
+        const [c, y] = p[i];
         pos.push(...(back ? ([c, y, f.at - back] as const) : at(c, y))); uv.push(u(c), y);
-        edge.push(a ? c - run[0] : FAR, b ? run[1] - c : FAR, f.room === OUTSIDE ? FAR : y, f.room === OUTSIDE || top === f.wall.h ? FAR : Math.max(0, top - y));
       }
     }
     if (block) for (const [a, b] of runs) {
       // The ledge on top of the block.
       quad(pos, uv, [[a, BLOCK_TOP, f.at], [b, BLOCK_TOP, f.at], [b, BLOCK_TOP, f.at - SET_BACK], [a, BLOCK_TOP, f.at - SET_BACK]], [[a, 0], [b, 0], [b, SET_BACK], [a, SET_BACK]]);
-      edge.push(...Array.from({ length: 24 }, () => FAR));
     }
-    const g = geometry(pos, uv, edge);
+    const g = geometry(pos, uv);
     if (parts) { g.addGroup(0, first, 0); g.addGroup(first, pos.length / 3 - first, 1); }
     return g;
   }
@@ -324,7 +315,7 @@ export class HouseView {
     if (how === 'slide' || how === 'pair') {
       const glass = o.frosted ? mats.frosted() : mats.glass(), bar = how === 'pair' ? 1 : 1.5, m = how === 'pair' ? metal : frameM, lw = how === 'pair' ? o.w / 2 - bar - 0.1 : o.w / 2 - bar + 0.8, lh = tall - bar * 2 - 0.2, rim = 1.3;
       /** A pane in its own frame, from x 0 toward s. */
-      const sash = (s: number) => new Kit().box(m, rim, lh, 1, s * rim / 2, 0, 0).box(m, rim, lh, 1, s * (lw - rim / 2), 0, 0).box(m, lw - rim * 2, rim, 1, s * lw / 2, 0, 0).box(m, lw - rim * 2, rim, 1, s * lw / 2, lh - rim, 0).box(glass, lw - rim * 2, lh - rim * 2, 0.15, s * lw / 2, rim, 0);
+      const sash = (s: number) => new Kit().box(m, rim, lh, 1, s * rim / 2, 0, 0).box(m, rim, lh, 1, s * (lw - rim / 2), 0, 0).box(m, lw - rim * 2, rim, 1, s * lw / 2, 0, 0).box(m, lw - rim * 2, rim, 1, s * lw / 2, lh - rim, 0).add(glass, new THREE.PlaneGeometry(lw - rim * 2, lh - rim * 2).translate(s * lw / 2, lh / 2, 0));
       const put = (n: THREE.Object3D, u: number, v: number) => n.position.set(flat ? x + u : line - v, o.sill + bar + 0.1, flat ? line + v : y + u), face = flat ? 0 : -Math.PI / 2;
       if (how === 'slide') {
         const s = o.hinge === 'hi' ? 1 : -1, leaf = sash(s).box(m, 0.5, 4, 0.5, s * (lw - rim / 2), lh / 2 - 2, -0.7).build();
@@ -366,7 +357,7 @@ export class HouseView {
       const glass = o.kind === 'slider', pw = o.w / 2 + 0.6, lh = tall - 1.4, m = leafM ?? (glass ? frameM : trim);
       for (const s of [-1, 1]) {
         const d = new Kit();
-        if (glass) d.box(m, 2, lh, 1.2, -pw / 2 + 1, 0.6, 0).box(m, 2, lh, 1.2, pw / 2 - 1, 0.6, 0).box(m, pw, 2, 1.2, 0, 0.6, 0).box(m, pw, 2, 1.2, 0, lh - 1.4, 0).box(mats.glass(), pw - 3, lh - 3, 0.2, 0, 2, 0);
+        if (glass) d.box(m, 2, lh, 1.2, -pw / 2 + 1, 0.6, 0).box(m, 2, lh, 1.2, pw / 2 - 1, 0.6, 0).box(m, pw, 2, 1.2, 0, 0.6, 0).box(m, pw, 2, 1.2, 0, lh - 1.4, 0).add(mats.glass(), new THREE.PlaneGeometry(pw - 3, lh - 3).translate(0, 2 + (lh - 3) / 2, 0));
         else d.box(m, pw, lh, 1, 0, 0.6, 0).box(seam, 0.22, lh, 1.04, -s * (pw / 2 - 0.1), 0.6, 0).rod(mats.flat('hsl(41, 45%, 55%)', 0.3, 0.9), 1, [s * (pw / 2 - 3), 36, -0.55], [s * (pw / 2 - 3), 36, 0.55]);
         const leaf = d.build(), home = s * (o.w / 4 - 0.35), z = s * 0.75;
         if (!flat) leaf.rotation.y = -Math.PI / 2;
@@ -393,6 +384,8 @@ export class HouseView {
   hinged(id: string) { return this.leaves.some((l) => l.node.userData.id === id); }
   /** Open it, or shut it. */
   use(id: string) { for (const l of this.leaves) if (l.node.userData.id === id) l.want = l.want > 0.5 ? 0 : 1; }
+  /** How far open a door or window is. Anything that doesn't move counts as shut. */
+  openness(id: string) { return this.leaves.find((l) => l.node.userData.id === id)?.open ?? 0; }
   /** Doors that aren't open far enough to walk through. */
   closed(): Set<string> { return new Set(this.leaves.filter((l) => l.open < 0.6).map((l) => l.node.userData.id as string)); }
 
@@ -412,7 +405,7 @@ export class HouseView {
   /* ---------- Outside ---------- */
 
   private roof(h: House) {
-    const white = this.mats.flat('hsl(42, 10%, 90%)', 0.9, 0, { shadowSide: THREE.DoubleSide }), beam = this.mats.product(NOW_BEAM, {}), cap = this.mats.product(NOW_FRAME_OUT, {}), R = ROOFS.house, under = (x: number) => roofAt(h.roof, x);
+    const white = this.mats.flat('hsl(42, 10%, 90%)', 0.9, 0, { shadowSide: THREE.DoubleSide }, 'roof'), beam = this.mats.product(NOW_BEAM, {}, {}, undefined, 'roof'), cap = this.mats.product(NOW_FRAME_OUT, {}, {}, undefined, 'roof'), R = ROOFS.house, under = (x: number) => roofAt(h.roof, x);
     const slab = (x0: number, x1: number, y0: number, y1: number, low: (x: number) => number, thick: number, m: THREE.Material, upright = false) => {
       const cuts = [x0, ...(x0 < h.roof.x && x1 > h.roof.x ? [h.roof.x] : []), x1], pos: number[] = [], uv: number[] = [], z4: [number, number][] = [[0, 0], [1, 0], [1, 1], [0, 1]];
       // Pictures run along the edge, with their bottom at its bottom.
@@ -482,34 +475,5 @@ export class HouseView {
     // Shrubs along the front and back.
     for (const [x, z, r] of [[40, 404, 17], [72, 398, 13], [352, 370, 11], [392, 370, 12], [473, 370, 12], [618, 370, 13], [-70, 120, 24], [160, -90, 22], [700, -110, 30], [520, -150, 26]] as const) for (let i = 0; i < 3; i++) k.ball(mats.flat(['hsl(96, 18%, 36%)', 'hsl(104, 20%, 30%)', 'hsl(88, 20%, 40%)'][i], 1), r * 0.8, r * 0.7, r * 0.8, x + (i - 1) * r * 0.6, r * 0.5 - 4 + i * 2, z + ((i * 7) % 3) * 4);
     this.yard.add(k.build());
-  }
-
-  /** Soft shade on the floor along walls and under furniture, drawn once for the whole house. */
-  private corners(p: Project, lookup: Lookup) {
-    const x0 = -40, y0 = -40, w = 1020, d = 480, s = 2, canvas = (this.shade?.image as HTMLCanvasElement | undefined) ?? document.createElement('canvas');
-    if (!this.shade) { canvas.width = w * s; canvas.height = d * s; this.shade = new THREE.CanvasTexture(canvas); this.shade.flipY = false; this.shade.colorSpace = THREE.NoColorSpace; this.mats.setCorners(this.shade, new THREE.Vector4(x0, y0, w, d)); }
-    const c = canvas.getContext('2d')!;
-    c.setTransform(1, 0, 0, 1, 0, 0);
-    c.globalCompositeOperation = 'source-over';
-    c.fillStyle = 'hsl(0, 0%, 0%)'; c.fillRect(0, 0, canvas.width, canvas.height);
-    c.globalCompositeOperation = 'lighter';
-    // Draw off the page and keep only the shadow, because not every browser can blur.
-    const OFF = 4000, soft = (color: string, blur: number) => { c.shadowColor = color; c.fillStyle = color; c.shadowBlur = blur * s * 2; c.shadowOffsetX = OFF; c.setTransform(s, 0, 0, s, -x0 * s - OFF, -y0 * s); };
-    soft('hsl(0, 100%, 50%)', 5);
-    for (const wall of p.walls) {
-      const b = wallBox(wall, p.walls), flat = isFlat(wall), gaps = p.openings.filter((o) => o.wall === wall.id && isWay(o)).sort((a, q) => a.at - q.at);
-      let from = flat ? b.x0 : b.y0;
-      const bar = (to: number) => { if (to > from) { if (flat) c.fillRect(from, b.y0 - 1, to - from, b.y1 - b.y0 + 2); else c.fillRect(b.x0 - 1, from, b.x1 - b.x0 + 2, to - from); } };
-      for (const g of gaps) { bar(g.at); from = g.at + g.w; }
-      bar(flat ? b.x1 : b.y1);
-    }
-    for (const t of p.things) {
-      const z = thingSize(t, lookup(t.optionId));
-      if (mountOf(t) === 'ceiling' || t.elev > 14 || z.h < 1 || (t.on && t.elev > 2)) continue;
-      soft('hsl(120, 100%, 42%)', z.h > 20 ? 4.5 : 3);
-      c.translate(t.x, t.y); c.rotate((t.rot * Math.PI) / 180); c.fillRect(-z.w / 2, 0, z.w, z.d);
-    }
-    c.shadowColor = 'transparent';
-    this.shade!.needsUpdate = true;
   }
 }

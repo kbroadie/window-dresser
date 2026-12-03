@@ -1,21 +1,44 @@
 import * as THREE from 'three';
 import { NORTH } from '../data/house';
 import { LAT, toSun } from '../model/sun';
+import { CLEAR } from './lens';
+import { room } from './shade';
 
-/** How bright and what color daylight is, for any height of the sun. */
+/** How bright and what color daylight is, for any height of the sun. Light is in thousands of lux, and brightness in thousands of nits. */
 
-/** From night to full day. `fill` is the light that comes from everywhere, as a share of midday. */
-const STOPS: { up: number; fill: number; top: string; low: string; sky: string; ground: string }[] = [
-  { up: -14, fill: 0.36, top: 'hsl(224, 46%, 9%)', low: 'hsl(220, 34%, 17%)', sky: 'hsl(220, 60%, 86%)', ground: 'hsl(224, 26%, 80%)' },
-  { up: -6, fill: 0.46, top: 'hsl(221, 46%, 24%)', low: 'hsl(250, 22%, 46%)', sky: 'hsl(222, 60%, 88%)', ground: 'hsl(250, 18%, 84%)' },
-  { up: 0, fill: 0.66, top: 'hsl(215, 40%, 46%)', low: 'hsl(24, 62%, 74%)', sky: 'hsl(215, 50%, 92%)', ground: 'hsl(28, 46%, 88%)' },
-  { up: 8, fill: 0.84, top: 'hsl(210, 52%, 58%)', low: 'hsl(36, 58%, 84%)', sky: 'hsl(208, 50%, 95%)', ground: 'hsl(36, 36%, 91%)' },
-  { up: 24, fill: 1, top: 'hsl(208, 62%, 62%)', low: 'hsl(200, 40%, 88%)', sky: 'hsl(205, 50%, 97%)', ground: 'hsl(40, 22%, 93%)' },
+/** The color of the sky overhead and at the horizon, and of the light it all adds up to. */
+const STOPS: { up: number; top: string; low: string; sky: string }[] = [
+  { up: -14, top: 'hsl(222, 30%, 38%)', low: 'hsl(220, 22%, 50%)', sky: 'hsl(220, 60%, 84%)' },
+  { up: -6, top: 'hsl(219, 38%, 46%)', low: 'hsl(238, 18%, 64%)', sky: 'hsl(224, 60%, 86%)' },
+  { up: 0, top: 'hsl(215, 46%, 50%)', low: 'hsl(24, 66%, 70%)', sky: 'hsl(215, 46%, 90%)' },
+  { up: 8, top: 'hsl(211, 58%, 52%)', low: 'hsl(36, 50%, 80%)', sky: 'hsl(209, 48%, 92%)' },
+  { up: 24, top: 'hsl(209, 64%, 52%)', low: 'hsl(204, 44%, 82%)', sky: 'hsl(206, 50%, 93%)' },
 ];
-const COLORS = ['top', 'low', 'sky', 'ground'] as const;
+const COLORS = ['top', 'low', 'sky'] as const;
 const PARSED = STOPS.map((s) => Object.fromEntries(COLORS.map((k) => [k, new THREE.Color(s[k])])) as Record<(typeof COLORS)[number], THREE.Color>);
 
-export interface Daylight { fill: number; top: THREE.Color; low: THREE.Color; sky: THREE.Color; ground: THREE.Color; /** The sun itself, against what it is on a clear afternoon. */ sun: number; warm: THREE.Color }
+/**
+ * Light from the whole sky on flat ground, by the height of the sun. The night is about a hundred times brighter than it really is,
+ * because your eyes get used to the dark and a screen doesn't.
+ */
+const SKY: [number, number][] = [[-18, 0.004], [-12, 0.005], [-8, 0.012], [-6, 0.03], [-4, 0.09], [-2, 0.25], [0, 0.7], [5, 3.2], [15, 7.5], [30, 11], [60, 15], [90, 16]];
+export function skyAt(up: number): number {
+  const i = SKY.findIndex(([a]) => a > up);
+  if (i <= 0) return SKY[i < 0 ? SKY.length - 1 : 0][1];
+  const [a, x] = SKY[i - 1], [b, y] = SKY[i];
+  return x * (y / x) ** ((up - a) / (b - a));
+}
+
+const luma = (c: THREE.Color) => c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722;
+/** The same color, this bright. */
+const scaled = (c: THREE.Color, to: number) => c.clone().multiplyScalar(to / luma(c));
+
+export interface Daylight {
+  /** Light on flat ground from the sky, and on a surface that faces the sun. */
+  sky: THREE.Color; sun: THREE.Color;
+  /** How bright the sky is overhead and at the horizon. */
+  top: THREE.Color; low: THREE.Color;
+}
 
 const WHITE = new THREE.Color('hsl(40, 100%, 94%)');
 
@@ -24,15 +47,19 @@ export function lightAt(up: number): Daylight {
   if (i < 0) i = STOPS.length - 1;
   i = Math.max(1, i);
   const a = STOPS[i - 1], b = STOPS[i], t = THREE.MathUtils.clamp((up - a.up) / (b.up - a.up), 0, 1), mix = (k: (typeof COLORS)[number]) => PARSED[i - 1][k].clone().lerp(PARSED[i][k], t);
-  // How much more air the light comes through than on a clear afternoon. It takes out blue first.
-  const h = Math.max(0, up), air = Math.max(-0.5, 1 / (Math.sin((h * Math.PI) / 180) + 0.50572 * (h + 6.07995) ** -1.6364) - 1.5);
-  const warm = new THREE.Color(WHITE.r * Math.exp(-0.012 * air), WHITE.g * Math.exp(-0.06 * air), WHITE.b * Math.exp(-0.15 * air));
-  return { fill: a.fill + (b.fill - a.fill) * t, top: mix('top'), low: mix('low'), sky: mix('sky'), ground: mix('ground'), sun: Math.exp(-0.07 * air) * THREE.MathUtils.smoothstep(up, -0.8, 2.5), warm };
+  // How much more air the light comes through than from straight up. It takes out blue first.
+  const h = Math.max(0, up), air = 1 / (Math.sin((h * Math.PI) / 180) + 0.50572 * (h + 6.07995) ** -1.6364), more = Math.max(-0.5, air - 1.5);
+  const warm = new THREE.Color(WHITE.r * Math.exp(-0.012 * more), WHITE.g * Math.exp(-0.06 * more), WHITE.b * Math.exp(-0.15 * more));
+  const sky = skyAt(up), mean = sky / Math.PI;
+  return { sky: scaled(mix('sky'), sky), sun: scaled(warm, 127 * Math.exp(-0.21 * air) * THREE.MathUtils.smoothstep(up, -0.8, 1.2)), top: scaled(mix('top'), mean * 0.72), low: scaled(mix('low'), mean * 1.5) };
 }
 
-export const MOONLIGHT = 'hsl(214, 70%, 84%)';
-/** How bright the moon is against a clear afternoon's sun. Far more than it really is, the way your eyes get used to the dark. */
-export const moonlight = (sunUp: number, moonUp: number, lit: number) => 0.16 * lit ** 1.5 * (1 - THREE.MathUtils.smoothstep(sunUp, -10, -4)) * THREE.MathUtils.smoothstep(moonUp, 0, 10);
+const MOON = new THREE.Color('hsl(214, 60%, 84%)');
+/** Moonlight on a surface that faces the moon, brightened as much as the rest of the night. */
+export const moonlight = (sunUp: number, moonUp: number, lit: number) => scaled(MOON, Math.max(1e-6, 0.03 * lit ** 1.5 * (1 - THREE.MathUtils.smoothstep(sunUp, -10, -4)) * THREE.MathUtils.smoothstep(moonUp, 0, 10)));
+
+/** What lamps give off, next to daylight. */
+export const LAMPLIGHT = scaled(new THREE.Color('hsl(31, 100%, 84%)'), 1);
 
 /** Toward the celestial pole, which the moon's own north is always close to. */
 const POLE = toSun({ azimuth: 0, altitude: LAT }, NORTH);
@@ -41,9 +68,9 @@ const POLE = toSun({ azimuth: 0, altitude: LAT }, NORTH);
 export class Sky {
   private at = { top: { value: new THREE.Color() }, low: { value: new THREE.Color() }, warm: { value: new THREE.Color() }, toward: { value: new THREE.Vector3(0, 1, 0) }, disc: { value: 1 }, moon: { value: new THREE.Vector3(0, -1, 0) }, pole: { value: new THREE.Vector3(POLE.x, POLE.z, POLE.y) }, dark: { value: 0 }, moonUp: { value: 0 } };
   readonly mesh = new THREE.Mesh(new THREE.SphereGeometry(6000, 24, 16), new THREE.ShaderMaterial({
-    uniforms: this.at, defines: { RADIUS: '0.0142' }, side: THREE.BackSide, depthWrite: false, toneMapped: false,
+    uniforms: { ...this.at, uWhite: room.uWhite }, defines: { RADIUS: '0.0142' }, side: THREE.BackSide, depthWrite: false,
     vertexShader: 'varying vec3 vAt;\nvoid main() { vec4 p = modelMatrix * vec4(position, 1.0); vAt = p.xyz - cameraPosition; gl_Position = projectionMatrix * viewMatrix * p; }',
-    fragmentShader: `uniform vec3 top, low, warm, toward, moon, pole;
+    fragmentShader: `uniform vec3 uWhite, top, low, warm, toward, moon, pole;
 uniform float disc, dark, moonUp;
 varying vec3 vAt;
 float spot(vec2 p, vec2 at, vec2 size) { vec2 q = (p - at) / size; return exp(-dot(q, q)); }
@@ -53,13 +80,13 @@ void main() {
   vec3 sky = mix(low, top, pow(clamp(d.y / 0.55, 0.0, 1.0), 0.6));
   // Haze lights up around the sun, and more of it when the sun is low.
   float glow = 0.5 * pow(c, 220.0) + 0.22 * pow(c, 24.0) + 0.4 * flat_ * pow(c, 5.0) * (1.0 - clamp(d.y * 2.0, 0.0, 1.0));
-  sky = mix(sky, warm, clamp(glow * disc, 0.0, 1.0));
-  sky = mix(sky, mix(warm, vec3(1.0), 0.6), disc * smoothstep(0.99988, 0.99993, c));
+  sky += warm * glow * disc;
+  sky += warm * 900.0 * disc * smoothstep(0.99988, 0.99993, c);
   float m = dot(d, moon);
   if (moonUp > 0.0 && m > 0.0) {
     // Moonlight in the air around it.
     float full = 0.5 - 0.5 * dot(toward, moon);
-    sky += vec3(0.5, 0.62, 0.85) * dark * moonUp * full * full * (0.16 * pow(m, 1200.0) + 0.07 * pow(m, 90.0));
+    sky += vec3(0.5, 0.62, 0.85) * 0.02 * dark * moonUp * full * full * (0.16 * pow(m, 1200.0) + 0.07 * pow(m, 90.0));
     // The near side of a ball, lit from wherever the sun is.
     vec3 p = (d - moon * m) / RADIUS;
     float r = dot(p, p);
@@ -69,21 +96,24 @@ void main() {
       float seas = spot(q, vec2(-0.35, 0.45), vec2(0.28, 0.24)) + spot(q, vec2(-0.6, 0.1), vec2(0.26, 0.42)) + spot(q, vec2(0.2, 0.42), vec2(0.2, 0.18)) + spot(q, vec2(0.42, 0.14), vec2(0.22, 0.18)) + spot(q, vec2(0.76, 0.3), vec2(0.1, 0.13)) + spot(q, vec2(0.6, -0.12), vec2(0.17, 0.2)) + spot(q, vec2(-0.22, -0.32), vec2(0.24, 0.18));
       float sun = smoothstep(-0.02, 0.22, dot(n, toward)), edge = 1.0 - smoothstep(0.9, 1.0, r);
       vec3 rock = mix(vec3(0.9, 0.89, 0.84), vec3(0.5, 0.52, 0.56), clamp(seas, 0.0, 1.0) * 0.75);
-      sky = mix(sky, mix(sky, rock, mix(0.6, 1.0, dark)) * 1.0, sun * edge * moonUp);
-      sky += vec3(0.012, 0.015, 0.02) * (1.0 - sun) * edge * dark * moonUp;
+      // By day it is only a little brighter than the sky in front of it.
+      sky += rock * (0.016 + 0.75 * low.g) * sun * edge * moonUp;
+      sky += vec3(0.012, 0.015, 0.02) * 0.012 * (1.0 - sun) * edge * dark * moonUp;
     }
   }
-  gl_FragColor = vec4(sky, 1.0);
+  gl_FragColor = vec4(sky * uWhite, 1.0);
+  #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`,
   }));
 
-  constructor() { this.mesh.raycast = () => {}; }
+  constructor() { this.mesh.raycast = () => {}; this.mesh.layers.set(CLEAR); }
 
   set(l: Daylight, toward: THREE.Vector3, moon: THREE.Vector3, disc: boolean) {
-    this.at.top.value.copy(l.top); this.at.low.value.copy(l.low);
-    const m = Math.max(l.warm.r, l.warm.g, l.warm.b);
-    this.at.warm.value.copy(l.warm).multiplyScalar(1 / m);
+    // Lit evenly, there is no camera to turn the sky down.
+    const k = disc ? 1 : 0.09;
+    this.at.top.value.copy(l.top).multiplyScalar(k); this.at.low.value.copy(l.low).multiplyScalar(k);
+    this.at.warm.value.copy(l.sun).multiplyScalar(0.16).add(l.low);
     this.at.toward.value.copy(toward);
     this.at.moon.value.copy(moon);
     this.at.moonUp.value = disc ? THREE.MathUtils.smoothstep(moon.y, -0.03, 0.02) : 0;

@@ -137,7 +137,7 @@ export function ShareDialog({ onClose }: { onClose: () => void }) {
 }
 
 const MOVES: [string, string][] = [
-  ['Click', 'Take the mouse, then look around with it'], ['Esc', 'Give the mouse back'], ['W A S D', 'Run'], ['Shift', 'Hold to walk'], ['Ctrl', 'Crouch, and again to stand'], ['Space', 'Jump'], ['E', 'Open or shut a door or window'],
+  ['Click', 'Take the mouse, then look around with it'], ['Esc', 'Give the mouse back'], ['W A S D', 'Run'], ['Shift', 'Hold to walk'], ['Ctrl', 'Crouch, and again to stand'], ['Space', 'Jump'], ['E', 'Open or shut a door or window, or press a light switch'],
   ['Arrow keys', 'Move and turn without a mouse'], ['Page Up, Page Down', 'Look up, look down'], ['B', 'Buy, and back again'], ['V', 'Roof off, or back on your feet'], ['O', 'Hold every door open, or let them shut'], ['H', 'Shading on or off'], ['T', 'Change the date and time'],
 ];
 const BUILDS: [string, string][] = [
