@@ -248,7 +248,8 @@ export class HouseView {
     const top0 = openingTop(o, w, h.roof, o.at), top1 = openingTop(o, w, h.roof, o.at + o.w), tall = Math.min(top0, top1) - o.sill;
     /** Built along x with the wall's middle at z 0, then turned to the wall. */
     const set = (g: THREE.Object3D) => { g.position.set(flat ? o.at + o.w / 2 : line, 0, flat ? line : o.at + o.w / 2); if (!flat) g.rotation.y = -Math.PI / 2; g.userData.target = target; this.doors.add(g); return g; };
-    const trim = mats.product(NOW_FRAME, {});
+    // The laundry door and its frame are brown. Everything else is the same paint as the walls.
+    const brown = o.id === 'laundry-door', trim = brown ? mats.flat('hsl(19, 10%, 34%)', 0.55) : mats.product(NOW_FRAME, {});
     const frameM = option ? mats.product(option, textures, {}, undefined, 'plain', 0.4) : o.kind === 'window' || o.kind === 'slider' ? (street ? mats.product(NOW_FRAME, {}) : mats.flat('hsl(205, 4%, 72%)', 0.35, 0.7)) : trim;
 
     // The front is painted white on the inside and brown on the side that faces the street.
@@ -297,13 +298,13 @@ export class HouseView {
 
     const x = flat ? o.at + o.w / 2 : line, y = flat ? line : o.at + o.w / 2, add = (node: THREE.Object3D, id: string, reach: number, move: Leaf['move']) => { node.userData.target = target; node.userData.id = id; this.doors.add(node); this.leaves.push({ node, open: 0, want: 0, move, x, y, reach }); };
     /** The shadow where two painted edges meet, so they can be told apart. */
-    const seam = mats.flat('hsl(40, 9%, 62%)', 0.9);
+    const seam = mats.flat(brown ? 'hsl(19, 12%, 21%)' : 'hsl(40, 9%, 62%)', 0.9);
     const leafM = option ? mats.product(option, textures, {}, undefined, 'plain', 0.45) : undefined, swing = o.swing === '+' ? 1 : -1;
     if (o.kind === 'door') {
-      const front = o.id === 'front-door', lw = o.w - 0.25, lh = tall - 0.65, m = leafM ?? trim, d = new Kit(), knob = mats.flat('hsl(41, 45%, 55%)', 0.25, 0.95);
-      if (front && !option) {
-        // Hinged on the right, so its back is to the street: brown with pale panels there, and painted like the walls inside.
-        const out = o.hinge === 'hi' ? -1 : 1;
+      const front = o.id === 'front-door', lw = o.w - 0.25, lh = tall - 0.65, m = leafM ?? trim, d = new Kit(), knob = brown ? mats.flat('hsl(34, 16%, 34%)', 0.35, 0.9) : mats.flat('hsl(41, 45%, 55%)', 0.25, 0.95);
+      if ((front || brown) && !option) {
+        // Both have six panels. The front door is hinged on the right, so its back is to the street: brown with pale panels there, and painted like the walls inside.
+        const out = brown ? 0 : o.hinge === 'hi' ? -1 : 1;
         for (const s of [-1, 1]) {
           d.box(s === out ? mats.flat('hsl(22, 34%, 21%)', 0.5) : m, lw, lh, 0.7, lw / 2, 0.5, s * 0.35);
           for (const px of [0.3, 0.7]) for (const [py, ph] of [[0.09, 0.29], [0.44, 0.3], [0.79, 0.13]]) {
