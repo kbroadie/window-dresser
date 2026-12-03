@@ -35,7 +35,7 @@ const PORCELAIN = 'hsl(45, 18%, 95%)', CHROME = 'hsl(205, 5%, 78%)', STEEL = 'hs
 /** What is there today, by shape. */
 const TODAY: Partial<Record<Shape, string>> = {
   vanity: 'hsl(19, 36%, 34%)', cabinetBase: 'hsl(40, 16%, 88%)', cabinetUpper: 'hsl(40, 16%, 88%)', cabinetTall: 'hsl(40, 16%, 88%)', ledge: 'hsl(38, 18%, 84%)', fridge: 'hsl(45, 8%, 92%)', range: 'hsl(45, 8%, 92%)', hood: 'hsl(45, 8%, 92%)', microwave: 'hsl(45, 12%, 92%)', dishwasher: 'hsl(215, 6%, 12%)',
-  faucet: CHROME, trim: CHROME, mirror: CHROME, sconce: CHROME, sink: PORCELAIN, ceilingFan: 'hsl(40, 12%, 90%)', ceilingLight: 'hsl(45, 12%, 94%)', surround: 'hsl(40, 14%, 90%)', towelBar: CHROME, paperHolder: CHROME, vent: 'hsl(48, 16%, 74%)', cooler: 'hsl(43, 24%, 75%)', heatLamp: 'hsl(45, 16%, 91%)',
+  faucet: CHROME, trim: CHROME, mirror: CHROME, sconce: CHROME, sink: PORCELAIN, ceilingFan: 'hsl(40, 12%, 90%)', ceilingLight: 'hsl(45, 12%, 94%)', surround: 'hsl(40, 14%, 90%)', towelBar: CHROME, paperHolder: CHROME, vent: 'hsl(48, 16%, 74%)', cooler: 'hsl(43, 24%, 75%)', heatLamp: 'hsl(45, 16%, 91%)', switch: 'hsl(45, 14%, 91%)', outlet: 'hsl(45, 14%, 91%)',
 };
 const METAL = new Set<Shape>(['faucet', 'trim', 'sconce', 'towelBar', 'paperHolder', 'floorLamp', 'ceilingLight']);
 
@@ -195,6 +195,25 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
         const x = s * (each / 2 + 0.4), n = Math.max(3, Math.round(each / 0.6));
         k.box(dark, each, h - 2.6, 0.05, x, 1.3, d + 0.01);
         for (let i = 0; i < n; i++) k.box(face, 0.2, h - 2.6, 0.25, x - each / 2 + (i + 0.5) * (each / n), 1.3, d + 0.1);
+      }
+      break;
+    }
+    case 'switch': case 'outlet': {
+      // A plate with room for one, two or three side by side. The name says what is in it.
+      const name = option?.name ?? t.name ?? '', n = Math.max(1, Math.round((w - 0.9) / 1.82)), each = 1.82, y = h / 2, thick = Math.min(0.2, d * 0.7), seam = flat(shade(color, -22), 0.8), toggle = /toggle/i.test(name) || (shape === 'outlet' && n > 1), square = /gfci|decora|usb/i.test(name);
+      k.soft(body, w, h, thick, 0, 0, thick / 2, 0.09);
+      for (let i = 0; i < n; i++) {
+        const x = (i - (n - 1) / 2) * each, on = shape === 'switch' || (n > 1 && i === n - 1 && /switch/i.test(name));
+        if (on && toggle) { k.box(seam, 0.42, 0.95, 0.02, x, y - 0.475, thick); k.add(body, new THREE.BoxGeometry(0.28, 0.42, 0.6).rotateX(-0.5).translate(x, y + 0.12, thick + 0.2)); }
+        else if (on) { k.box(seam, 1.34, 2.68, 0.02, x, y - 1.34, thick); for (const s of [-1, 1]) k.add(body, new THREE.BoxGeometry(1.26, 1.3, 0.1).rotateX(s * 0.06).translate(x, y + s * 0.65, thick + 0.03)); }
+        else {
+          if (square) k.box(seam, 1.34, 2.68, 0.02, x, y - 1.34, thick).box(body, 1.26, 2.6, 0.08, x, y - 1.3, thick);
+          for (const s of [-1, 1]) {
+            const c = y + s * 0.77, z = thick + (square ? 0.05 : 0.04);
+            if (!square) k.add(seam, new THREE.CylinderGeometry(0.72, 0.72, 0.02, 24).rotateX(Math.PI / 2).translate(x, c, thick)).add(body, new THREE.CylinderGeometry(0.67, 0.67, 0.08, 24).rotateX(Math.PI / 2).translate(x, c, thick));
+            k.box(dark, 0.08, 0.34, 0.02, x - 0.25, c - 0.05, z).box(dark, 0.08, 0.28, 0.02, x + 0.25, c - 0.02, z).add(dark, new THREE.CylinderGeometry(0.1, 0.1, 0.02, 12).rotateX(Math.PI / 2).translate(x, c - 0.32, z));
+          }
+        }
       }
       break;
     }

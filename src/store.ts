@@ -9,8 +9,8 @@ import { planOf } from './io/carry';
 import { same } from './io/change';
 import { isOld, isRough, parseProject, parseTextures } from './io/schema';
 import type { Scope } from './model/apply';
-import { EYE, SENSITIVITY } from './model/legs';
-import { FIRST_SUN, isClock } from './model/sun';
+import { EYE, FIELD, SENSITIVITY } from './model/legs';
+import { clockAt } from './model/sun';
 import type { Opening, Project, StoredTexture, Target, Textures, Thing, Wall } from './model/types';
 import { asTurn, type Turn } from './render/turn';
 
@@ -69,12 +69,18 @@ interface State {
   shade: boolean;
   /** Where the sun is: the date and time on a clock in Palm Springs, like 2026-10-15T14:30. */
   sun: string;
+  /** The sun follows the clock. */
+  live: boolean;
   /** The panel that moves the sun. */
   sunOpen: boolean;
   /** How far the mouse turns your head, on the same scale as Counter-Strike. */
   sensitivity: number;
   /** How high your eyes are, in inches. */
   eye: number;
+  /** How much you see across the longer side of the screen, in degrees. */
+  field: number;
+  /** Taking the mouse also takes the whole screen. */
+  full: boolean;
   /** Unset follows the device. */
   theme?: Theme;
   sel: Target | null;
@@ -103,8 +109,12 @@ interface State {
   setDoors: (open: boolean) => void;
   setShade: (on: boolean) => void;
   setSun: (at: string) => void;
+  /** Follow the clock again. */
+  setNow: () => void;
   setSensitivity: (n: number) => void;
   setEye: (inches: number) => void;
+  setField: (degrees: number) => void;
+  setFull: (on: boolean) => void;
   setTheme: (t: Theme) => void;
   select: (t: Target | null) => void;
   hold: (t: Tool | null) => void;
@@ -121,14 +131,17 @@ let lastKey: string | undefined;
 let lastAt = 0;
 
 const PREFS = 'window-dresser:view';
+/** Goes up when doors or eyes start out differently. What was saved before that only held the old start. */
+const PREFS_VERSION = 2;
 const prefs = (() => {
-  try { return JSON.parse(localStorage.getItem(PREFS) ?? '{}') as { mode?: Mode; view?: View; roomId?: string; theme?: Theme; turn?: number; doors?: boolean; shade?: boolean; sun?: string; sensitivity?: number; eye?: number; pose?: Pose }; } catch { return {}; }
+  try { return JSON.parse(localStorage.getItem(PREFS) ?? '{}') as { mode?: Mode; view?: View; roomId?: string; theme?: Theme; turn?: number; doors?: boolean; shade?: boolean; sensitivity?: number; eye?: number; field?: number; full?: boolean; pose?: Pose; v?: number }; } catch { return {}; }
 })();
+if (prefs.v !== PREFS_VERSION) { delete prefs.doors; delete prefs.eye; }
 let pose = prefs.pose;
 export const lastPose = () => pose;
 const savePrefs = () => {
   const s = useStore.getState();
-  try { localStorage.setItem(PREFS, JSON.stringify({ mode: s.mode, view: s.view, roomId: s.roomId, theme: s.theme, turn: s.turn, doors: s.doors, shade: s.shade, sun: s.sun, sensitivity: s.sensitivity, eye: s.eye, pose })); } catch { /* private mode */ }
+  try { localStorage.setItem(PREFS, JSON.stringify({ mode: s.mode, view: s.view, roomId: s.roomId, theme: s.theme, turn: s.turn, doors: s.doors, shade: s.shade, sensitivity: s.sensitivity, eye: s.eye, field: s.field, full: s.full, pose, v: PREFS_VERSION })); } catch { /* private mode */ }
 };
 /** How much a change takes in, remembered for each kind of thing. */
 /** What was open along the bar before something was picked, to go back to after. */
@@ -154,8 +167,9 @@ export function keepSame<T>(was: T, now: T): T {
 const stillThere = (p: Project, sel: Target | null) =>
   sel && (sel.kind === 'thing' ? p.things.some((t) => t.id === sel.id) : sel.kind === 'opening' ? p.openings.some((o) => o.id === sel.id) : p.rooms.some((r) => r.id === sel.room)) ? sel : null;
 
-/** Doors closed, with the sun where it starts. */
-export const PLAIN_VIEW = { doors: false, shade: true, sun: FIRST_SUN, sunOpen: false };
+/** Doors open, with the sun where it is now. */
+export const plainView = () => ({ doors: true, shade: true, sun: clockAt(new Date()), live: true, sunOpen: false });
+const within = (n: unknown, r: { start: number; least: number; most: number }) => Math.min(r.most, Math.max(r.least, Number(n) || r.start));
 
 export const useStore = create<State>()((set, get) => ({
   ready: false,
@@ -169,12 +183,13 @@ export const useStore = create<State>()((set, get) => ({
   roomId: prefs.roomId ?? 'living',
   goto: null,
   turn: asTurn(Number(prefs.turn) || 0),
-  doors: prefs.doors === true,
+  ...plainView(),
+  doors: prefs.doors !== false,
   shade: prefs.shade !== false,
-  sun: isClock(prefs.sun) ? prefs.sun : FIRST_SUN,
-  sunOpen: false,
-  sensitivity: Math.min(SENSITIVITY.most, Math.max(SENSITIVITY.least, Number(prefs.sensitivity) || SENSITIVITY.start)),
-  eye: Math.min(EYE.most, Math.max(EYE.least, Number(prefs.eye) || EYE.start)),
+  sensitivity: within(prefs.sensitivity, SENSITIVITY),
+  eye: within(prefs.eye, EYE),
+  field: within(prefs.field, FIELD),
+  full: prefs.full !== false,
   theme: prefs.theme,
   sel: null,
   tool: null,
@@ -223,9 +238,12 @@ export const useStore = create<State>()((set, get) => ({
   setDoors: (doors) => set({ doors }),
   setShade: (shade) => set({ shade }),
   // There is no sun to see without shading.
-  setSun: (sun) => set({ sun, shade: true }),
+  setSun: (sun) => set({ sun, live: false, shade: true }),
+  setNow: () => set({ sun: clockAt(new Date()), live: true, shade: true }),
   setSensitivity: (sensitivity) => set({ sensitivity }),
   setEye: (eye) => set({ eye }),
+  setField: (field) => set({ field }),
+  setFull: (full) => set({ full }),
   setTheme: (theme) => set({ theme }),
   select: (sel) => {
     const s = get();
@@ -280,7 +298,7 @@ export async function startStorage() {
     const back = project && stale && asItIs(project);
     if (back) {
       useStore.getState().replaceAll(back, {});
-      useStore.setState({ ...PLAIN_VIEW, ...(same(project.things, back.things) && same(project.rooms, back.rooms) && same(project.walls, back.walls) && same(project.openings, back.openings) ? { past: [] } : {}) });
+      useStore.setState({ ...plainView(), ...(same(project.things, back.things) && same(project.rooms, back.rooms) && same(project.walls, back.walls) && same(project.openings, back.openings) ? { past: [] } : {}) });
       await idbSet('project', useStore.getState().project);
       if (useStore.getState().past.length) useStore.getState().say('The house is back to how it is now.', true);
     }
@@ -310,7 +328,7 @@ export async function startStorage() {
   };
 
   useStore.subscribe((s, prev) => {
-    if (s.doors !== prev.doors || s.shade !== prev.shade || s.sun !== prev.sun || s.sensitivity !== prev.sensitivity || s.eye !== prev.eye || s.mode !== prev.mode || s.view !== prev.view || s.roomId !== prev.roomId || s.theme !== prev.theme || s.turn !== prev.turn) savePrefs();
+    if (s.doors !== prev.doors || s.shade !== prev.shade || s.sensitivity !== prev.sensitivity || s.eye !== prev.eye || s.field !== prev.field || s.full !== prev.full || s.mode !== prev.mode || s.view !== prev.view || s.roomId !== prev.roomId || s.theme !== prev.theme || s.turn !== prev.turn) savePrefs();
     if ((s.project === prev.project && s.textures === prev.textures) || fromOtherTab) return;
     dirty = true;
     clearTimeout(timer);

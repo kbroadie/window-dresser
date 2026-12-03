@@ -53,6 +53,9 @@ export function wallBox(w: Wall, all: Wall[]): Box {
 export const openingTop = (o: Opening, wall: Wall, roof: Roof, c: number) =>
   o.sloped ? roofAt(roof, isFlat(wall) ? c : wallLine(wall)) - 7.6 : o.sill + o.h;
 
+/** How a window opens. High, frosted and divided ones don't, unless they were told to. */
+export const opensHow = (o: Opening) => (o.kind !== 'window' ? undefined : o.opens ?? (o.sloped || o.frosted || o.rail || o.w < 20 ? 'fixed' : 'slide'));
+
 /** Openings you can walk through. */
 export const isWay = (o: Opening) => o.kind !== 'window' && o.sill < 8;
 

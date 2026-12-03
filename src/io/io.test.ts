@@ -213,6 +213,18 @@ describe('saving and sharing', () => {
       old.things.find((t) => t.id === 'primary-light')!.optionId = 'my-light';
       expect(light(old)).toMatchObject({ category: 'Ceiling light', optionId: 'my-light', size: { w: 8, d: 8, h: 1.5 } });
     });
+    it('cuts the low front windows out of the big ones, and adds switches, outlets and vents', () => {
+      const fresh = () => ({ ...defaultProject(), ...houseAt(7), plan: 7 }), now = defaultProject(), low = (q: typeof now) => q.openings.filter((o) => o.id.startsWith('front-low')).length;
+      const old = fresh();
+      old.openings.find((o) => o.id === 'front-window-1')!.optionId = 'my-window';
+      const p = raw(old);
+      expect(p.openings).toEqual(now.openings.map((o) => (o.id === 'front-window-1' ? { ...o, optionId: 'my-window' } : o)));
+      expect(byId(p.things)).toEqual(byId(now.things));
+      // One that was made smaller stays that way.
+      const own = fresh();
+      own.openings.find((o) => o.id === 'front-window-1')!.h = 50;
+      expect(low(raw(own))).toBe(1);
+    });
   });
   it('shares the whole house, including products of your own but not your photos', () => {
     const p = defaultProject();

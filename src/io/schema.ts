@@ -112,7 +112,7 @@ const houseSchema = z.object({
   walls: z.array(z.object({ id, a: pt, b: pt, t: pos.max(40), h: pos.optional() }).refine((w) => w.a[0] === w.b[0] || w.a[1] === w.b[1])).min(1).max(300),
   openings: z.array(z.object({
     id, wall: id, kind: z.enum(['door', 'slider', 'closet', 'window', 'cased', 'garage']), at: n, w: pos, h: pos, sill: n, hinge: z.enum(['lo', 'hi']).optional(),
-    swing: z.enum(['-', '+']).optional(), sloped: z.boolean().optional(), rail: n.optional(), frosted: z.boolean().optional(), optionId: id.nullable().optional(),
+    swing: z.enum(['-', '+']).optional(), sloped: z.boolean().optional(), rail: n.optional(), frosted: z.boolean().optional(), opens: z.enum(['fixed', 'slide', 'pair']).optional(), optionId: id.nullable().optional(),
   })).max(300),
   rooms: z.array(roomSchema).min(1).max(100),
   low: z.array(z.object({ id, x0: n, y0: n, x1: n, y1: n, h: pos })).max(60),

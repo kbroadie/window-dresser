@@ -5,9 +5,10 @@ import { lookOf } from '../dialogs/Looks';
 import { sheetCell, tileCell } from '../textures/pattern';
 import { affected, categoriesFor, newThing, put, putInRoom, usedIn } from './apply';
 import { computeBudget, computeRoomAlone, floorBoxes, makeLookup, withCombo } from './budget';
+import { guessCategory } from './categories';
 import { formatHsl, parseColor, toHsl, toInputColor } from './color';
-import { blockedBy, fitIssues, flipThing, measures, measuresIn, movedTo, moveWall, placeAt, placeOpening, placeWall, removeWall, turnThing, walkSolids, walkTo } from './place';
-import { ceilingAt, faces, facesOf, isFlat, middleOf, roomAt, shapeArea, wallEnds, wallLine } from './structure';
+import { blockedBy, fitIssues, flipThing, measures, measuresIn, movedTo, moveWall, placeAt, placeOpening, placeWall, removeWall, rotFrom, turnThing, walkSolids, walkTo } from './place';
+import { ceilingAt, faces, facesOf, isFlat, middleOf, opensHow, roomAt, shapeArea, wallEnds, wallLine } from './structure';
 import { middle, roomOf, skylights, thingSize, thingSolid } from './things';
 import type { Project } from './types';
 
@@ -257,5 +258,24 @@ describe('starting over', () => {
     expect(back.catalog).toEqual(p.catalog);
     expect(back.combos.map((c) => c.name)).toEqual(['Mine', 'Planned']);
     expect(asItIs(back).combos).toHaveLength(2);
+  });
+});
+
+describe('plates on the walls', () => {
+  it('hangs every switch, outlet and vent flat against a wall, clear of doors and windows', () => {
+    const p = defaultProject(), all = faces(p);
+    for (const t of p.things.filter((x) => ['Light switch', 'Power outlet', 'Air vent'].includes(x.category))) {
+      const f = all.find((q) => rotFrom(q) === t.rot && Math.abs((isFlat(q.wall) ? t.y : t.x) - q.at) < 0.01 && q.strips.some((s) => s.c0 <= (isFlat(q.wall) ? t.x : t.y) && s.c1 >= (isFlat(q.wall) ? t.x : t.y) && s.b0 <= t.elev && s.t0 >= t.elev + t.size.h));
+      expect(f, t.id).toBeTruthy();
+      const c = isFlat(f!.wall) ? t.x : t.y;
+      for (const o of p.openings.filter((q) => q.wall === f!.wall.id)) expect(c + t.size.w / 2 <= o.at - 1.5 || c - t.size.w / 2 >= o.at + o.w + 1.5 || t.elev >= o.sill + o.h + 1.5 || t.elev + t.size.h <= o.sill, `${t.id} and ${o.id}`).toBe(true);
+    }
+  });
+  it('knows them by their names', () => {
+    expect(['Decora 15 Amp Single-Pole Rocker Light Switch, White', '20 Amp GFCI Receptacle', '15A Tamper-Resistant Duplex Outlet', 'Walnut ceiling fan with wall switch', 'LED mirror with touch switch'].map(guessCategory)).toEqual(['Light switch', 'Power outlet', 'Power outlet', 'Ceiling fan', 'Mirror']);
+  });
+  it('opens plain windows, and not the high or frosted ones', () => {
+    const how = Object.fromEntries(defaultProject().openings.map((o) => [o.id, opensHow(o)]));
+    expect([how['end-window'], how['front-low-1'], how['front-window-1'], how.sidelight, how['high-1'], how['front-door']]).toEqual(['slide', 'pair', 'fixed', 'fixed', 'fixed', undefined]);
   });
 });

@@ -112,7 +112,7 @@ export interface Cover {
 export type Mount = 'floor' | 'wall' | 'ceiling' | 'top';
 
 export type Shape =
-  | 'toilet' | 'vanity' | 'tub' | 'tubDoor' | 'surround' | 'panel' | 'trim' | 'faucet' | 'mirror' | 'sconce' | 'fan' | 'skylight' | 'towelBar' | 'paperHolder' | 'vent' | 'cooler' | 'heatLamp'
+  | 'toilet' | 'vanity' | 'tub' | 'tubDoor' | 'surround' | 'panel' | 'trim' | 'faucet' | 'mirror' | 'sconce' | 'fan' | 'skylight' | 'towelBar' | 'paperHolder' | 'vent' | 'cooler' | 'heatLamp' | 'switch' | 'outlet'
   | 'cabinetBase' | 'cabinetUpper' | 'cabinetTall' | 'sink' | 'fridge' | 'range' | 'hood' | 'microwave' | 'dishwasher'
   | 'washer' | 'dryer' | 'ceilingFan' | 'ceilingLight' | 'ledge' | 'box'
   | 'sofa' | 'armchair' | 'coffeeTable' | 'diningTable' | 'chair' | 'bed' | 'nightstand' | 'dresser' | 'bookcase' | 'desk'
@@ -150,6 +150,8 @@ export interface Opening {
   rail?: number;
   /** Glass you can't see through. */
   frosted?: boolean;
+  /** How a window opens: half of it slides, or two panes swing out from its ends. */
+  opens?: 'fixed' | 'slide' | 'pair';
   optionId?: string | null;
 }
 

@@ -4,7 +4,7 @@
  */
 const UNIT = 0.75;
 /** How high your eyes are, in inches. */
-export const EYE = { start: 57, least: 36, most: 76 };
+export const EYE = { start: 53, least: 36, most: 76 };
 /** A crouch takes them from 64 units to 46. */
 const CROUCH = 46 / 64;
 const RUN = 250 * UNIT, WALK = 0.52, DUCK = 0.34, ACCELERATE = 5.5, FRICTION = 5.2, STOP = 80 * UNIT;
@@ -14,6 +14,10 @@ export const CROWN = 5;
 /** Degrees for each count from the mouse, at a sensitivity of 1. */
 const YAW = 0.022;
 export const SENSITIVITY = { start: 2.5, least: 0.1, most: 8 };
+/** How much you see across the longer side of the screen, in degrees. */
+export const FIELD = { start: 95, least: 60, most: 110 };
+/** The same from top to bottom, which is how a camera counts it. */
+export const upright = (field: number, aspect: number) => (aspect <= 1 ? field : (Math.atan(Math.tan((field * Math.PI) / 360) / aspect) * 360) / Math.PI);
 
 export const turnBy = (counts: number, sensitivity: number) => (counts * YAW * sensitivity * Math.PI) / 180;
 

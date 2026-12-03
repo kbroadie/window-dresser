@@ -3,10 +3,10 @@ import { SAMPLES } from '../../data/samples';
 import { newId } from '../../io/schema';
 import { CATEGORIES, categoryDef, categoryRank, fits, RAISED_BAR, type CategoryGroup } from '../../model/categories';
 import { canFlip, canTurn, flipThing, measures, measuresIn, movedTo, moveWall, nameOf, OPENING_NAMES, OPENING_SIZE, placeAt, placeOpening, placeWall, removeWall, turnThing } from '../../model/place';
-import { faces, isFlat, wallLine } from '../../model/structure';
+import { faces, isFlat, opensHow, wallLine } from '../../model/structure';
 import { layoutChoices } from '../../textures/pattern';
 import { alongOf, family, middle, mountOf, thingSize } from '../../model/things';
-import type { Cover, OpeningKind, Option, Project, Target, Thing } from '../../model/types';
+import type { Cover, Opening, OpeningKind, Option, Project, Target, Thing } from '../../model/types';
 import { useStore, type Tool } from '../../store';
 import type { World } from '../../world/World';
 
@@ -27,6 +27,20 @@ export const ADDS = ['door', 'slider', 'closet', 'window', 'cased', 'wall'] as c
 export function kindsIn(p: Project, group: CategoryGroup | null): string[] {
   const own = group === 'Other' ? [...new Set(p.catalog.map((o) => o.category))].filter((c) => !CATEGORIES.some((d) => d.name === c)) : [];
   return [...CATEGORIES.filter((c) => c.group === group && c.kind !== 'opening' && c.kind !== 'top').map((c) => c.name).sort((a, b) => categoryRank(a) - categoryRank(b)), ...own];
+}
+const WAYS: Pick<Opening, 'opens' | 'hinge' | 'swing'>[] = [{ opens: 'slide', hinge: 'lo' }, { opens: 'slide', hinge: 'hi' }, { opens: 'pair', swing: '+' }, { opens: 'pair', swing: '-' }, { opens: 'fixed' }];
+const nextWay = (o: Opening) => {
+  const how = opensHow(o), at = how === 'slide' ? (o.hinge === 'hi' ? 1 : 0) : how === 'pair' ? (o.swing === '-' ? 3 : 2) : 4;
+  return WAYS[(at + 1) % WAYS.length];
+};
+
+/** Keys a browser keeps for itself, like Ctrl + W, unless the page has the whole screen. */
+const OURS = ['Escape', 'Tab', 'ControlLeft', 'ControlRight', 'Space', ...'WASDERFGQBCVMTOHZYN'.split('').map((k) => `Key${k}`), ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `Digit${n}`)];
+/** Take the whole screen, and those keys with it where the browser allows that. */
+export async function fillScreen() {
+  if (!document.fullscreenEnabled) return;
+  if (!document.fullscreenElement) await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+  await (navigator as Navigator & { keyboard?: { lock?: (codes: string[]) => Promise<void> } }).keyboard?.lock?.(OURS);
 }
 const optionOf = (t: Tool | null) => (t?.kind === 'thing' ? t.thing.category + t.thing.optionId : t?.kind === 'brush' ? t.category + t.optionId : t?.kind === 'opening' ? t.opening.kind : undefined);
 
@@ -65,8 +79,8 @@ export class Hands {
       this.lockChanged?.(this.locked);
     };
     const refuse = () => { if (this.refused >= 0) this.refused++; }, click = (e: PointerEvent) => { if (e.pointerType === 'mouse') this.clicked = Date.now(); };
-    // Ctrl + W closes a tab, and no page can stop that. While you crouch, the browser asks first.
-    const stay = (e: BeforeUnloadEvent) => { if (this.locked && world.crouching) e.preventDefault(); };
+    // Ctrl + W closes a tab unless the page has the whole screen, and some browsers never give it up. While you have the mouse, they ask first.
+    const stay = (e: BeforeUnloadEvent) => { if (this.locked) e.preventDefault(); };
     document.addEventListener('pointerlockchange', lock); document.addEventListener('pointerlockerror', refuse); addEventListener('pointerdown', click, true); addEventListener('beforeunload', stay);
     /** Something on the screen needs the mouse. */
     const busy = (s: ReturnType<typeof S>) => !!s.dialogs.length || s.sunOpen || s.view === 'over';
@@ -79,9 +93,6 @@ export class Hands {
     this.see();
   }
   lockChanged?: (on: boolean) => void;
-  /** There is a door you could open. */
-  doorChanged?: (near: boolean) => void;
-  private nearDoor = false;
 
   stop() { this.off.forEach((f) => f()); if (this.locked) document.exitPointerLock(); }
 
@@ -104,11 +115,9 @@ export class Hands {
     if (this.locked) {
       const m = this.center(), hit = this.world.at(m.x, m.y);
       this.hover = this.live && !S().tool && hit?.target ? JSON.stringify(hit.target) : undefined;
-      this.near(!!this.world.door(hit));
-    } else this.near(false);
+    }
     this.see();
   };
-  private near(door: boolean) { if (door !== this.nearDoor) { this.nearDoor = door; this.doorChanged?.(door); } }
 
   /** Work out what the tool would do where it is aimed, and show it. */
   see = () => {
@@ -292,11 +301,11 @@ export class Hands {
   /** Aim with the middle of the screen, so the mouse only looks around. Straight from the mouse, without the speeding up Windows does. */
   lock() {
     if (this.locked || !this.takes) return;
-    const c = this.world.canvas, ask = async (o?: PointerLockOptions) => { await c.requestPointerLock(o); };
+    const c = this.world.canvas, ask = async (o?: PointerLockOptions) => { await c.requestPointerLock(o); if (S().full) await fillScreen(); };
     void ask({ unadjustedMovement: true }).catch((e: DOMException) => (e.name === 'NotSupportedError' ? ask() : undefined)).catch(() => {});
   }
 
-  /** Open or shut the door in front of you, or pick up what you are looking at. */
+  /** Open or shut the door or window in front of you, or pick up what you are looking at. */
   grab() {
     const s = S(), m = this.center(), hit = this.world.at(m.x, m.y), door = this.world.door(hit), t = hit?.target;
     if (door) { this.world.use(door); return; }
@@ -304,6 +313,9 @@ export class Hands {
     if (JSON.stringify(t) !== JSON.stringify(s.sel)) this.choose(t);
     this.pickUp(m);
   }
+
+  opens(id: string) { return this.world.opens(id); }
+  openOrShut(id: string) { this.world.use(id); }
 
   /** Back to what was in your hand before. */
   swap() {
@@ -381,8 +393,8 @@ export class Hands {
   flip() {
     const s = S(), sel = s.sel;
     if (sel?.kind === 'thing') { const t = s.project.things.find((x) => x.id === sel.id); if (t && canFlip(t)) s.edit((p) => ({ ...p, things: flipThing(p.things, sel.id) })); }
-    // A door goes through its four ways of opening.
-    if (sel?.kind === 'opening') s.edit((p) => { const o = p.openings.find((x) => x.id === sel.id)!; if (o.hinge === 'hi') { o.hinge = 'lo'; } else { o.hinge = 'hi'; o.swing = o.swing === '+' ? '-' : '+'; } });
+    // A door goes through its four ways of opening. A window slides either way, swings either way or stays shut.
+    if (sel?.kind === 'opening') s.edit((p) => { const o = p.openings.find((x) => x.id === sel.id)!; if (o.kind === 'window') { Object.assign(o, nextWay(o)); return; } if (o.hinge === 'hi') { o.hinge = 'lo'; } else { o.hinge = 'hi'; o.swing = o.swing === '+' ? '-' : '+'; } });
   }
 
   remove() {
@@ -411,7 +423,8 @@ export class Hands {
   /** Click in the open: pick something, set down what you hold, or use the brush. */
   private tap(x: number, y: number, e: { shiftKey: boolean; altKey: boolean; touch: boolean }) {
     const s = S();
-    if (!this.live) return;
+    // With nothing to build, a tap opens and shuts things.
+    if (!this.live) { const door = !this.locked && this.world.door(this.world.at(x, y)); if (door) this.world.use(door); return; }
     if (s.tool) {
       this.aim = { x, y };
       this.grip = { x: 0, y: 0, z: 0 };

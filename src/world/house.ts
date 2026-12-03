@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { ROOFS } from '../data/house';
 import { coverFor } from '../model/budget';
-import { ceilingAt, faces, inShape, isFlat, isWay, openingTop, OUTSIDE, roofAt, shapeBox, wallBox, wallEnds, wallLine, type Box, type Face } from '../model/structure';
+import { ceilingAt, faces, inShape, isFlat, isWay, opensHow, openingTop, OUTSIDE, roofAt, shapeBox, wallBox, wallEnds, wallLine, type Box, type Face } from '../model/structure';
 import { mountOf, skylights, thingSize } from '../model/things';
 import type { House, Lookup, Opening, Option, Project, Room, Target, Textures, Wall } from '../model/types';
 import { discard, Kit } from './kit';
@@ -9,8 +9,8 @@ import { NOW_BEAM, NOW_BLOCK, NOW_CEILING, NOW_FLOOR, NOW_FRAME, NOW_FRAME_OUT, 
 
 /** The house itself: walls, floors, ceilings, doors, windows, the roof and the yard. */
 
-/** A panel that moves when you come near: a hinged door, or one that slides. */
-interface Leaf { node: THREE.Object3D; open: number; want: number; move: (k: number) => void; x: number; y: number; reach: number }
+/** A panel that moves: a door that opens when you come near, or a window, which only opens by hand. */
+interface Leaf { node: THREE.Object3D; open: number; want: number; move: (k: number) => void; x: number; y: number; reach: number; window?: boolean }
 
 const quad = (pos: number[], uv: number[], p: [number, number, number][], t: [number, number][]) => {
   for (const i of [0, 1, 2, 0, 2, 3]) { pos.push(...p[i]); uv.push(...t[i]); }
@@ -251,7 +251,7 @@ export class HouseView {
     const open = new Map(this.leaves.map((l) => [l.node.userData.id as string, l.open]));
     this.leaves = [];
     for (const o of h.openings) { const w = h.walls.find((x) => x.id === o.wall); if (w) this.doorway(h, o, w, lookup, textures); }
-    for (const l of this.leaves) { l.open = l.want = open.get(l.node.userData.id as string) ?? (this.held ? 1 : 0); l.move(l.open); }
+    for (const l of this.leaves) { l.open = l.want = open.get(l.node.userData.id as string) ?? (this.held && !l.window ? 1 : 0); l.move(l.open); }
   }
 
   private doorway(h: House, o: Opening, w: Wall, lookup: Lookup, textures: Textures) {
@@ -267,9 +267,14 @@ export class HouseView {
     // The front is painted white on the inside and brown on the side that faces the street.
     const frameOut = street && !option ? mats.product(NOW_FRAME_OUT, {}) : frameM;
     /** Where the glass goes, so the windows over the block line up with the ones beside the door. */
-    const over = w.id === 'front-block' && o.sill >= BLOCK_TOP, z = over ? -SET_BACK / 2 : 0;
+    const over = w.id === 'front-block' && o.sill >= BLOCK_TOP, z = over ? -SET_BACK / 2 : 0, how = opensHow(o), metal = option ? frameM : mats.flat('hsl(205, 4%, 72%)', 0.35, 0.7);
 
-    if (o.kind === 'window') {
+    if (how === 'pair') {
+      // A metal frame that stands on the face of the wall, with a pane hinged at each end.
+      const out = (o.swing !== '-') === flat ? 1 : -1, at = out * (w.t / 2 + 0.1), bar = 1;
+      k.box(metal, o.w, bar, 1.5, 0, o.sill, at).box(metal, o.w, bar, 1.5, 0, o.sill + tall - bar, at);
+      for (const s of [-1, 1]) k.box(metal, bar, tall - bar * 2, 1.5, s * (o.w - bar) / 2, o.sill + bar, at);
+    } else if (o.kind === 'window') {
       // The frame follows a sloped top, and the glass sits in the middle of the wall.
       const bar = 1.5, hw = o.w / 2, shape = new THREE.Shape([[-hw, o.sill], [hw, o.sill], [hw, top1], [-hw, top0]].map(([x, y]) => new THREE.Vector2(x, y)));
       const pane = new THREE.Path([[-hw + bar, o.sill + bar], [-hw + bar, top0 - bar], [hw - bar, top1 - bar], [hw - bar, o.sill + bar]].map(([x, y]) => new THREE.Vector2(x, y)));
@@ -277,10 +282,13 @@ export class HouseView {
       for (const [m, s] of [[frameM, -1], [frameOut, 1]] as const) {
         k.add(m, new THREE.ExtrudeGeometry(shape, { depth: 1.1, bevelEnabled: false }).translate(0, 0, z + (s < 0 ? -1.1 : 0)));
         if (o.rail) k.box(m, o.w - 2, 2, 1.2, 0, o.sill + o.rail - 1, z + s * 0.6);
-        if (!o.sloped && !o.rail && o.w >= 40) k.box(m, 1.6, tall - 2, 1, 0, o.sill + 1, z + s * 0.5);
         if (o.rail && o.w > 60) for (const x of [-o.w / 6, o.w / 6]) k.box(m, 1.6, o.rail - 2, 1, x, o.sill + 1, z + s * 0.5);
       }
-      k.add(o.frosted ? mats.frosted() : mats.glass(), new THREE.ShapeGeometry(new THREE.Shape(pane.getPoints())).translate(0, 0, z + 0.1));
+      if (how === 'slide') {
+        // One half stays put, and the other slides behind it.
+        const s = o.hinge === 'hi' ? -1 : 1, half = hw - bar, y = o.sill + bar, high = tall - bar * 2;
+        k.box(frameM, 1.6, high, 0.9, s * 0.1, y, 0.55).add(mats.glass(), new THREE.PlaneGeometry(half, high).translate(s * half / 2, y + high / 2, 0.55));
+      } else k.add(o.frosted ? mats.frosted() : mats.glass(), new THREE.ShapeGeometry(new THREE.Shape(pane.getPoints())).translate(0, 0, z + 0.1));
     } else if (o.kind === 'cased') {
       // Nothing hangs in it.
     } else if (o.kind === 'door') {
@@ -313,6 +321,22 @@ export class HouseView {
     const x = flat ? o.at + o.w / 2 : line, y = flat ? line : o.at + o.w / 2, add = (node: THREE.Object3D, id: string, reach: number, move: Leaf['move']) => { node.userData.target = target; node.userData.id = id; this.doors.add(node); this.leaves.push({ node, open: 0, want: 0, move, x, y, reach }); };
     /** The shadow where two painted edges meet, so they can be told apart. */
     const seam = mats.flat(brown ? 'hsl(19, 12%, 21%)' : 'hsl(40, 9%, 62%)', 0.9);
+    if (how === 'slide' || how === 'pair') {
+      const glass = o.frosted ? mats.frosted() : mats.glass(), bar = how === 'pair' ? 1 : 1.5, m = how === 'pair' ? metal : frameM, lw = how === 'pair' ? o.w / 2 - bar - 0.1 : o.w / 2 - bar + 0.8, lh = tall - bar * 2 - 0.2, rim = 1.3;
+      /** A pane in its own frame, from x 0 toward s. */
+      const sash = (s: number) => new Kit().box(m, rim, lh, 1, s * rim / 2, 0, 0).box(m, rim, lh, 1, s * (lw - rim / 2), 0, 0).box(m, lw - rim * 2, rim, 1, s * lw / 2, 0, 0).box(m, lw - rim * 2, rim, 1, s * lw / 2, lh - rim, 0).box(glass, lw - rim * 2, lh - rim * 2, 0.15, s * lw / 2, rim, 0);
+      const put = (n: THREE.Object3D, u: number, v: number) => n.position.set(flat ? x + u : line - v, o.sill + bar + 0.1, flat ? line + v : y + u), face = flat ? 0 : -Math.PI / 2;
+      if (how === 'slide') {
+        const s = o.hinge === 'hi' ? 1 : -1, leaf = sash(s).box(m, 0.5, 4, 0.5, s * (lw - rim / 2), lh / 2 - 2, -0.7).build();
+        leaf.rotation.y = face;
+        add(leaf, o.id, 0, (q) => put(leaf, -s * (0.8 + q * (lw - 3.4)), -0.55));
+      } else for (const s of [-1, 1]) {
+        const out = (o.swing !== '-') === flat ? 1 : -1, leaf = sash(-s).box(m, 0.5, 3, 0.6, -s * (lw - rim / 2), lh / 2 - 1.5, -out * 0.7).build();
+        put(leaf, s * (o.w / 2 - bar), out * (w.t / 2 + 0.35));
+        add(leaf, o.id, 0, (q) => { leaf.rotation.y = face + s * out * q * 1.2; });
+      }
+      for (const l of this.leaves) if (l.node.userData.id === o.id) l.window = true;
+    }
     const leafM = option ? mats.product(option, textures, {}, undefined, 'plain', 0.45) : undefined, swing = o.swing === '+' ? 1 : -1;
     if (o.kind === 'door') {
       const front = o.id === 'front-door', lw = o.w - 0.25, lh = tall - 0.65, m = leafM ?? trim, d = new Kit(), knob = brown ? mats.flat('hsl(34, 16%, 34%)', 0.35, 0.9) : mats.flat('hsl(41, 45%, 55%)', 0.25, 0.95);
@@ -360,14 +384,14 @@ export class HouseView {
     }
   }
 
-  shut() { if (!this.held) for (const l of this.leaves) { l.open = l.want = 0; l.move(0); } }
+  shut() { if (!this.held) for (const l of this.leaves) if (!l.window) { l.open = l.want = 0; l.move(0); } }
 
   /** Hold every door open, or shut them all. */
-  hold(open: boolean) { if (open !== this.held) for (const l of this.leaves) l.want = open ? 1 : 0; this.held = open; }
+  hold(open: boolean) { if (open !== this.held) for (const l of this.leaves) if (!l.window) l.want = open ? 1 : 0; this.held = open; }
 
-  /** True for a door you could open or shut. */
+  /** True for a door or window you could open or shut. */
   hinged(id: string) { return this.leaves.some((l) => l.node.userData.id === id); }
-  /** Open a door, or shut it. */
+  /** Open it, or shut it. */
   use(id: string) { for (const l of this.leaves) if (l.node.userData.id === id) l.want = l.want > 0.5 ? 0 : 1; }
   /** Doors that aren't open far enough to walk through. */
   closed(): Set<string> { return new Set(this.leaves.filter((l) => l.open < 0.6).map((l) => l.node.userData.id as string)); }
@@ -376,7 +400,7 @@ export class HouseView {
   swing(at: { x: number; y: number } | null, dt: number, walking: boolean, byHand: boolean): boolean {
     let moving = false;
     for (const l of this.leaves) {
-      if (!this.held && !byHand && (!at || walking)) l.want = at && Math.hypot(at.x - l.x, at.y - l.y) < (l.open > 0.5 ? l.reach + 12 : l.reach) ? 1 : 0;
+      if (!l.window && !this.held && !byHand && (!at || walking)) l.want = at && Math.hypot(at.x - l.x, at.y - l.y) < (l.open > 0.5 ? l.reach + 12 : l.reach) ? 1 : 0;
       if (Math.abs(l.want - l.open) < 0.001) continue;
       l.open = Math.abs(l.want - l.open) < 0.01 ? l.want : l.open + (l.want - l.open) * (1 - Math.exp(-dt * 7));
       l.move(l.open);

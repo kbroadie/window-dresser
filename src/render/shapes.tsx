@@ -145,6 +145,14 @@ export function frontView(shape: Shape, w: number, h: number, look: Look): React
       return <><rect width={w} height={h} rx={0.4} fill={color} {...line} /><rect x={w * 0.14} y={h * 0.2} width={w * 0.72} height={h * 0.7} rx={0.3} fill={WHITE} {...soft} /></>;
     case 'vent':
       return <><rect width={w} height={h} rx={0.3} fill={color} {...line} /><path d={Array.from({ length: Math.floor((w - 3) / 0.7) }, (_, i) => `M${1.6 + i * 0.7} ${h * 0.2}V${h * 0.8}`).join('')} stroke={LINE} strokeWidth={0.3} /></>;
+    case 'switch': case 'outlet': {
+      const n = Math.max(1, Math.round((w - 0.9) / 1.82)), thin = { ...soft, strokeWidth: 0.12 };
+      return <><rect width={w} height={h} rx={0.25} fill={color} {...line} strokeWidth={0.16} />{Array.from({ length: n }, (_, i) => {
+        const x = w / 2 + (i - (n - 1) / 2) * 1.82, y = h / 2;
+        if (shape === 'switch') return <g key={i}><rect x={x - 0.65} y={y - 1.3} width={1.3} height={2.6} rx={0.1} fill={shade(color, 3)} {...thin} /><path d={`M${x - 0.65} ${y}h1.3`} {...thin} /></g>;
+        return <g key={i}>{[-0.77, 0.77].map((s) => <g key={s}><circle cx={x} cy={y + s} r={0.67} fill={shade(color, 3)} {...thin} /><path d={`M${x - 0.25} ${y + s - 0.25}v.34M${x + 0.25} ${y + s - 0.22}v.28`} stroke={LINE} strokeWidth={0.12} /></g>)}</g>;
+      })}</>;
+    }
     case 'heatLamp':
       return <><rect width={w} height={h * 0.3} rx={h * 0.1} fill={color} {...line} /><path d={`M${w * 0.19} ${h * 0.3}C${w * 0.22} ${h * 1.15} ${w * 0.78} ${h * 1.15} ${w * 0.81} ${h * 0.3}Z`} fill="hsl(8, 74%, 44%)" {...line} /></>;
     case 'cooler':

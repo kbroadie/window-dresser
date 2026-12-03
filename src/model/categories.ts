@@ -66,6 +66,8 @@ export const CATEGORIES: CategoryDef[] = [
 
   { name: 'Ceiling fan', group: 'Lighting & air', kind: 'object', unit: 'each', shape: 'ceilingFan', mount: 'ceiling', size: { w: 52, d: 52, h: 14 }, hints: /ceiling fan/ },
   { name: 'Ceiling light', group: 'Lighting & air', kind: 'object', unit: 'each', shape: 'ceilingLight', mount: 'ceiling', size: { w: 16, d: 16, h: 12 }, hints: /pendant|chandelier|flush.?mount|ceiling light|recessed/ },
+  { name: 'Light switch', group: 'Lighting & air', kind: 'object', unit: 'each', shape: 'switch', mount: 'wall', size: { w: 2.75, d: 0.3, h: 4.5 }, elev: 45, hints: /(light|wall|toggle|rocker|decora|3-way|single.?pole).*switch|\bdimmer\b|(wall|switch) ?plate/ },
+  { name: 'Power outlet', group: 'Lighting & air', kind: 'object', unit: 'each', shape: 'outlet', mount: 'wall', size: { w: 2.75, d: 0.3, h: 4.5 }, elev: 10, hints: /(power|wall|duplex|electrical|usb|tamper|amp).*\boutlet|receptacle|\bgfci\b/ },
   { name: 'Heating & cooling', group: 'Lighting & air', kind: 'item', unit: 'each', hints: /mini.?split|thermostat|air condition/ },
 
   { name: 'Sofa', group: 'Furniture', kind: 'object', unit: 'each', shape: 'sofa', mount: 'floor', size: { w: 84, d: 36, h: 32 }, elev: 0, hints: /\b(sofa|couch|loveseat|sectional)\b/ },

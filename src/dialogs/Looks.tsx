@@ -3,7 +3,6 @@ import { Dialog, Icon, IconButton } from '../components/ui';
 import { newId } from '../io/schema';
 import { shareUrl } from '../io/share';
 import { isFile } from '../io/address';
-import { SENSITIVITY } from '../model/legs';
 import { usedIn } from '../model/apply';
 import { computeRoomAlone, costByCategory, makeLookup, usd, withCombo } from '../model/budget';
 import { categoryRank } from '../model/categories';
@@ -138,8 +137,8 @@ export function ShareDialog({ onClose }: { onClose: () => void }) {
 }
 
 const MOVES: [string, string][] = [
-  ['Click', 'Take the mouse, then look around with it'], ['Esc', 'Give the mouse back'], ['W A S D', 'Run'], ['Shift', 'Hold to walk'], ['Ctrl', 'Hold to crouch'], ['Space', 'Jump'], ['E', 'Open or shut a door'],
-  ['Arrow keys', 'Move and turn without a mouse'], ['Page Up, Page Down', 'Look up, look down'], ['B', 'Buy, and back again'], ['V', 'Roof off, or back on your feet'], ['O', 'Hold every door open, or let them shut'], ['H', 'Shading on or off'], ['T', 'Move the sun'],
+  ['Click', 'Take the mouse, then look around with it'], ['Esc', 'Give the mouse back'], ['W A S D', 'Run'], ['Shift', 'Hold to walk'], ['Ctrl', 'Crouch, and again to stand'], ['Space', 'Jump'], ['E', 'Open or shut a door or window'],
+  ['Arrow keys', 'Move and turn without a mouse'], ['Page Up, Page Down', 'Look up, look down'], ['B', 'Buy, and back again'], ['V', 'Roof off, or back on your feet'], ['O', 'Hold every door open, or let them shut'], ['H', 'Shading on or off'], ['T', 'Change the date and time'],
 ];
 const BUILDS: [string, string][] = [
   ['Left click', 'Pick something, or set down what you hold'], ['Right click', 'Put it away'], ['E', 'Pick up what you are looking at'], ['Enter', 'The same as a click. Again to pick it up, even a door, window or wall'], ['1 to 7', 'The buttons along the bottom. Again for the next kind'], ['Scroll, or [ and ]', 'Next or last product'], ['Q', 'What you held before'], ['R, Shift + R', 'Turn right, turn left'], ['Shift + scroll', 'Turn it a little'],
@@ -148,12 +147,11 @@ const BUILDS: [string, string][] = [
 const ABOVE: [string, string][] = [['Drag', 'Move around, or move what is picked'], ['Right-drag', 'Tilt and turn'], ['Scroll', 'Zoom']];
 
 export function KeysDialog({ onClose }: { onClose: () => void }) {
-  const sensitivity = useStore((s) => s.sensitivity), build = useStore((s) => s.mode === 'build' && !s.shared), { setSensitivity } = useStore.getState();
+  const build = useStore((s) => s.mode === 'build' && !s.shared);
   const list = (rows: [string, string][]) => <dl className="keys">{rows.map(([k, v]) => <div key={k + v}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>;
   return (
     <Dialog title="Controls" onClose={onClose}>
-      <label className="slide"><span className="field-label">Mouse sensitivity</span><input type="range" min={SENSITIVITY.least} max={SENSITIVITY.most} step={0.05} value={sensitivity} onChange={(e) => setSensitivity(Number(e.target.value))} /><output>{sensitivity.toFixed(2)}</output></label>
-      <p className="note">The same scale as Counter-Strike, so use your number from there. In full screen, Ctrl + W crouches and runs instead of closing the tab.</p>
+      <p className="note">Mouse sensitivity, field of view and eye height are in Settings.</p>
       <h3>Getting around</h3>{list(MOVES)}
       {build && <><h3>Building</h3>{list(BUILDS)}</>}
       <h3>With the roof off</h3>{list(ABOVE)}

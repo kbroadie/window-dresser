@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { NORTH } from '../data/house';
-import { clockAt, daylight, FIRST_SUN, isClock, moment, readClock, sayTime, sunAt, toSun, writeClock } from './sun';
+import { clockAt, daylight, isClock, moment, readClock, sayTime, sunAt, toSun, writeClock } from './sun';
 
 const near = (a: number, b: number, by: number) => expect(Math.abs(a - b)).toBeLessThanOrEqual(by);
 const at = (clock: string) => sunAt(moment(clock));
@@ -41,10 +41,10 @@ describe('the clock in Palm Springs', () => {
     expect(moment('2026-03-08T03:30').toISOString()).toBe('2026-03-08T10:30:00.000Z');
   });
   it('goes both ways', () => {
-    for (const c of [FIRST_SUN, '2026-01-01T00:00', '2027-12-31T23:55']) { expect(clockAt(moment(c))).toBe(c); expect(writeClock(readClock(c))).toBe(c); }
+    for (const c of ['2026-10-15T14:30', '2026-01-01T00:00', '2027-12-31T23:55']) { expect(clockAt(moment(c))).toBe(c); expect(writeClock(readClock(c))).toBe(c); }
   });
   it('says the time, and turns away what isn\'t one', () => {
     expect([0, 725, 870].map(sayTime)).toEqual(['12:00 AM', '12:05 PM', '2:30 PM']);
-    expect([FIRST_SUN, '2026-13-01T10:00', '2026-01-01T24:00', undefined, 5].map(isClock)).toEqual([true, false, false, false, false]);
+    expect(['2026-10-15T14:30', '2026-13-01T10:00', '2026-01-01T24:00', undefined, 5].map(isClock)).toEqual([true, false, false, false, false]);
   });
 });

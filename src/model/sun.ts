@@ -1,11 +1,9 @@
-/** Where the sun is over Palm Springs, worked out the way NOAA's solar calculator does it. */
+/** Where the sun is over Palm Springs, from the same formulas as NOAA's solar calculator. */
 
-const LAT = 33.83, LON = -116.545, ZONE = 'America/Los_Angeles';
+export const LAT = 33.83;
+const LON = -116.545, ZONE = 'America/Los_Angeles';
 const RAD = Math.PI / 180, DAY = 1440;
 const sin = (d: number) => Math.sin(d * RAD), cos = (d: number) => Math.cos(d * RAD);
-
-/** A clear autumn afternoon. */
-export const FIRST_SUN = '2026-10-15T14:30';
 
 /** A date and time on a clock in Palm Springs, whatever time it is where you are. Minutes count from midnight. */
 export interface Clock { date: string; minutes: number }
@@ -31,18 +29,28 @@ export function moment(at: string): Date {
 /** Degrees clockwise from true north, and degrees up from the horizon. */
 export interface SunAt { azimuth: number; altitude: number }
 
-export function sunAt(when: Date): SunAt {
-  const days = when.getTime() / 864e5 + 2440587.5 - 2451545, T = days / 36525;
-  const L = (280.46646 + T * (36000.76983 + T * 0.0003032)) % 360, M = 357.52911 + T * (35999.05029 - 0.0001537 * T), e = 0.016708634 - T * (0.000042037 + 0.0000001267 * T);
-  const center = sin(M) * (1.914602 - T * (0.004817 + 0.000014 * T)) + sin(2 * M) * (0.019993 - 0.000101 * T) + sin(3 * M) * 0.000289, node = 125.04 - 1934.136 * T;
-  const lambda = L + center - 0.00569 - 0.00478 * sin(node), tilt = 23.439291 - T * 0.0130042 + 0.00256 * cos(node), decl = Math.asin(sin(tilt) * sin(lambda)) / RAD, y = Math.tan((tilt / 2) * RAD) ** 2;
-  /** How many minutes a sundial is ahead of a clock. */
-  const ahead = (4 / RAD) * (y * sin(2 * L) - 2 * e * sin(M) + 4 * e * y * sin(M) * cos(2 * L) - 0.5 * y * y * sin(4 * L) - 1.25 * e * e * sin(2 * M));
-  const hour = (when.getTime() / 6e4 + ahead + 4 * LON) / 4 - 180;
+/** Centuries since the start of 2000. */
+const since = (when: Date) => (when.getTime() / 864e5 + 2440587.5 - 2451545) / 36525;
+/** How far the earth leans. */
+export const tiltAt = (T: number) => 23.439291 - T * 0.0130042 + 0.00256 * cos(125.04 - 1934.136 * T);
+/** How far along its yearly path the sun is, in degrees. */
+export function sunAlong(T: number): number {
+  const L = 280.46646 + T * (36000.76983 + T * 0.0003032), M = 357.52911 + T * (35999.05029 - 0.0001537 * T);
+  return L + sin(M) * (1.914602 - T * (0.004817 + 0.000014 * T)) + sin(2 * M) * (0.019993 - 0.000101 * T) + sin(3 * M) * 0.000289 - 0.00569 - 0.00478 * sin(125.04 - 1934.136 * T);
+}
+
+/** Where something among the stars is in the sky, from its right ascension and declination in degrees. */
+export function altAz(when: Date, ra: number, decl: number): SunAt {
+  const hour = 280.46061837 + 360.98564736629 * since(when) * 36525 + LON - ra;
   return {
     altitude: Math.asin(sin(LAT) * sin(decl) + cos(LAT) * cos(decl) * cos(hour)) / RAD,
     azimuth: (Math.atan2(sin(hour), cos(hour) * sin(LAT) - Math.tan(decl * RAD) * cos(LAT)) / RAD + 540) % 360,
   };
+}
+
+export function sunAt(when: Date): SunAt {
+  const T = since(when), lambda = sunAlong(T), tilt = tiltAt(T);
+  return altAz(when, Math.atan2(cos(tilt) * sin(lambda), cos(lambda)) / RAD, Math.asin(sin(tilt) * sin(lambda)) / RAD);
 }
 
 /** When the top of the sun comes up and goes down, in minutes after midnight in Palm Springs. */

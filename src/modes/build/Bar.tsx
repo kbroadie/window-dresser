@@ -122,7 +122,8 @@ function PickedRow({ sel }: { sel: Target }) {
           </>}
           {opening && <>
             <IconButton size={22} icon="move" label="Move along the wall, or to another one" onClick={() => hands.pickUp()} />
-            {opening.kind === 'door' && <IconButton size={22} icon="flip" label="Open it another way" onClick={() => hands.flip()} />}
+            {hands.opens(opening.id) && <IconButton size={22} icon="doorOpen" label="Open or shut" onClick={() => hands.openOrShut(opening.id)} />}
+            {(opening.kind === 'door' || (opening.kind === 'window' && !opening.sloped)) && <IconButton size={22} icon="flip" label="Open it another way" onClick={() => hands.flip()} />}
             <IconButton size={22} icon="copy" label="Copy" onClick={() => hands.copy()} />
           </>}
           {sel.kind === 'wall' && <IconButton size={22} icon="move" label="Slide this wall" onClick={() => hands.pickUp()} />}

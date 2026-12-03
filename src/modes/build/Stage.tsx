@@ -3,11 +3,12 @@ import { Compass } from '../../components/Compass';
 import { Icon, IconButton, useMedia } from '../../components/ui';
 import { camera, lookOf } from '../../dialogs/Looks';
 import { asTurn } from '../../render/turn';
-import { clockAt, daylight, readClock, sayTime, writeClock } from '../../model/sun';
+import { moonAt, phaseName, phasePath } from '../../model/moon';
+import { clockAt, daylight, moment, readClock, sayTime, writeClock } from '../../model/sun';
 import { lastPose, savePose, useStore } from '../../store';
 import { World } from '../../world/World';
 import { Bar } from './Bar';
-import { Hands } from './hands';
+import { fillScreen, Hands } from './hands';
 import { ListDrawer } from './ListDrawer';
 import { RigContext, useRig, type Rig } from './rig';
 
@@ -21,9 +22,9 @@ export default function Stage() {
   const [failed, setFailed] = useState(false);
   const [problem, setProblem] = useState<string>();
   const [turned, setTurned] = useState<number>(useStore.getState().turn);
-  const [locked, setLocked] = useState(false), [door, setDoor] = useState(false);
+  const [locked, setLocked] = useState(false);
   const mode = useStore((s) => s.mode), view = useStore((s) => s.view), goto = useStore((s) => s.goto), shared = useStore((s) => s.shared), list = useStore((s) => s.list);
-  const doors = useStore((s) => s.doors), shade = useStore((s) => s.shade), sun = useStore((s) => s.sun), eye = useStore((s) => s.eye);
+  const doors = useStore((s) => s.doors), shade = useStore((s) => s.shade), sun = useStore((s) => s.sun), eye = useStore((s) => s.eye), field = useStore((s) => s.field), live = useStore((s) => s.live);
   const build = mode === 'build' && !shared;
 
   useEffect(() => {
@@ -35,9 +36,10 @@ export default function Stage() {
         turned: (deg) => { setTurned(deg); const t = asTurn(deg); if (t !== useStore.getState().turn) useStore.getState().setTurn(t); },
       }, pose);
     } catch (e) { console.error(e); setFailed(true); return; }
+    // The first picture already has the doors and the light as they should be.
+    world.setDoors(s.doors); world.setBody(s.eye, s.field); world.setLight(s.sun, s.shade);
     hands = new Hands(world, setProblem);
     hands.lockChanged = setLocked;
-    hands.doorChanged = setDoor;
     camera.shot = () => { const url = world.shot(); hands!.see(); return url; };
     if (!pose) world.goto(s.roomId);
     world.turn(s.turn);
@@ -49,8 +51,14 @@ export default function Stage() {
 
   useEffect(() => { rig?.world.setView(view); }, [rig, view]);
   useEffect(() => { rig?.world.setDoors(doors); }, [rig, doors]);
-  useEffect(() => { rig?.world.setEye(eye); }, [rig, eye]);
+  useEffect(() => { rig?.world.setBody(eye, field); }, [rig, eye, field]);
   useEffect(() => { rig?.world.setLight(sun, shade); }, [rig, sun, shade]);
+  useEffect(() => {
+    if (!live) return;
+    const follow = () => { const sun = clockAt(new Date()); if (sun !== useStore.getState().sun) useStore.setState({ sun }); }, every = setInterval(follow, 10_000);
+    follow();
+    return () => clearInterval(every);
+  }, [live]);
   useEffect(() => { if (rig && goto && goto.key > been) { been = goto.key; rig.world.goto(goto.roomId); } }, [rig, goto]);
   useEffect(() => (rig ? keyboard(rig) : undefined), [rig]);
 
@@ -66,7 +74,6 @@ export default function Stage() {
           {view === 'over' && <Compass turn={turned} letter={build} onTurn={(d) => rig.world.turn(d)} />}
           {view === 'walk' && <Stick />}
           {locked && <span className="reticle" aria-hidden="true" />}
-          {door && <kbd className="use-key" aria-hidden="true">E</kbd>}
           {build && list && <ListDrawer />}
           {build && <Bar problem={problem} />}
         </RigContext>
@@ -80,19 +87,13 @@ const ViewButton = ({ size = 22 }: { size?: number }) => {
   return <IconButton size={size} icon={view === 'walk' ? 'over' : 'walk'} label={view === 'walk' ? 'Take the roof off and look down' : 'Go back inside on foot'} onClick={() => useStore.getState().setView(view === 'walk' ? 'over' : 'walk')} />;
 };
 
-/** Keys a browser keeps for itself, like Ctrl + W, unless the page has the whole screen. */
-const OURS = ['Escape', 'Tab', 'ControlLeft', 'Space', ...'WASDERFGQBCVMTOHZYN'.split('').map((k) => `Key${k}`), ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `Digit${n}`)];
-
 /** For a mouse and keyboard: the whole screen, as a game has it, and the list of keys. */
 function DeskTools({ size }: { size: number }) {
   const mouse = useMedia('(hover: hover) and (pointer: fine)'), [full, setFull] = useState(!!document.fullscreenElement);
   useEffect(() => { const f = () => setFull(!!document.fullscreenElement); document.addEventListener('fullscreenchange', f); return () => document.removeEventListener('fullscreenchange', f); }, []);
   if (!mouse) return null;
-  const fill = async () => {
-    if (document.fullscreenElement) { await document.exitFullscreen(); return; }
-    await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
-    await (navigator as Navigator & { keyboard?: { lock?: (codes: string[]) => Promise<void> } }).keyboard?.lock?.(OURS);
-  };
+  // Leaving this way also means a click on the house only takes the mouse from now on.
+  const fill = () => { useStore.getState().setFull(!full); return full ? document.exitFullscreen() : fillScreen(); };
   return (
     <>
       {document.fullscreenEnabled && <IconButton size={size} icon={full ? 'small' : 'full'} label={full ? 'Leave full screen' : 'Full screen'} onClick={() => void fill().catch(() => {})} />}
@@ -128,28 +129,29 @@ function LightTools() {
       <div className="hud light-tools" role="toolbar" aria-label="Doors and light" aria-orientation="vertical" ref={button}>
         <IconButton size={20} icon="doorOpen" label="Hold every door open" pressed={doors} onClick={() => setDoors(!doors)} />
         <IconButton size={20} icon="shade" label="Shading" pressed={shade} onClick={() => setShade(!shade)} />
-        <IconButton size={20} icon="sunUp" label="Move the sun" pressed={open} onClick={() => useStore.setState({ sunOpen: !open })} />
+        <IconButton size={20} icon="sunUp" label="Date and time" pressed={open} onClick={() => useStore.setState({ sunOpen: !open })} />
       </div>
       {open && <SunPanel onClose={close} />}
     </>
   );
 }
 
-/** The sun's place in the sky, by the date and time in Palm Springs. */
+/** Where the sun and moon are, by the date and time in Palm Springs. */
 function SunPanel({ onClose }: { onClose: () => void }) {
-  const { date, minutes } = readClock(useStore((s) => s.sun)), day = useMemo(() => daylight(date), [date]);
-  const { setSun } = useStore.getState(), first = useRef<HTMLInputElement>(null);
+  const sun = useStore((s) => s.sun), live = useStore((s) => s.live), { date, minutes } = readClock(sun), moon = moonAt(moment(sun)), day = useMemo(() => daylight(date), [date]);
+  const { setSun, setNow } = useStore.getState(), first = useRef<HTMLInputElement>(null);
   useEffect(() => { if (matchMedia('(hover: hover)').matches) first.current?.focus(); }, []);
   return (
-    <div className="hud sun-panel" role="group" aria-label="The sun in Palm Springs, CA" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
+    <div className="hud sun-panel" role="group" aria-label="Date and time in Palm Springs, CA" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
       <div className="sun-day">
         <input type="date" aria-label="Date in Palm Springs, CA" required value={date} onChange={(e) => { if (e.target.value) setSun(writeClock({ date: e.target.value, minutes })); }} />
-        <IconButton size={20} icon="clock" label="Now in Palm Springs, CA" onClick={() => setSun(clockAt(new Date()))} />
+        <IconButton size={20} icon="clock" label="Now in Palm Springs, CA" pressed={live} onClick={setNow} />
       </div>
       <div className="sun-time">
         <output>{sayTime(minutes)}</output>
         <input ref={first} type="range" min={0} max={1435} step={5} value={minutes} aria-label="Time in Palm Springs, CA" aria-valuetext={sayTime(minutes)} style={{ '--rise': day.rise / 1435, '--set': day.set / 1435 } as CSSProperties} onChange={(e) => setSun(writeClock({ date, minutes: Number(e.target.value) }))} />
       </div>
+      <p className="moon-now"><svg viewBox="-11 -11 22 22" width={26} height={26} aria-hidden="true"><circle r={10} /><path d={phasePath(moon.age)} /></svg><span>{phaseName(moon.age)}, {Math.round(moon.lit * 100)}% lit{moon.altitude < 0 && <small>Below the horizon</small>}</span></p>
     </div>
   );
 }
@@ -243,7 +245,8 @@ function keyboard({ world, hands }: Rig) {
     }
     if (aiming && e.code === 'Tab') { if (build && !s.list) { peek = true; useStore.setState({ list: true }); } return; }
     if (aiming && e.code === 'Escape') { document.exitPointerLock(); return; }
-    if (e.ctrlKey && (e.code === 'KeyZ' || e.code === 'KeyY')) return;
+    // Ctrl was for this, and not for crouching.
+    if (e.ctrlKey && (e.code === 'KeyZ' || e.code === 'KeyY')) { world.notCrouch(); return; }
     if (build && e.code === 'KeyR') { hands.turn(e.shiftKey ? -45 : 45); return; }
     if (build && (e.code === 'BracketLeft' || e.code === 'BracketRight')) { hands.cycle(e.code === 'BracketLeft' ? -1 : 1); return; }
     if (e.repeat) return;

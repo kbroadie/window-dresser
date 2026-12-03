@@ -69,16 +69,16 @@ A new project starts from [`src/data/seed.json`](src/data/seed.json) and the hou
 | | Mouse and keyboard | Touch |
 | --- | --- | --- |
 | Run | W A S D | The stick at the bottom left |
-| Walk, crouch, jump | Shift, Ctrl, Space | |
+| Walk, crouch, jump | Hold Shift, Ctrl (again to stand), Space | |
 | Look | Click, then move the mouse. Esc gives it back | Drag |
-| Doors | E | They open as you walk up |
+| Doors and windows | E | In Show, tap one. In Build, pick it and press the door button |
 | Go to another room | The room name, or M | The room name |
 | Take the roof off | The layers button, or V | The layers button |
 | From above | Drag to move, right-drag to tilt, scroll to zoom | Drag to move, pinch to zoom, twist to turn |
 
-The mouse and keyboard work as they do in Counter-Strike, with the same speeds and the same sensitivity scale. The keyboard button lists every key and has the sensitivity. Your eyes are 57 in. up, and **Settings > Eye height** changes that.
+The mouse and keyboard work as they do in Counter-Strike, with the same speeds and the same sensitivity scale. The keyboard button lists every key. **Settings** has the mouse sensitivity, field of view and eye height, which starts at 53 in.
 
-Browsers close the tab on Ctrl + W, which is also crouching and running forward. In full screen, Chrome and Edge leave those keys to the app. Otherwise the browser asks before closing.
+Clicking the house also goes to full screen, because that is the only time a browser lets a page have Ctrl + W. Chrome and Edge do. Others ask before closing. If you leave with the full screen button, clicks stay in the window until you press it again.
 
 Without a mouse, the arrow keys move and turn, and Page Up and Page Down look up and down.
 
@@ -88,11 +88,13 @@ The compass turns the view from above. Click it for a quarter turn, or drag the 
 
 Three buttons on the left work in Build and Show, on foot and from above.
 
-- **Doors** (O) holds every door open. Otherwise E opens or shuts the one in front of you. On a phone, each one opens as you walk up to it and shuts behind you.
+- **Doors** (O) holds every door open, which is how the house starts. With it off, E opens or shuts the one in front of you. On a phone, each one opens as you walk up to it and shuts behind you. Windows only open when you ask.
 - **Shading** (H) turns off sun, shadows and dark corners, so everything gets the same light. Use it to compare colors.
-- **Sun** (T) sets the date and time in Palm Springs, CA, and puts the sun where it is then. The strip under the time shows night, sunrise and sunset. The clock button uses the date and time there now.
+- **Date and time** (T) puts the sun and moon where they are in the sky over Palm Springs, CA, with the moon's phase. It follows the clock there until you change it, and the clock button goes back to that. The strip under the time shows night, sunrise and sunset.
 
-The settings stay on your device. They aren't part of the project, and they don't change what you share. To use another place, change the latitude, longitude and time zone at the top of [`src/model/sun.ts`](src/model/sun.ts).
+The sun and moon are drawn about three times their real size, so you can make out the phase.
+
+These settings stay on your device. They aren't part of the project, and they don't change what you share. To use another place, change the latitude, longitude and time zone at the top of [`src/model/sun.ts`](src/model/sun.ts).
 
 ## Change finishes
 

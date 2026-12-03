@@ -168,13 +168,24 @@ export class Materials {
     return m;
   }
 
-  /** A single color. */
   /** What metal reflects. It gets more of it than the rest of the room, or it looks black. */
   shine: THREE.Texture | null = null;
+  private shiny = new Map<THREE.MeshStandardMaterial, number>();
+  /** Give something its own reflections, which go dark at night with everything else. */
+  reflect(m: THREE.MeshStandardMaterial, much = 1.15) {
+    m.envMap = this.shine; m.envMapIntensity = much * this.fill;
+    this.shiny.set(m, much);
+    m.addEventListener('dispose', () => this.shiny.delete(m));
+    return m;
+  }
 
+  /** A single color. */
   flat(color: string, rough = 0.6, metal = 0, more: THREE.MeshStandardMaterialParameters = {}, shading: Shading = 'plain') {
     const key = JSON.stringify([color, rough, metal, more, shading]);
-    return this.cache.get(key) ?? this.make(key, shading, { color, roughness: rough, metalness: metal, ...(metal > 0.5 || more.envMapIntensity ? { envMap: this.shine, envMapIntensity: 1.15 } : {}), ...more });
+    const had = this.cache.get(key);
+    if (had) return had;
+    const m = this.make(key, shading, { color, roughness: rough, metalness: metal, ...more });
+    return metal > 0.5 || more.envMapIntensity ? this.reflect(m, more.envMapIntensity) : m;
   }
 
   glass() {
@@ -193,7 +204,8 @@ export class Materials {
   }
 
   private day = 0.8;
-  setDay(k: number) { this.day = k * k * 0.8; this.dome(); }
+  private fill = 1;
+  setDay(k: number) { this.day = k * k * 0.8; this.fill = k; this.dome(); for (const [m, much] of this.shiny) m.envMapIntensity = much * k; }
 
   glow(color = 'hsl(40, 100%, 88%)', strength = 1.2) {
     return this.flat(color, 0.5, 0, { emissive: color, emissiveIntensity: strength });

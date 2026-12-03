@@ -2,14 +2,15 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { makeLookup } from '../model/budget';
 import { alongOf, elevOf, frontOf, middle, mountOf, roomOf, shapeOf, thingSize, thingSolid } from '../model/things';
-import { CROWN, EYE, eyeOf, standing, still, stride, turnBy, type Wish } from '../model/legs';
+import { CROWN, EYE, eyeOf, FIELD, standing, still, stride, turnBy, upright, type Wish } from '../model/legs';
 import { doorways, overhead, walkSolids, walkTo, type Aim, type Measure } from '../model/place';
 import { ceilingAt, faces, formatIn, inShape, isFlat, middleOf, roomAt, roofAt, shapeBox, wallBox, wallLine, type Solid } from '../model/structure';
 import { NORTH, ROOFS } from '../data/house';
-import { FIRST_SUN, moment, sunAt, toSun } from '../model/sun';
+import { moonAt } from '../model/moon';
+import { clockAt, moment, sunAt, toSun } from '../model/sun';
 import type { Lookup, Option, Project, Target, Textures, Thing } from '../model/types';
 import { HouseView } from './house';
-import { lightAt, Sky } from './light';
+import { lightAt, MOONLIGHT, moonlight, Sky } from './light';
 import { discard, type Hole } from './kit';
 import { Marks, type Mark } from './marks';
 import { Materials } from './materials';
@@ -48,7 +49,7 @@ export class World {
   private fill = new THREE.HemisphereLight();
   private sky = new Sky();
   /** Where the sun is, on a clock in Palm Springs, and whether it makes light and dark sides. */
-  private lit = { at: FIRST_SUN, shade: true };
+  private lit = { at: clockAt(new Date()), shade: true };
   private mats: Materials;
   private files: Files;
   private house: HouseView;
@@ -78,6 +79,10 @@ export class World {
   private glide = { x: 0, y: 0 };
   private body = standing();
   private eye = EYE.start;
+  private field = FIELD.start;
+  /** Down in a crouch until Ctrl is pressed again. */
+  crouching = false;
+  private justCrouched = false;
   /** Time that hasn't been walked yet. */
   private owed = 0;
   private jump = false;
@@ -115,7 +120,7 @@ export class World {
     host.append(this.labels);
 
     this.mats = new Materials(() => this.redraw(), Math.min(8, this.renderer.capabilities.getMaxAnisotropy()), phone ? 1024 : 2048);
-    this.files = new Files(() => { if (this.stopped || !this.project) return; this.furnish(this.project); this.renderer.shadowMap.needsUpdate = true; this.redraw(); this.on.view(); }, () => this.mats.shine);
+    this.files = new Files(() => { if (this.stopped || !this.project) return; this.furnish(this.project); this.renderer.shadowMap.needsUpdate = true; this.redraw(); this.on.view(); }, this.mats);
     addEventListener('online', this.online);
     this.house = new HouseView(this.mats);
     this.scene.add(this.house.group, this.thingGroup);
@@ -154,9 +159,10 @@ export class World {
 
   /* ---------- Light ---------- */
 
-  /** Put the sun where it is at a time in Palm Springs, or light everything evenly. */
-  setEye(inches: number) { this.eye = inches; this.changed(); }
+  /** How high your eyes are, and how much they take in. */
+  setBody(eye: number, field: number) { this.eye = eye; this.field = field; this.changed(); }
 
+  /** Put the sun and moon where they are at a time in Palm Springs, or light everything evenly. */
   setLight(at: string, shade: boolean) {
     if (at === this.lit.at && shade === this.lit.shade) return;
     this.lit = { at, shade };
@@ -165,16 +171,18 @@ export class World {
   }
 
   private light() {
-    const { sun, fill, scene, lit } = this, where = sunAt(moment(lit.at)), d = toSun(where, NORTH), toward = new THREE.Vector3(d.x, d.z, d.y), day = lightAt(lit.shade ? where.altitude : 90);
-    this.sky.set(day, toward, lit.shade);
+    const { sun, fill, scene, lit } = this, when = moment(lit.at), where = sunAt(when), moon = moonAt(when), way = (s: typeof where) => { const d = toSun(s, NORTH); return new THREE.Vector3(d.x, d.z, d.y); }, toward = way(where), toMoon = way(moon), day = lightAt(lit.shade ? where.altitude : 90);
+    this.sky.set(day, toward, toMoon, lit.shade);
     this.mats.setShade(lit.shade);
     this.mats.setDay(day.fill);
     if (lit.shade) { fill.color.copy(day.sky); fill.groundColor.copy(day.ground); fill.intensity = 1.5 * day.fill; scene.environmentIntensity = 0.42 * day.fill; }
     else { fill.color.set(EVEN); fill.groundColor.set(EVEN); fill.intensity = 2.5; scene.environmentIntensity = 0.3; }
-    sun.color.copy(day.warm);
+    // After dark the same light is the moon's.
+    const night = day.sun ? 0 : moonlight(where.altitude, moon.altitude, moon.lit);
+    if (night) sun.color.set(MOONLIGHT); else sun.color.copy(day.warm);
     // With the roof off there is so much more of it.
-    sun.intensity = lit.shade ? (this.house.lid.visible ? 3.4 : 2.3) * day.sun : 0;
-    if (sun.intensity) this.aimShadow(toward);
+    sun.intensity = lit.shade ? (this.house.lid.visible ? 3.4 : 2.3) * (day.sun || night) : 0;
+    if (sun.intensity) this.aimShadow(night ? toMoon : toward);
     this.renderer.shadowMap.needsUpdate = true;
   }
 
@@ -381,8 +389,13 @@ export class World {
 
   /* ---------- Moving around ---------- */
 
-  press(code: string, down: boolean) { if (down && code === 'Space' && this.view === 'walk' && !this.keys.has(code)) this.jump = true; if (down) this.keys.add(code); else this.keys.delete(code); this.redraw(); }
-  get crouching() { return this.keys.has('ControlLeft') || this.keys.has('ControlRight'); }
+  press(code: string, down: boolean) {
+    if (down && /^Control/.test(code) && this.view === 'walk' && !this.keys.has(code)) { this.crouching = !this.crouching; this.justCrouched = true; }
+    if (down && code === 'Space' && this.view === 'walk' && !this.keys.has(code)) this.jump = true; if (down) this.keys.add(code); else this.keys.delete(code);
+    this.redraw();
+  }
+  /** Take back the last crouch. */
+  notCrouch() { if (this.justCrouched) this.crouching = !this.crouching; this.justCrouched = false; this.redraw(); }
   letGo() { this.keys.clear(); this.jump = false; this.stick = { x: 0, y: 0 }; }
 
   /** Turn your head by a drag on the screen. */
@@ -401,10 +414,21 @@ export class World {
     this.changed();
   }
 
-  /** The door you are pointing at, if you can reach it. */
+  /** True for a door or window that moves. */
+  opens(id: string) { return this.house.hinged(id); }
+  /** The door or window you are pointing at, if you can reach it. */
   door(hit: Hit | null): string | undefined {
-    const t = hit?.target;
-    return this.view === 'walk' && t?.kind === 'opening' && this.house.hinged(t.id) && Math.hypot(hit!.aim.x - this.walk.x, hit!.aim.y - this.walk.y) < 84 ? t.id : undefined;
+    if (this.view !== 'walk') return undefined;
+    const t = hit?.target, near = (x: number, y: number) => Math.hypot(x - this.walk.x, y - this.walk.y) < 84;
+    if (t?.kind === 'opening' && this.house.hinged(t.id) && near(hit!.aim.x, hit!.aim.y)) return t.id;
+    // The panes of an open window are out of the way, so pointing through it counts.
+    const p = this.project, { origin: o, direction: d } = this.ray.ray;
+    return p?.openings.find((q) => {
+      const w = p.walls.find((x) => x.id === q.wall);
+      if (!w || q.kind !== 'window' || !this.house.hinged(q.id)) return false;
+      const flat = isFlat(w), k = (wallLine(w) - (flat ? o.z : o.x)) / (flat ? d.z : d.x), x = o.x + d.x * k, y = o.z + d.z * k, up = o.y + d.y * k, along = flat ? x : y;
+      return k > 0 && along > q.at && along < q.at + q.w && up > q.sill && up < q.sill + q.h && near(x, y) && (!hit || Math.hypot(hit.aim.x - o.x, hit.aim.y - o.z, hit.aim.z - o.y) > k);
+    })?.id;
   }
   use(id: string) { this.house.use(id); this.redraw(); }
 
@@ -467,7 +491,7 @@ export class World {
       if (r && far > 40) { const [x, y] = walkTo(this.solids, middleOf(this.project, r), [this.over.x, this.over.y]); Object.assign(this.walk, { x, y }); }
     }
     this.view = v;
-    this.letGo(); this.body = standing();
+    this.letGo(); this.stand();
     this.changed();
   }
 
@@ -514,13 +538,15 @@ export class World {
     this.over.x = mx; this.over.y = my;
     if (!r.shape.length) this.walk = { x: mx, y: my, yaw: 0, pitch: 0.02 };
     else this.walk = this.lookout(p, r);
-    this.body = standing();
+    this.stand();
     this.changed();
   }
 
+  private stand() { this.body = standing(); this.crouching = false; }
+
   /** Where to stand so the most of what is in a room is in front of you. */
   private lookout(p: Project, r: Project['rooms'][number]): Pose {
-    const b = shapeBox(r.shape), things = p.things.filter((t) => !t.on && roomOf(p, t, this.lookup) === r.id && mountOf(t) !== 'ceiling').map((t) => { const s = thingSize(t, this.lookup(t.optionId)), m = middle(t, s.d); return { ...m, size: Math.min(60, Math.hypot(s.w, s.h)) }; });
+    const b = shapeBox(r.shape), things = p.things.filter((t) => !t.on && roomOf(p, t, this.lookup) === r.id && mountOf(t) !== 'ceiling' && !['switch', 'outlet', 'vent'].includes(shapeOf(t))).map((t) => { const s = thingSize(t, this.lookup(t.optionId)), m = middle(t, s.d); return { ...m, size: Math.min(60, Math.hypot(s.w, s.h)) }; });
     const glass = p.openings.filter((o) => o.kind === 'window' || o.kind === 'slider').flatMap((o) => { const w = p.walls.find((q) => q.id === o.wall); return w ? [isFlat(w) ? { x: o.at + o.w / 2, y: w.a[1], size: o.w / 2 } : { x: w.a[0], y: o.at + o.w / 2, size: o.w / 2 }] : []; });
     // Doors are shut, so nothing shows through them, and a closet is no place to stand.
     const shut = p.openings.filter((o) => ['door', 'closet', 'garage'].includes(o.kind)).flatMap((o) => { const w = p.walls.find((q) => q.id === o.wall), n = w && wallLine(w); return w && n !== undefined ? [isFlat(w) ? { x0: o.at, x1: o.at + o.w, y0: n - 3, y1: n + 3 } : { x0: n - 3, x1: n + 3, y0: o.at, y1: o.at + o.w }] : []; });
@@ -530,7 +556,7 @@ export class World {
     const spots: [number, number][] = [], grid = Math.max(12, Math.sqrt((b.x1 - b.x0) * (b.y1 - b.y0)) / 10);
     for (let x = b.x0 + grid / 2; x < b.x1; x += grid) for (let y = b.y0 + grid / 2; y < b.y1; y += grid) if (inShape(r.shape, x, y)) spots.push([x, y]);
     // Half the width of what the camera takes in.
-    const wide = Math.min(0.75, Math.atan(Math.tan((33 * Math.PI) / 180) * this.camera.aspect)), tight = (x: number, y: number) => this.solids.reduce((d, s) => Math.min(d, Math.hypot(Math.max(s.x0 - x, 0, x - s.x1), Math.max(s.y0 - y, 0, y - s.y1))), 99);
+    const wide = Math.min(0.75, Math.atan(Math.tan((upright(this.field, this.camera.aspect) * Math.PI) / 360) * this.camera.aspect)), tight = (x: number, y: number) => this.solids.reduce((d, s) => Math.min(d, Math.hypot(Math.max(s.x0 - x, 0, x - s.x1), Math.max(s.y0 - y, 0, y - s.y1))), 99);
     let best = { x: mx, y: my, yaw: 0, pitch: -0.13 }, most = -Infinity;
     const step = Math.max(6, grid * 0.6);
     for (let x = b.x0 + 12; x < b.x1; x += step) for (let y = b.y0 + 12; y < b.y1; y += step) {
@@ -619,8 +645,8 @@ export class World {
   }
 
   private place(dt: number) {
-    const { camera } = this, tall = camera.aspect < 0.8, w = this.walk, o = this.over;
-    const want = new THREE.Vector3(), quat = new THREE.Quaternion(), fov = this.view === 'walk' ? (tall ? 80 : camera.aspect < 1.3 ? 72 : 66) : 42;
+    const { camera } = this, w = this.walk, o = this.over;
+    const want = new THREE.Vector3(), quat = new THREE.Quaternion(), fov = this.view === 'walk' ? upright(this.field, camera.aspect) : 42;
     if (this.view === 'walk') { want.set(w.x, eyeOf(this.body, this.eye), w.y); quat.setFromEuler(new THREE.Euler(w.pitch, -w.yaw, 0, 'YXZ')); }
     else {
       const flat = Math.cos(o.pitch) * o.dist;

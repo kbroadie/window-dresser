@@ -11,7 +11,7 @@ import type { Combo, House, NowFloor, Opening, OpeningKind, Pt, Room, RoomType, 
 export const NORTH = 180;
 
 /** Goes up when the house is measured again, so saved projects can be brought up to date. */
-export const PLAN = 7;
+export const PLAN = 8;
 
 const wall = (id: string, x0: number, y0: number, x1: number, y1: number, t = 5.5, h?: number): Wall =>
   ({ id, a: [x0, y0], b: [x1, y1], t, ...(h ? { h } : {}) });
@@ -56,8 +56,10 @@ const OPENINGS: Opening[] = [
   open('back-slider', 'back', 'slider', 200, 268, 78.5),
   open('bath-back-door', 'back', 'door', 357, 387, 78.5, { hinge: 'lo', swing: '-' }),
   open('primary-window', 'back', 'window', 402, 494, 47.5, { sill: 31.5 }),
-  open('front-window-1', 'front', 'window', 123, 217, 73, { sill: 6.5, rail: 24 }),
-  open('front-window-2', 'front', 'window', 221, 268, 73, { sill: 6.5, rail: 24 }),
+  open('front-window-1', 'front', 'window', 123, 217, 46.5, { sill: 33, opens: 'fixed' }),
+  open('front-window-2', 'front', 'window', 221, 268, 46.5, { sill: 33, opens: 'fixed' }),
+  // Three pairs in metal frames under the big panes. Each pane is hinged at its outer end and opens toward the street.
+  ...[[120.25, 168.25], [170.4, 218.4], [220.5, 268.5]].map(([a, b], i) => open(`front-low-${i + 1}`, 'front', 'window', a, b, 23, { sill: 6.5, opens: 'pair', swing: '+' })),
   open('sidelight', 'front', 'window', 272.5, 289.5, 73, { sill: 6.5, frosted: true }),
   open('front-door', 'front', 'door', 293.5, 329.5, 80, { hinge: 'hi', swing: '-' }),
   ...high,
@@ -111,6 +113,12 @@ const cut = (w: number, d: number, h: number): Partial<Thing> => ({ size: { w, d
 /** Both tubs are the same. They fill the end of a room that is 60 in. across, less what is on the walls. The panels around the one there now stop below the curtain rod. */
 const TUB = { w: 58, d: 28, h: 16 }, AROUND = { w: 60, d: 28, h: 80 };
 
+/** Plates on the wall, by the height of their middle. Most were placed from photos. The ones marked below are a guess, because no photo shows them. */
+const plate = (category: string, gangs: number) => (id: string, x: number, y: number, rot: number, up: number, more: Partial<Thing> = {}) =>
+  thing(category, x, y, rot, { id, size: { w: [2.75, 4.5, 6.4][gangs - 1], d: 0.3, h: 4.5 }, elev: up - 2.25, ...more });
+const [switch1, switch2, switch3] = [1, 2, 3].map((n) => plate('Light switch', n)), outlet = plate('Power outlet', 1);
+const TOGGLE = { name: 'Toggle switch' };
+
 const light = (room: string, x: number, y: number) => thing('Ceiling light', x, y - 8, 0, { id: `${room}-light` });
 
 const PRIMARY_TUB = thing('Tub', 293.25, 35.5, 270, { id: 'primary-tub', size: TUB, locked: true });
@@ -118,6 +126,7 @@ const PRIMARY_BARS = [
   thing('Towel bar', 339.25, 5.5, 0, { id: 'primary-towel-bar', size: { w: 26, d: 3, h: 2 }, elev: 46 }),
   thing('Toilet paper holder', 357, 65.5, 180, { id: 'primary-paper' }),
 ];
+const PRIMARY_PLATES = [switch2('primary-bath-switch', 392.25, 45, 90, 44), outlet('primary-bath-outlet', 359, 65.5, 180, 45)];
 
 const THINGS: Thing[] = [
   // Primary bath
@@ -130,7 +139,7 @@ const THINGS: Thing[] = [
   thing('Mirror', 377, 65.5, 180, { id: 'primary-wide-mirror', on: 'primary-vanity', size: { w: 30, d: 0.5, h: 30 }, elev: 41 }),
   thing('Mirror', 392.25, 56.5, 90, { id: 'primary-cabinet', name: 'Medicine cabinet', size: { w: 16, d: 4.5, h: 28 }, elev: 43, now: 'hsl(41, 50%, 56%)' }),
   thing('Sconces', 378, 65.5, 180, { id: 'primary-vanity-light', name: 'Vanity light', on: 'primary-vanity', size: { w: 14, d: 7, h: 9 }, elev: 72 }),
-  ...PRIMARY_BARS,
+  ...PRIMARY_BARS, ...PRIMARY_PLATES,
   thing('Heat lamp', 339.25, 31.5, 0, { id: 'primary-light' }),
   // Hall bath
   thing('Tub', 392.25, 106.25, 90, { id: 'hall-tub', size: TUB }),
@@ -174,6 +183,22 @@ const THINGS: Thing[] = [
   thing('Evaporative cooler', 5.5, 286.5, 270, { id: 'living-cooler', elev: 68.75 }),
   thing('Ceiling fan', 490, 256, 0, { id: 'family-fan' }), thing('Air vent', 417.25, 217.25, 0, { id: 'family-vent', size: { w: 18.5, d: 0.6, h: 9 }, elev: 88 }),
   thing('Sconces', 299, 141.75, 0, { id: 'hallway-sconce', size: { w: 4.5, d: 4.5, h: 7.5 }, elev: 70 }), light('primary-bedroom', 473, 92), light('bedroom-2', 72, 92), light('bedroom-3', 228, 68),
+  thing('Air vent', 157, 184.75, 0, { id: 'living-vent', size: { w: 18.5, d: 0.6, h: 9 }, elev: 88.5 }),
+  // A guess: the bedrooms are fed from over the lowered hall ceiling.
+  thing('Air vent', 170.25, 161, 90, { id: 'bedroom-2-vent' }), thing('Air vent', 197.5, 136.25, 180, { id: 'bedroom-3-vent' }), thing('Air vent', 442.5, 161, 270, { id: 'primary-vent' }),
+  // Switches
+  switch3('entry-switch', 307.3, 290, 0, 47.5), switch1('family-switch', 444, 217.25, 0, 47.5, TOGGLE), switch1('hall-switch', 389.8, 179.25, 180, 45.5, TOGGLE), switch1('primary-switch', 442.5, 141, 270, 48),
+  switch2('hall-bath-switch', 323, 136.25, 180, 44),
+  // A guess
+  switch1('bedroom-2-switch', 165, 141.75, 0, 47.5, TOGGLE), switch1('bedroom-3-switch', 217, 136.25, 180, 47.5, TOGGLE), switch1('laundry-switch', 621.25, 70, 90, 47.5, TOGGLE),
+  // Outlets
+  outlet('hall-bath-outlet', 293.25, 105, 270, 42), outlet('primary-outlet-1', 397.75, 88, 270, 12), outlet('bar-outlet', 398, 222, 270, 12), outlet('front-outlet', 106, 356.5, 0, 11),
+  thing('Power outlet', 392.5, 202.5, 90, { id: 'kitchen-outlet', name: 'Outlet and switch', size: { w: 4.5, d: 0.3, h: 4.5 }, elev: 43.75 }),
+  // A guess
+  ...([['living', 5.5, 225, 270], ['living', 5.5, 325, 270], ['living', 70, 184.75, 0], ['living', 200, 184.75, 0], ['living', 267.25, 240, 90], ['family', 500, 217.25, 0], ['family', 548.5, 235, 90],
+    ['primary', 548.5, 60, 90], ['primary', 548.5, 140, 90], ['primary', 525, 5.5, 0], ['bedroom-2', 5.5, 50, 270], ['bedroom-2', 5.5, 130, 270], ['bedroom-2', 80, 179.25, 180], ['bedroom-2', 40, 5.5, 0],
+    ['bedroom-3', 175.75, 40, 270], ['bedroom-3', 287.75, 60, 90], ['hall', 240, 141.75, 0]] as const).map(([room, x, y, rot], i) => outlet(`${room}-outlet-${i + 2}`, x, y, rot, 12)),
+  outlet('laundry-outlet', 588, 32.75, 0, 40),
 ];
 
 /** What is planned for the primary bath. It comes as a saved look, so the house itself starts out as it is. */
@@ -193,7 +218,7 @@ export const PLANNED_BATH: Pick<Combo, 'roomId' | 'cover' | 'extras' | 'things'>
     thing('Mirror', 377, 65.5, 180, { id: 'primary-mirror', on: 'primary-vanity', elev: 43, optionId: 'mirror-adrinfly' }),
     thing('Sconces', 377, 65.5, 180, { id: 'primary-sconces', on: 'primary-vanity', elev: 70, repeat: { count: 2, spacing: 15 }, optionId: 'sconce-matrix' }),
     thing('Exhaust fan', 339, 25, 0, { id: 'primary-fan', optionId: 'fan-broan' }),
-    ...PRIMARY_BARS,
+    ...PRIMARY_BARS, ...PRIMARY_PLATES,
   ],
 };
 
