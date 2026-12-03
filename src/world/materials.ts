@@ -137,6 +137,8 @@ export class Materials {
 
   private make(key: string, shading: Shading, params: THREE.MeshStandardMaterialParameters, sort?: Sort) {
     const m = new THREE.MeshStandardMaterial(params);
+    // What it looks like from far away, whatever picture ends up on it.
+    m.userData.swatch = params.color;
     // Both sides of a wall block the sun, so none gets in at the corners.
     if (shading === 'wall' || shading === 'ceiling') m.shadowSide = THREE.DoubleSide;
     lit(m, this.quick, shading === 'roof' ? 'roof' : sort);

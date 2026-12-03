@@ -12,7 +12,7 @@ export interface Lamp { id: string; on: boolean; at: THREE.Vector3; color: THREE
 interface Known { key: string; plan: Plan; field: Field }
 
 /** What comes back off a color. Shade in the nap of a carpet or the bumps of a wall takes some of it, so it is paler and darker than the color itself. */
-const rgb = (color: string): Rgb => { const c = new THREE.Color(color), g = c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722; return [c.r, c.g, c.b].map((v) => Math.min(0.76, v + (g - v) * 0.3)) as Rgb; };
+export const rgb = (color: string): Rgb => { const c = new THREE.Color(color), g = c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722; return [c.r, c.g, c.b].map((v) => Math.min(0.76, v + (g - v) * 0.3)) as Rgb; };
 const NONE: Rgb = [0, 0, 0], ONE: Rgb = [1, 1, 1];
 
 export class Inside {
@@ -21,7 +21,11 @@ export class Inside {
   private shell?: Shell;
   private lookup?: Lookup;
   private finish: Finish[] = [];
-  private plan?: Plan;
+  plan?: Plan;
+  /** Goes up each time the light changes. */
+  version = 0;
+  /** All the light in each square, with every lamp. */
+  total = new Float32Array(0);
   private sky?: Field;
   private sun?: Field;
   private known = new Map<string, Known>();
@@ -99,6 +103,9 @@ export class Inside {
     return true;
   }
 
+  /** The lamps that are on, as points of light. */
+  points() { return this.lamps.filter((l) => l.on).map((l) => { const c = this.colorOf(l), k = powerOf(l.lumens) / (4 * Math.PI); return { at: l.at.toArray() as Rgb, light: [c.r * k, c.g * k, c.b * k] as Rgb, drawn: this.shown.includes(l.id) }; }); }
+
   cast() { for (const l of this.lights) if (l.intensity) l.shadow.needsUpdate = true; }
 
   /** Still working out where the light goes. */
@@ -165,6 +172,7 @@ export class Inside {
     const light = new Float32Array(n * 3), way = new Float32Array(n * 6), add = (l: Float32Array, w: Float32Array, k: Rgb) => { for (let i = 0; i < l.length; i++) light[i] += l[i] * k[i % 3]; for (let i = 0; i < w.length; i++) way[i] += w[i] * k[i % 3]; };
     add(sky.light, sky.way, this.day.out);
     if (this.sun) add(this.sun.light, this.sun.way, ONE);
+    this.daylight = light.slice();
     for (const l of this.lamps) {
       const f = l.on ? this.known.get(l.id)?.field : undefined;
       if (!f) continue;
@@ -173,7 +181,8 @@ export class Inside {
     }
     // Even out the squares it was worked out in.
     blur(p, light, 3, 1.5); blur(p, way, 6, 1.5);
-    this.light = light;
+    this.total = light.slice(); this.version++;
+    for (const l of this.lamps) { const f = l.on && this.shown.includes(l.id) ? this.known.get(l.id)?.field : undefined; if (f) for (let i = 0; i < light.length; i++) this.total[i] += f.shown[i]; }
     const out = this.field.image.data as Uint16Array, half = THREE.DataUtils.toHalfFloat, next = [1, -1, p.nx, -p.nx];
     for (let i = 0; i < n; i++) {
       // Just past an outside wall, carry on what is inside it, so nothing bleeds in.
@@ -186,9 +195,15 @@ export class Inside {
     this.field.needsUpdate = true;
   }
 
-  private light?: Float32Array;
-  /** The color of the light around you. */
-  at(x: number, y: number): Rgb { return (this.plan && this.light && lightAtSpot(this.plan, { light: this.light }, x, y)) ?? this.day.out; }
+  /** The part of it that came from outside. */
+  private daylight = new Float32Array(0);
+  /** The color of the light around you, mostly as it was before it bounced off anything. A green floor makes a room greener, not the view out the window pinker. */
+  at(x: number, y: number): Rgb {
+    const p = this.plan, all = p && lightAtSpot(p, { light: this.total }, x, y), day = all && lightAtSpot(p, { light: this.daylight }, x, y), lum = (c: Rgb) => c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722;
+    if (!all || !day) return this.day.out;
+    const much = lum(all), from = lum(day), k = from / Math.max(1e-9, lum(this.day.out)), lamps = Math.max(0, much - from) / lum(LAMPLIGHT.toArray() as Rgb), lamp = LAMPLIGHT.toArray() as Rgb;
+    return all.map((c, i) => c * 0.25 + (this.day.out[i] * k + lamp[i] * lamps) * 0.75) as Rgb;
+  }
 
   /** A picture of which spots are indoors, and in which rooms, two inches at a time. */
   private indoors(p: Plan) {

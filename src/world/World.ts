@@ -10,9 +10,11 @@ import { ceilingAt, faces, formatIn, inShape, isFlat, middleOf, roomAt, roofAt, 
 import { NORTH, ROOFS } from '../data/house';
 import { moonAt } from '../model/moon';
 import { clockAt, moment, sunAt, toSun } from '../model/sun';
+import type { Lit, V3 } from '../model/bake';
 import type { Lookup, Option, Project, Target, Textures, Thing } from '../model/types';
 import { HouseView } from './house';
-import { Inside, type Lamp } from './inside';
+import { Inside, rgb, type Lamp } from './inside';
+import { ROOM, Stored } from './stored';
 import { CLEAR, Lens } from './lens';
 import { lightAt, moonlight, Sky, skyAt } from './light';
 import { room } from './shade';
@@ -78,6 +80,7 @@ export class World {
   private sun = new THREE.DirectionalLight();
   private lens: Lens;
   private inside: Inside;
+  private stored: Stored;
   /** How far the exposure still has to go, in stops. */
   private wants = 2;
   /** Rooms whose lamps were turned on or off by hand. */
@@ -157,6 +160,7 @@ export class World {
     this.renderer.shadowMap.autoUpdate = false;
     this.lens = new Lens(this.renderer, phone);
     this.inside = new Inside(phone ? 2 : 4, phone ? 256 : 512);
+    this.stored = new Stored(phone, () => { this.dim = true; });
     host.append(this.canvas);
     this.labels = document.createElement('div');
     this.labels.className = 'world-labels';
@@ -199,7 +203,7 @@ export class World {
     this.files.dispose();
     cancelAnimationFrame(this.frame);
     this.mats.dispose();
-    this.lens.dispose(); this.inside.dispose();
+    this.lens.dispose(); this.inside.dispose(); this.stored.dispose();
     this.renderer.dispose();
     this.canvas.remove();
     this.labels.remove();
@@ -252,6 +256,53 @@ export class World {
   private trace() {
     const p = this.project;
     if (p) this.inside.setHouse(p, this.lookup, [ROOFS.house, ROOFS.porch, ...ROOFS.garage], this.house.lights, (id) => this.house.openness(id));
+    this.due = performance.now() + 1;
+  }
+
+  /** When to look at where everything in the room with stored light is, and the light it was last worked out with. */
+  private due = 0;
+  private used = -1;
+  /** Keep the stored light the way things are now. */
+  private store(now: number) {
+    const p = this.project, plan = this.inside.plan;
+    if (!p || !plan || !this.lit.shade) return;
+    if (this.due && now > this.due && !this.inside.busy) { this.due = 0; this.used = this.inside.version; const { tris, paint } = this.solidsIn(p); this.stored.setScene(p, plan, (id) => this.house.openness(id), tris, paint, this.lighting()); }
+    else if (!this.due && this.used !== this.inside.version) { this.used = this.inside.version; this.stored.setLight(this.lighting()); }
+  }
+
+  /** The light there is now, for working out where it goes. */
+  private lighting(): Lit {
+    const { out, toward, sun } = this.inside.day, gray = (c: readonly number[]) => c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722;
+    // Eyes and cameras even out the blue of the sky and the tan of the ground, so use less of each.
+    const v = (u: { value: THREE.Vector3 }) => { const c = u.value.toArray(), k = gray(c) / Math.max(1e-9, gray(out)); return c.map((q, i) => q + (out[i] * k - q) * 0.6) as V3; }, paints = new Float32Array(this.stored.inks.size * 3);
+    for (const [color, i] of this.stored.inks) paints.set(rgb(color), i * 3);
+    return { paints, top: v(room.uSkyTop), low: v(room.uSkyLow), ground: v(room.uGroundE), out, far: this.inside.total, sun: { toward: [toward.x, toward.z, toward.y], light: sun }, lamps: this.inside.points() };
+  }
+
+  /** Every triangle of the house, and of what is in the room with stored light. Glass and lamps let light by. */
+  private solidsIn(p: Project) {
+    const tris: number[] = [], paint: number[] = [], side = new THREE.Vector3(), to = new THREE.Vector3(), shape = p.rooms.find((r) => r.id === ROOM)?.shape ?? [];
+    const add = (o: THREE.Object3D) => {
+      o.updateWorldMatrix(true, true);
+      o.traverse((c) => {
+        if (!(c instanceof THREE.Mesh)) return;
+        const g = c.geometry as THREE.BufferGeometry, pos = g.attributes.position, ix = g.index, n = ix ? ix.count : pos.count;
+        for (const { start, count, materialIndex } of g.groups.length && Array.isArray(c.material) ? g.groups : [{ start: 0, count: n, materialIndex: 0 }]) {
+          const m = (Array.isArray(c.material) ? c.material[materialIndex ?? 0] : c.material) as THREE.MeshStandardMaterial;
+          if (!m || m.transparent || m.userData.lamp) continue;
+          const ink = this.stored.ink((m.userData.swatch as string | undefined) ?? m.color?.getStyle() ?? 'hsl(0, 0%, 60%)');
+          for (let i = start; i + 2 < Math.min(n, start + count); i += 3) {
+            const [a, b, d] = [0, 1, 2].map((q) => new THREE.Vector3().fromBufferAttribute(pos, ix ? ix.getX(i + q) : i + q).applyMatrix4(c.matrixWorld));
+            // A bit of a doorknob makes no difference.
+            if (side.subVectors(b, a).cross(to.subVectors(d, a)).length() < 0.6) continue;
+            tris.push(a.x, a.y, a.z, b.x, b.y, b.z, d.x, d.y, d.z); paint.push(ink);
+          }
+        }
+      });
+    };
+    this.house.solid().forEach(add);
+    for (const t of this.things.values()) if (!t.bulbs.length && inShape(shape, t.node.position.x + frontOf(t.thing.rot).x * 3, t.node.position.z + frontOf(t.thing.rot).y * 3)) add(t.node);
+    return { tris: Float32Array.from(tris), paint: Uint16Array.from(paint) };
   }
 
   /** Every lamp, and whether it is on. */
@@ -314,6 +365,8 @@ export class World {
     const built = this.house.update(p, this.lookup, textures, changed);
     if (was?.things !== p.things || built || changed) { this.furnish(p); this.solids = walkSolids(p, this.lookup); this.doorways = doorways(p); this.overhead = overhead(p); }
     if (built) { this.trace(); this.light(); }
+    // Wait until whatever is being moved stays put.
+    this.due = performance.now() + (was ? 300 : 1);
     this.cast();
     this.redraw();
   }
@@ -788,6 +841,8 @@ export class World {
     this.inside.here = this.walk;
     const working = this.inside.busy;
     if (!this.drawn) this.inside.work(); else if (this.inside.work(moved || flying || doors ? 5 : 12)) this.dim = true;
+    this.store(now);
+    if (this.drawn && this.stored.fade(dt)) this.dim = true;
     if (this.drawn && this.lens.stops !== this.wants) { this.lens.stops = this.still ? this.wants : adapt(this.lens.stops, this.wants, dt); this.dim = true; }
     if (!this.dirty && !moved && !flying && !doors) {
       this.rest += took;

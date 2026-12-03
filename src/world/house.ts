@@ -375,6 +375,13 @@ export class HouseView {
     }
   }
 
+  /** Everything that light bounces off, without the yard. */
+  solid(): THREE.Object3D[] {
+    // Window frames are too thin to matter, and would only leave streaks.
+    const thin = new Set(this.was?.openings.filter((o) => o.kind === 'window' || o.kind === 'slider').map((o) => o.id));
+    return [this.shell, this.lid, this.boards, ...this.doors.children.filter((c) => !thin.has((c.userData.target as { id?: string } | undefined)?.id ?? ''))];
+  }
+
   shut() { if (!this.held) for (const l of this.leaves) if (!l.window) { l.open = l.want = 0; l.move(0); } }
 
   /** Hold every door open, or shut them all. */

@@ -52,14 +52,18 @@ export interface Plan {
 
 const DIRS = Array.from({ length: RAYS }, (_, i) => { const a = ((i + 0.5) / RAYS) * Math.PI * 2; return [Math.cos(a), Math.sin(a)] as const; });
 
+/** The share of light that gets through an opening that is this far open. */
+export const wayIn = (o: Opening, k: number) => {
+  const pane = o.frosted ? MILKY : CLEAR;
+  // Half of a sliding door or window is always behind the other half.
+  return o.kind === 'cased' ? 1 : o.kind === 'window' || o.kind === 'slider' ? pane + (1 - pane) * k * 0.5 : o.kind === 'closet' ? k * 0.5 : k * 0.92;
+};
+
 function panesOf({ house, open }: Shell): Pane[] {
   return house.walls.map((w) => {
     const flat = isFlat(w), solid = wallBox(w, house.walls);
     const gaps = house.openings.filter((o) => o.wall === w.id).map((o): Gap => {
-      const k = open(o.id), z1 = openingTop(o, w, house.roof, o.at + o.w / 2), pane = o.frosted ? MILKY : CLEAR;
-      // Half of a sliding door or window is always behind the other half.
-      const glass = o.kind === 'cased' ? 1 : o.kind === 'window' || o.kind === 'slider' ? pane + (1 - pane) * k * 0.5 : o.kind === 'closet' ? k * 0.5 : k * 0.92;
-      return { o, c0: o.at, c1: o.at + o.w, z0: o.sill, z1, glass };
+      return { o, c0: o.at, c1: o.at + o.w, z0: o.sill, z1: openingTop(o, w, house.roof, o.at + o.w / 2), glass: wayIn(o, open(o.id)) };
     });
     return { flat, at: wallLine(w), c0: flat ? solid.x0 : solid.y0, c1: flat ? solid.x1 : solid.y1, h: w.h ?? Infinity, gaps, solid };
   });
