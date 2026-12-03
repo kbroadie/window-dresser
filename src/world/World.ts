@@ -564,13 +564,13 @@ export class World {
       const floor = spots.filter(([px, py]) => sees(x, y, px, py)), inView = [...things, ...glass].filter((t) => sees(x, y, t.x + (mx - t.x) * 0.06, t.y + (my - t.y) * 0.06)), room = Math.min(24, tight(x, y)) / 24;
       for (let i = 0; i < 24; i++) {
         const yaw = (i / 24) * TAU, off = (px: number, py: number) => Math.abs(near(0, Math.atan2(px - x, y - py) - yaw));
-        let score = 0, seen = 1e-6, far = 0;
+        let score = 0, seen = 0, far = 0;
         // Far enough away to be in the picture, and not off at the edge of it.
         for (const [px, py] of floor) { const d = Math.hypot(px - x, py - y), o = off(px, py); if (o < wide && d > 30) score += (1 - (o / wide) * 0.4) * Math.min(1, d / 90); }
         score = (score / spots.length) * 400;
         for (const t of inView) { const d = Math.hypot(t.x - x, t.y - y), o = off(t.x, t.y); if (o > wide) continue; const s = t.size * (1 - o * 0.5) * Math.min(1, d / 60) * (things.includes(t) ? 1 : 1.3); score += s; if (things.includes(t)) { seen += s; far += s * d; } }
         score *= 0.6 + 0.4 * room;
-        if (score > most) { most = score; best = { x, y, yaw, pitch: things.length ? -clamp((24 * seen) / Math.max(far, seen), 0.14, 0.55) : -0.13 }; }
+        if (score > most) { most = score; best = { x, y, yaw, pitch: seen ? -clamp((24 * seen) / Math.max(far, seen), 0.14, 0.55) : -0.13 }; }
       }
     }
     return best;
