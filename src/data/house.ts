@@ -211,5 +211,5 @@ export const ROOFS = {
   house: { x0: -20, x1: 562, y0: -32, y1: 360, thick: 11 },
   porch: { x0: 101, x1: 562, y0: 360, y1: 414 },
   garage: [{ x0: 552, y0: 27, x1: 698, y1: 94 }, { x0: 696, y0: 27, x1: 939, y1: 359 }],
-  garageTop: 82, garageThick: 5,
+  garageTop: 82, garageThick: 3,
 };

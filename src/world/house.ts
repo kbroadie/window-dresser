@@ -30,6 +30,8 @@ const FRONT = new Set(['front-stucco', 'front', 'front-block']);
 const OUTER = new Set([...FRONT, 'back', 'end', 'patio-side']);
 /** Below this, the window framing stands on stucco. */
 const CURB = 10;
+/** The block stops here. Above it the framing carries on, set back as far as it is beside the door. */
+const BLOCK_TOP = 82, SET_BACK = 3;
 
 export class HouseView {
   readonly group = new THREE.Group();
@@ -94,7 +96,8 @@ export class HouseView {
     };
     const boxes = h.walls.map((w) => wallBox(w, h.walls));
     for (const f of faces(h)) this.wallMesh.set(`${f.room}|${f.id}`, put(this.face(f, boxes, h.walls), this.shell, { kind: 'wall', room: f.room, face: f.id }));
-    for (const e of wallEnds(h)) {
+    // Where the framing is set back over the block, the end of the wall only shows below it.
+    for (const e of wallEnds(h).map((q) => (q.wall.id === 'front-block' && q.room === OUTSIDE && q.n0 >= wallLine(q.wall) + q.wall.t / 2 - SET_BACK - 0.01 ? { ...q, t0: BLOCK_TOP, t1: BLOCK_TOP } : q))) {
       const flat = isFlat(e.wall), right = flat ? -e.dir : e.dir, pos: number[] = [], uv: number[] = [];
       const p: [number, number, number][] = ([[e.n0, e.bottom], [e.n1, e.bottom], [e.n1, e.t1], [e.n0, e.t0]] as const).map(([n, y]) => (flat ? [e.at, y, n] : [n, y, e.at])), t: [number, number][] = [[e.n0 * right, e.bottom], [e.n1 * right, e.bottom], [e.n1 * right, e.t1], [e.n0 * right, e.t0]];
       if (right > 0) quad(pos, uv, p, t); else quad(pos, uv, [p[0], p[3], p[2], p[1]], [t[0], t[3], t[2], t[1]]);
@@ -138,18 +141,27 @@ export class HouseView {
     const inner = (c: number, dir: number) => { const n = f.at + s * 1.5, e = c + dir, [x, y] = flat ? [e, n] : [n, e]; return boxes.some((b, i) => walls[i] !== f.wall && walls[i].h === undefined && x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1); };
     const shade = new Map(runs.map((r) => [r, [inner(r[0], -0.5), inner(r[1], 0.5)]]));
     // Painted framing, on a low strip of stucco.
-    const low = (q: Face['strips'][number]) => q.b0 === 0 && q.t0 < CURB, parts = s > 0 && f.wall.id === 'front' && f.room === OUTSIDE, strips = parts ? [...f.strips].sort((p, q) => Number(low(q)) - Number(low(p))) : f.strips;
+    const street = s > 0 && f.room === OUTSIDE, block = street && f.wall.id === 'front-block', parts = block || (street && f.wall.id === 'front');
+    const low = (q: Face['strips'][number]) => (block ? q.t0 <= BLOCK_TOP : q.b0 === 0 && q.t0 < CURB);
+    const split = block ? f.strips.flatMap((q) => (q.b0 < BLOCK_TOP && q.t0 > BLOCK_TOP ? [{ ...q, t0: BLOCK_TOP, t1: BLOCK_TOP }, { ...q, b0: BLOCK_TOP, b1: BLOCK_TOP }] : [q])) : f.strips;
+    const strips = parts ? [...split].sort((p, q) => Number(low(q)) - Number(low(p))) : split;
     let first = 0;
     for (const q of strips) {
       if (parts && low(q)) first += 6;
+      const back = block && !low(q) ? SET_BACK : 0;
       const run = runs.find((r) => q.c0 >= r[0] && q.c1 <= r[1])!, [a, b] = shade.get(run)!;
       const p: [number, number, number, number][] = [[q.c0, q.b0, q.h0, 0], [q.c1, q.b1, q.h1, 0], [q.c1, q.t1, q.h1, 0], [q.c0, q.t0, q.h0, 0]];
       const order = right > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2];
       for (const i of order) {
         const [c, y, top] = p[i];
-        pos.push(...at(c, y)); uv.push(u(c), y);
+        pos.push(...(back ? ([c, y, f.at - back] as const) : at(c, y))); uv.push(u(c), y);
         edge.push(a ? c - run[0] : FAR, b ? run[1] - c : FAR, f.room === OUTSIDE ? FAR : y, f.room === OUTSIDE || top === f.wall.h ? FAR : Math.max(0, top - y));
       }
+    }
+    if (block) for (const [a, b] of runs) {
+      // The ledge on top of the block.
+      quad(pos, uv, [[a, BLOCK_TOP, f.at], [b, BLOCK_TOP, f.at], [b, BLOCK_TOP, f.at - SET_BACK], [a, BLOCK_TOP, f.at - SET_BACK]], [[a, 0], [b, 0], [b, SET_BACK], [a, SET_BACK]]);
+      edge.push(...Array.from({ length: 24 }, () => FAR));
     }
     const g = geometry(pos, uv, edge);
     if (parts) { g.addGroup(0, first, 0); g.addGroup(first, pos.length / 3 - first, 1); }
@@ -191,7 +203,7 @@ export class HouseView {
     const finish = (m: THREE.Mesh | undefined, wall: Wall, side: '-' | '+', id: string) => {
       if (!m) return;
       const room = rooms.get(id), cover = room && coverFor(room, { id: wall.id + side }), main = mats.cover(cover, today(wall, side, id === OUTSIDE || room?.sky), lookup, textures, 'wall');
-      m.material = m.geometry.groups.length ? [cover ? main : mats.product(NOW_STUCCO, textures, {}, undefined, 'wall'), main] : main;
+      m.material = m.geometry.groups.length && wall.id === 'front-block' ? [main, mats.product(NOW_FRAME_OUT, {})] : m.geometry.groups.length ? [cover ? main : mats.product(NOW_STUCCO, textures, {}, undefined, 'wall'), main] : main;
     };
     for (const f of faces(p)) finish(this.wallMesh.get(`${f.room}|${f.id}`), f.wall, f.side, f.room);
     for (const e of this.endMesh) finish(e.mesh, e.wall, e.side, e.room);
@@ -254,19 +266,21 @@ export class HouseView {
 
     // The front is painted white on the inside and brown on the side that faces the street.
     const frameOut = street && !option ? mats.product(NOW_FRAME_OUT, {}) : frameM;
+    /** Where the glass goes, so the windows over the block line up with the ones beside the door. */
+    const over = w.id === 'front-block' && o.sill >= BLOCK_TOP, z = over ? -SET_BACK / 2 : 0;
 
     if (o.kind === 'window') {
       // The frame follows a sloped top, and the glass sits in the middle of the wall.
-      const bar = 1.5, z = 0, hw = o.w / 2, shape = new THREE.Shape([[-hw, o.sill], [hw, o.sill], [hw, top1], [-hw, top0]].map(([x, y]) => new THREE.Vector2(x, y)));
+      const bar = 1.5, hw = o.w / 2, shape = new THREE.Shape([[-hw, o.sill], [hw, o.sill], [hw, top1], [-hw, top0]].map(([x, y]) => new THREE.Vector2(x, y)));
       const pane = new THREE.Path([[-hw + bar, o.sill + bar], [-hw + bar, top0 - bar], [hw - bar, top1 - bar], [hw - bar, o.sill + bar]].map(([x, y]) => new THREE.Vector2(x, y)));
       shape.holes.push(pane);
       for (const [m, s] of [[frameM, -1], [frameOut, 1]] as const) {
         k.add(m, new THREE.ExtrudeGeometry(shape, { depth: 1.1, bevelEnabled: false }).translate(0, 0, z + (s < 0 ? -1.1 : 0)));
-        if (o.rail) k.box(m, o.w - 2, 2, 1.2, 0, o.sill + o.rail - 1, s * 0.6);
-        if (!o.sloped && !o.rail && o.w >= 40) k.box(m, 1.6, tall - 2, 1, 0, o.sill + 1, s * 0.5);
-        if (o.rail && o.w > 60) for (const x of [-o.w / 6, o.w / 6]) k.box(m, 1.6, o.rail - 2, 1, x, o.sill + 1, s * 0.5);
+        if (o.rail) k.box(m, o.w - 2, 2, 1.2, 0, o.sill + o.rail - 1, z + s * 0.6);
+        if (!o.sloped && !o.rail && o.w >= 40) k.box(m, 1.6, tall - 2, 1, 0, o.sill + 1, z + s * 0.5);
+        if (o.rail && o.w > 60) for (const x of [-o.w / 6, o.w / 6]) k.box(m, 1.6, o.rail - 2, 1, x, o.sill + 1, z + s * 0.5);
       }
-      k.add(o.frosted ? mats.frosted() : mats.glass(), new THREE.ShapeGeometry(new THREE.Shape(pane.getPoints())).translate(0, 0, 0.1));
+      k.add(o.frosted ? mats.frosted() : mats.glass(), new THREE.ShapeGeometry(new THREE.Shape(pane.getPoints())).translate(0, 0, z + 0.1));
     } else if (o.kind === 'cased') {
       // Nothing hangs in it.
     } else if (o.kind === 'door') {
@@ -288,11 +302,11 @@ export class HouseView {
       if (o.sill > 0) quad(pos, uv, [[-hw, o.sill, z0], [-hw, o.sill, z1], [hw, o.sill, z1], [hw, o.sill, z0]], z4);
       k.add(m, geometry(pos, uv));
     };
-    if (w.id === 'front') { line4(mats.product(NOW_FRAME, {}), -deep / 2, 0); line4(mats.product(NOW_FRAME_OUT, {}), 0, deep / 2); } else line4(reveal, -deep / 2, deep / 2);
+    if (w.id === 'front' || over) { line4(mats.product(NOW_FRAME, {}), -deep / 2, z); line4(mats.product(NOW_FRAME_OUT, {}), z, deep / 2 - (over ? SET_BACK : 0)); } else line4(reveal, -deep / 2, deep / 2);
     if (!outer && way && o.kind !== 'garage' && o.kind !== 'cased' || (outer && o.kind === 'door')) for (const s of outer ? [w.id === 'back' ? 1 : -1] : [-1, 1]) {
       // Casing around the doorway.
-      const c = 1.5, z = s * (w.t / 2 + 0.3), over = o.sill + tall;
-      k.box(trim, c, over + c, 0.6, -hw - c / 2, 0, z).box(trim, c, over + c, 0.6, hw + c / 2, 0, z).box(trim, o.w, c, 0.6, 0, over, z);
+      const c = 1.5, z = s * (w.t / 2 + 0.3), head = o.sill + tall;
+      k.box(trim, c, head + c, 0.6, -hw - c / 2, 0, z).box(trim, c, head + c, 0.6, hw + c / 2, 0, z).box(trim, o.w, c, 0.6, 0, head, z);
     }
     set(k.build());
 
@@ -351,11 +365,18 @@ export class HouseView {
   /** Hold every door open, or shut them all. */
   hold(open: boolean) { if (open !== this.held) for (const l of this.leaves) l.want = open ? 1 : 0; this.held = open; }
 
-  /** Doors open for whoever walks up to them. Returns true while something is moving. */
-  swing(at: { x: number; y: number } | null, dt: number, walking: boolean): boolean {
+  /** True for a door you could open or shut. */
+  hinged(id: string) { return this.leaves.some((l) => l.node.userData.id === id); }
+  /** Open a door, or shut it. */
+  use(id: string) { for (const l of this.leaves) if (l.node.userData.id === id) l.want = l.want > 0.5 ? 0 : 1; }
+  /** Doors that aren't open far enough to walk through. */
+  closed(): Set<string> { return new Set(this.leaves.filter((l) => l.open < 0.6).map((l) => l.node.userData.id as string)); }
+
+  /** Doors open for whoever walks up to them, unless they are opened by hand. Returns true while something is moving. */
+  swing(at: { x: number; y: number } | null, dt: number, walking: boolean, byHand: boolean): boolean {
     let moving = false;
     for (const l of this.leaves) {
-      if (!this.held && (!at || walking)) l.want = at && Math.hypot(at.x - l.x, at.y - l.y) < (l.open > 0.5 ? l.reach + 12 : l.reach) ? 1 : 0;
+      if (!this.held && !byHand && (!at || walking)) l.want = at && Math.hypot(at.x - l.x, at.y - l.y) < (l.open > 0.5 ? l.reach + 12 : l.reach) ? 1 : 0;
       if (Math.abs(l.want - l.open) < 0.001) continue;
       l.open = Math.abs(l.want - l.open) < 0.01 ? l.want : l.open + (l.want - l.open) * (1 - Math.exp(-dt * 7));
       l.move(l.open);
@@ -367,11 +388,11 @@ export class HouseView {
   /* ---------- Outside ---------- */
 
   private roof(h: House) {
-    const white = this.mats.flat('hsl(42, 10%, 90%)', 0.9, 0, { shadowSide: THREE.DoubleSide }), beam = this.mats.product(NOW_BEAM, {}), cap = this.mats.flat('hsl(40, 8%, 78%)', 0.8), R = ROOFS.house, under = (x: number) => roofAt(h.roof, x);
-    const slab = (x0: number, x1: number, y0: number, y1: number, low: (x: number) => number, thick: number, m: THREE.Material, into = this.lid) => {
+    const white = this.mats.flat('hsl(42, 10%, 90%)', 0.9, 0, { shadowSide: THREE.DoubleSide }), beam = this.mats.product(NOW_BEAM, {}), cap = this.mats.product(NOW_FRAME_OUT, {}), R = ROOFS.house, under = (x: number) => roofAt(h.roof, x);
+    const slab = (x0: number, x1: number, y0: number, y1: number, low: (x: number) => number, thick: number, m: THREE.Material, upright = false) => {
       const cuts = [x0, ...(x0 < h.roof.x && x1 > h.roof.x ? [h.roof.x] : []), x1], pos: number[] = [], uv: number[] = [], z4: [number, number][] = [[0, 0], [1, 0], [1, 1], [0, 1]];
       // Pictures run along the edge, with their bottom at its bottom.
-      const side = (a: number, b: number): [number, number][] => [[a, 0], [b, 0], [b, thick], [a, thick]];
+      const side = (a: number, b: number): [number, number][] => (upright ? [[0, a], [0, b], [thick, b], [thick, a]] : [[a, 0], [b, 0], [b, thick], [a, thick]]);
       // The top and bottom, around any skylights.
       const holes = this.lights.filter((l) => l.x1 > x0 && l.x0 < x1 && l.y1 > y0 && l.y0 < y1), between = (n: number[], from: number, to: number) => [...new Set([from, ...n.filter((v) => v > from && v < to), to])].sort((p, q) => p - q);
       const xs = between([...cuts, ...holes.flatMap((l) => [l.x0, l.x1])], x0, x1), ys = between(holes.flatMap((l) => [l.y0, l.y1]), y0, y1);
@@ -390,7 +411,7 @@ export class HouseView {
       }
       const mesh = new THREE.Mesh(geometry(pos, uv), m);
       mesh.castShadow = mesh.receiveShadow = true;
-      into.add(mesh);
+      this.lid.add(mesh);
     };
     // A little above the ceiling, so the two never fight for the same spot.
     const roof = (x: number) => under(x) + 0.4;
@@ -400,9 +421,19 @@ export class HouseView {
     for (const [x0, x1, y0, y1] of [[R.x0 - 0.5, R.x1 + 0.5, R.y0 - 1.5, R.y0], [R.x0 - 1.5, R.x0, R.y0 - 1.5, R.y1], [R.x0 - 1.5, ROOFS.porch.x0, R.y1, R.y1 + 1.5], [ROOFS.porch.x0 - 1.5, ROOFS.porch.x0, R.y1, ROOFS.porch.y1 + 1.5], [ROOFS.porch.x0 - 1.5, ROOFS.porch.x1 + 1.5, ROOFS.porch.y1, ROOFS.porch.y1 + 1.5], [R.x1, R.x1 + 1.5, R.y0 - 1.5, ROOFS.porch.y1 + 1.5]] as const) {
       slab(x0, x1, y0, y1, (x) => roof(x) - 0.6, 7.6, beam); slab(x0 - 0.4, x1 + 0.4, y0 - 0.4, y1 + 0.4, (x) => roof(x) + 7, 4, cap);
     }
-    // Short walls that hang from the roof at the ends of the porch.
-    for (const x of [105, 558]) slab(x - 2.5, x + 2.5, 360, 412, () => 80, under(x) - 80, this.mats.product(NOW_STUCCO, {}));
-    for (const g of ROOFS.garage) slab(g.x0, g.x1, g.y0, g.y1, () => ROOFS.garageTop + 0.4, ROOFS.garageThick, white);
+    // Short walls that hang from the roof at the ends of the porch, with timber down their front edges.
+    for (const [x0, x1, y0] of [[102.5, 107.5, 360], [553, 560.5, 351]] as const) {
+      slab(x0, x1, y0, 412, () => 80, under(x0) - 80, this.mats.product(NOW_STUCCO, {}));
+      slab(x0 - 1, x1 + 1, 412, 415.4, () => 81, roof(x0) - 81, beam, true);
+    }
+    // The garage and laundry roof has the same cap, and so does the wall in front of the patio.
+    const top = ROOFS.garageTop + 0.4, thick = ROOFS.garageThick;
+    for (const g of ROOFS.garage) slab(g.x0, g.x1, g.y0, g.y1, () => top, thick - 0.1, white);
+    const [laundry, garage] = ROOFS.garage, trim = (x0: number, x1: number, y0: number, y1: number) => slab(x0, x1, y0, y1, () => top - 0.2, thick + 0.2, cap);
+    trim(laundry.x0, garage.x1 + 0.8, garage.y0 - 0.8, garage.y0); trim(garage.x1, garage.x1 + 0.8, garage.y0, garage.y1); trim(garage.x0 - 0.8, garage.x1 + 0.8, garage.y1, garage.y1 + 0.8);
+    trim(garage.x0 - 0.8, garage.x0, laundry.y1, garage.y1); trim(laundry.x0, garage.x0, laundry.y1, laundry.y1 + 0.8);
+    const patio = h.walls.find((w) => w.id === 'patio-front');
+    if (patio) slab(patio.a[0], garage.x0 - 0.8, wallLine(patio) - patio.t / 2 - 0.5, wallLine(patio) + patio.t / 2 + 0.5, () => patio.h ?? top, top + thick - (patio.h ?? top), cap);
   }
 
   private ground() {
