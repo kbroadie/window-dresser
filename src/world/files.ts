@@ -1,21 +1,11 @@
 import * as THREE from 'three';
-import { FILE } from '../library/address';
+import { FILE } from '../io/address';
 import type { Look, Textures } from '../model/types';
 import type { Hole } from './kit';
 
 /** 3D models that come from a file, read once and then copied wherever they are used. */
 
 interface Read { scene?: THREE.Group; box?: THREE.Box3; rim?: number; failed?: boolean }
-
-/** Poly Haven keeps a model's pictures apart from it, and lists where each one is. */
-async function parts(url: string): Promise<Map<string, string> | undefined> {
-  const id = /^https:\/\/dl\.polyhaven\.org\/.*\/([^/]+)\/[^/]+\.gltf$/.exec(url)?.[1];
-  if (!id) return undefined;
-  const res = await fetch(`https://api.polyhaven.com/files/${id}`);
-  if (!res.ok) throw new Error(`Poly Haven answered ${res.status}`);
-  const all = (await res.json()) as { gltf: Record<string, { gltf: { include: Record<string, { url: string }> } }> };
-  return new Map(Object.entries(all.gltf['1k'].gltf.include).map(([name, f]) => [name, f.url]));
-}
 
 /** Reads a glTF or GLB file. `find` gives the address of a file it refers to. */
 export async function readModel(url: string, find?: (name: string) => string | undefined): Promise<THREE.Group> {
@@ -103,9 +93,9 @@ export class Files {
     const entry: Read = {};
     this.all.set(url, entry);
     void (async () => {
-      const own = url.startsWith(FILE) ? textures[url.slice(FILE.length)]?.src : url;
+      const own = textures[url.slice(FILE.length)]?.src;
       if (!own) throw new Error('The file is not on this device');
-      const names = await parts(url), scene = await readModel(own, names && ((n) => names.get(n)));
+      const scene = await readModel(own);
       const metal = this.shine();
       scene.traverse((c) => {
         if (!(c instanceof THREE.Mesh)) return;

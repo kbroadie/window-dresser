@@ -1,7 +1,7 @@
 import { categoryDef } from '../model/categories';
 import type { GenTexture, Option } from '../model/types';
 
-/** Things to try before you have found a real product. They are always in Build, never in the catalog, and have no price. */
+/** Plain furniture, fixtures and doors to hold a place until you have found a real product. They are always in Build, never in the catalog, and have no price. Finishes only ever come from your catalog. */
 
 const sample = (category: string, name: string, swatch: string, more: Partial<Option> = {}): Option => ({
   id: `sample-${category}-${name}`.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
@@ -9,9 +9,6 @@ const sample = (category: string, name: string, swatch: string, more: Partial<Op
 });
 
 const gen = (kind: GenTexture['kind'], widthIn: number, featureIn: number, ...colors: string[]): GenTexture => ({ kind, colors, widthIn, featureIn, seed: 3 });
-const floor = (name: string, g: GenTexture, sizeIn?: { w: number; h: number }) => sample('Floor', name, g.colors[0], { gen: g, sizeIn, qty: 'floorBoxes', ...(g.kind === 'checker' ? { checker: true } : {}) });
-const tile = (name: string, g: GenTexture | undefined, swatch: string, w: number, h: number) => sample('Wall tile', name, swatch, { gen: g, sizeIn: { w, h }, qty: 'coverage' });
-const paper = (name: string, g: GenTexture) => sample('Accent wallpaper', name, g.colors[0], { gen: g, qty: 'coverage' });
 const sized = (category: string, name: string, swatch: string, w: number, d: number, h: number, more: Partial<Option> = {}) => sample(category, name, swatch, { sizeIn: { w, h }, depthIn: d, ...more });
 
 const WALNUT = 'hsl(24, 38%, 30%)', TEAK = 'hsl(27, 48%, 43%)', OAK = 'hsl(35, 45%, 64%)', WHITE = 'hsl(45, 20%, 94%)', BLACK = 'hsl(220, 6%, 15%)', STEEL = 'hsl(205, 5%, 72%)', BRASS = 'hsl(41, 52%, 56%)';
@@ -19,39 +16,6 @@ const wood = (base: string, dark: string) => gen('wood', 24, 8, base, dark);
 const walnut = { gen: wood(WALNUT, 'hsl(20, 42%, 19%)') }, teak = { gen: wood(TEAK, 'hsl(23, 48%, 30%)') }, oak = { gen: wood(OAK, 'hsl(31, 40%, 50%)') };
 
 export const SAMPLES: Option[] = [
-  floor('White oak planks', gen('wood', 35, 7, 'hsl(36, 38%, 70%)', 'hsl(30, 32%, 52%)'), undefined),
-  floor('Walnut planks', gen('wood', 30, 5, 'hsl(24, 36%, 34%)', 'hsl(19, 40%, 20%)')),
-  floor('Cork', gen('terrazzo', 12, 0.35, 'hsl(31, 47%, 56%)', 'hsl(27, 45%, 44%)', 'hsl(35, 52%, 66%)', 'hsl(24, 42%, 36%)'), { w: 12, h: 12 }),
-  floor('White terrazzo', gen('terrazzo', 48, 0.9, 'hsl(42, 24%, 91%)', 'hsl(28, 30%, 64%)', 'hsl(150, 9%, 58%)', 'hsl(40, 8%, 40%)')),
-  floor('Green terrazzo', gen('terrazzo', 48, 0.9, 'hsl(155, 20%, 68%)', 'hsl(48, 34%, 88%)', 'hsl(160, 28%, 38%)', 'hsl(22, 46%, 56%)')),
-  floor('Marble tile', gen('marble', 48, 16, 'hsl(40, 10%, 93%)', 'hsl(220, 5%, 62%)'), { w: 12, h: 12 }),
-  floor('Black and white checker', gen('checker', 24, 12, 'hsl(200, 5%, 18%)', 'hsl(44, 24%, 92%)'), { w: 24, h: 24 }),
-  floor('Terra cotta', gen('plaster', 36, 8, 'hsl(17, 48%, 52%)', 'hsl(13, 46%, 40%)'), { w: 12, h: 12 }),
-  floor('Slate', gen('limestone', 48, 8, 'hsl(205, 8%, 40%)', 'hsl(205, 12%, 28%)'), { w: 24, h: 12 }),
-  floor('Oatmeal carpet', gen('carpet', 10, 0.18, 'hsl(38, 24%, 77%)', 'hsl(34, 20%, 64%)')),
-  floor('Moss carpet', gen('carpet', 10, 0.18, 'hsl(78, 22%, 46%)', 'hsl(82, 24%, 34%)')),
-  floor('Rust carpet', gen('carpet', 10, 0.18, 'hsl(19, 52%, 50%)', 'hsl(15, 52%, 38%)')),
-
-  ...([
-    ['Soft white', 'hsl(44, 34%, 94%)'], ['Warm gray', 'hsl(36, 8%, 76%)'], ['Sage', 'hsl(108, 13%, 66%)'], ['Seafoam', 'hsl(160, 30%, 76%)'], ['Teal', 'hsl(184, 38%, 34%)'], ['Deep green', 'hsl(156, 28%, 24%)'],
-    ['Mustard', 'hsl(42, 66%, 57%)'], ['Burnt orange', 'hsl(18, 62%, 50%)'], ['Blush', 'hsl(12, 46%, 82%)'], ['Sky', 'hsl(203, 40%, 76%)'], ['Navy', 'hsl(214, 40%, 26%)'], ['Charcoal', 'hsl(210, 6%, 26%)'],
-  ] as const).map(([n, c]) => sample('Wall paint', n, c, { qty: 'coverage', sqFtPerUnit: 350 })),
-
-  paper('Palm leaves', gen('palm', 24, 12, 'hsl(48, 34%, 92%)', 'hsl(156, 34%, 36%)', 'hsl(150, 24%, 54%)', 'hsl(92, 26%, 60%)')),
-  paper('Night palm', gen('palm', 24, 12, 'hsl(190, 30%, 18%)', 'hsl(164, 32%, 34%)', 'hsl(44, 46%, 58%)', 'hsl(174, 26%, 26%)')),
-  paper('Grasscloth', gen('grasscloth', 18, 0.22, 'hsl(44, 36%, 78%)', 'hsl(38, 30%, 60%)')),
-  paper('Blue grasscloth', gen('grasscloth', 18, 0.22, 'hsl(205, 28%, 50%)', 'hsl(208, 34%, 32%)')),
-  paper('Diamonds', gen('diamond', 10, 10, 'hsl(172, 22%, 82%)', 'hsl(40, 52%, 60%)')),
-  paper('Walnut paneling', gen('wood', 24, 6, 'hsl(24, 40%, 36%)', 'hsl(19, 44%, 20%)')),
-
-  tile('White subway tile', undefined, 'hsl(45, 16%, 96%)', 6, 3),
-  tile('Aqua square tile', undefined, 'hsl(178, 36%, 70%)', 4, 4),
-  tile('Pink square tile', undefined, 'hsl(6, 50%, 82%)', 4, 4),
-  tile('Green subway tile', gen('plaster', 24, 5, 'hsl(160, 32%, 36%)', 'hsl(164, 38%, 26%)'), 'hsl(160, 32%, 36%)', 8, 2.5),
-  tile('Marble slab', gen('marble', 60, 20, 'hsl(40, 10%, 95%)', 'hsl(220, 6%, 64%)'), 'hsl(40, 10%, 95%)', 24, 24),
-
-  sample('Baseboard & trim', 'White, 4 in.', 'hsl(45, 18%, 96%)', { sizeIn: { w: 96, h: 4 } }), sample('Baseboard & trim', 'Walnut, 3 in.', WALNUT, { sizeIn: { w: 96, h: 3 } }), sample('Baseboard & trim', 'Black, 5 in.', BLACK, { sizeIn: { w: 96, h: 5 } }),
-
   sized('Sofa', 'Teal sofa', 'hsl(184, 34%, 36%)', 84, 34, 31), sized('Sofa', 'Oatmeal sofa', 'hsl(38, 24%, 78%)', 90, 36, 32), sized('Sofa', 'Rust loveseat', 'hsl(18, 54%, 46%)', 62, 34, 31), sized('Sofa', 'Leather sofa', 'hsl(24, 46%, 36%)', 84, 36, 31),
   sized('Armchair', 'Mustard armchair', 'hsl(42, 62%, 52%)', 30, 31, 32), sized('Armchair', 'Green armchair', 'hsl(150, 26%, 34%)', 30, 31, 32), sized('Armchair', 'Cream armchair', 'hsl(40, 30%, 86%)', 32, 33, 31),
   sized('Coffee table', 'Walnut coffee table', WALNUT, 48, 22, 16, walnut), sized('Coffee table', 'Oak coffee table', OAK, 42, 24, 16, oak), sized('Coffee table', 'Side table', WALNUT, 20, 18, 22, walnut),
@@ -81,7 +45,6 @@ export const SAMPLES: Option[] = [
   sized('Base cabinets', 'Walnut base cabinets', WALNUT, 36, 24, 36, walnut), sized('Base cabinets', 'Sage base cabinets', 'hsl(108, 13%, 56%)', 36, 24, 36), sized('Base cabinets', 'White base cabinets', WHITE, 36, 24, 36),
   sized('Upper cabinets', 'Walnut upper cabinets', WALNUT, 36, 12, 30, walnut), sized('Upper cabinets', 'Sage upper cabinets', 'hsl(108, 13%, 56%)', 36, 12, 30), sized('Upper cabinets', 'White upper cabinets', WHITE, 36, 12, 30),
   sized('Tall cabinet', 'Walnut tall cabinet', WALNUT, 24, 24, 84, walnut), sized('Tall cabinet', 'Sage tall cabinet', 'hsl(108, 13%, 56%)', 24, 24, 84), sized('Tall cabinet', 'White tall cabinet', WHITE, 24, 24, 84),
-  sample('Countertop', 'White quartz', 'hsl(40, 10%, 94%)', { gen: gen('marble', 60, 22, 'hsl(40, 10%, 95%)', 'hsl(220, 5%, 74%)') }), sample('Countertop', 'Butcher block', OAK, { gen: gen('wood', 18, 2, 'hsl(33, 48%, 60%)', 'hsl(28, 44%, 46%)') }), sample('Countertop', 'Green terrazzo', 'hsl(155, 20%, 68%)', { gen: gen('terrazzo', 30, 0.7, 'hsl(155, 18%, 72%)', 'hsl(48, 34%, 88%)', 'hsl(160, 28%, 38%)') }), sample('Countertop', 'Black stone', BLACK),
   sized('Refrigerator', 'Steel fridge', STEEL, 33, 30, 67), sized('Refrigerator', 'Mint fridge', 'hsl(160, 30%, 74%)', 30, 28, 66), sized('Range', 'Steel range', STEEL, 30, 26, 36), sized('Range', 'White range', WHITE, 30, 26, 36), sized('Range hood', 'Steel hood', STEEL, 30, 18, 20),
   sized('Dishwasher', 'Steel dishwasher', STEEL, 24, 24, 34), sized('Kitchen sink', 'Steel sink', STEEL, 30, 21, 9), sized('Kitchen sink', 'White sink', WHITE, 30, 21, 9), sized('Washer', 'White washer', WHITE, 27, 30, 39), sized('Dryer', 'White dryer', WHITE, 27, 30, 39),
 

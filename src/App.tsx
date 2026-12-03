@@ -18,7 +18,6 @@ import { useStore, type DialogState, type Mode } from './store';
 
 /** The 3D view is most of the app's size, so Buy opens without it. */
 const Stage = lazy(() => import('./modes/build/Stage'));
-const LibraryDialog = lazy(() => import('./dialogs/LibraryDialog'));
 
 type DropData = { type: 'room'; roomId: string } | { type: 'set'; setId: string };
 
@@ -48,7 +47,6 @@ function OpenDialog({ d }: { d: DialogState }) {
     case 'edit': return d.id && !option ? null : <ProductEditor option={option} category={d.category} onClose={close} />;
     case 'texture': return option ? <TextureStudio option={option} onClose={close} /> : null;
     case 'apply': return option ? <ApplyDialog option={option} onClose={close} /> : null;
-    case 'library': return <Suspense><LibraryDialog option={option} category={d.category} onClose={close} /></Suspense>;
     case 'import': return <ImportDialog onClose={close} />;
     case 'compareProducts': return <CompareProducts onClose={close} />;
     case 'looks': return room ? <LooksDialog room={room} onClose={close} /> : null;

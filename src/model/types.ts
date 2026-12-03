@@ -43,18 +43,14 @@ export interface Maps {
   h: number;
 }
 
-/** How a product looks in 3D when it comes from a free library or a file, instead of being drawn here. */
+/** How something looks in 3D when it comes from a file, instead of being drawn here. */
 export interface Look {
+  /** Only for the surfaces the house has now. */
   maps?: Maps;
-  /** Address of a glTF model, or `file:` and the id of one kept with the project. */
+  /** `file:` and the id of a 3D model kept with the project. */
   model?: string;
   /** Degrees to turn the model so its front faces forward. */
   turn?: number;
-  /** A small picture of it, for lists. */
-  thumb?: string;
-  /** Where it came from. */
-  from: string;
-  page?: string;
 }
 
 /** A catalog item. */
@@ -91,7 +87,7 @@ export interface Option {
   checker?: boolean;
   /** Means "leave this out": costs nothing and draws nothing. */
   isNone?: boolean;
-  /** Built in or from a free library, to try things with. Not a real product, so it has no price. */
+  /** Built in, to try things with. Not a real product, so it has no price. */
   sample?: boolean;
   needsDetails?: boolean;
   status: Status;

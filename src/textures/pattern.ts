@@ -69,7 +69,7 @@ export function sheetCell(tex: Tex): { w: number; h: number; images: Placed[] } 
   return { w: tex.w * k, h: tex.h * k, images: fillWith(tex, tex.w * k, tex.h * k) };
 }
 
-/** Products laid as separate pieces with visible joints. A library picture already shows its joints. */
+/** Products laid as separate pieces with visible joints. A picture of the house's own floor already shows its joints. */
 export const isTiled = (o: Option) => !!o.sizeIn && (!o.look?.maps || !!o.textureId) && /^(Floor|Wall tile|Backsplash)$/.test(o.category);
 
 /** Which layouts make sense, and why one doesn't. */

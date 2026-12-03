@@ -3,7 +3,8 @@ import { get as idbGet, set as idbSet } from 'idb-keyval';
 import { create } from 'zustand';
 import { asItIs, defaultProject } from './data/defaultProject';
 import type { Shared } from './io/share';
-import { FILE, isFile } from './library/address';
+import { FILE, isFile } from './io/address';
+import { hasFree } from './io/free';
 import { planOf } from './io/carry';
 import { same } from './io/change';
 import { isOld, isRough, parseProject, parseTextures } from './io/schema';
@@ -22,8 +23,6 @@ export type DialogState =
   | { kind: 'texture'; id: string }
   | { kind: 'apply'; id: string }
   | { kind: 'import' }
-  /** Free textures and 3D models. With an id, they change how that product looks. */
-  | { kind: 'library'; category?: string; id?: string }
   | { kind: 'compareProducts' }
   | { kind: 'looks'; roomId: string }
   | { kind: 'room'; roomId: string }
@@ -82,8 +81,6 @@ interface State {
   /** The product category open along the bottom of Build. */
   category: string | null;
   group: CategoryGroup | null;
-  /** A product that was just added from the library, to be put in hand. */
-  fresh: string | null;
   /** The list of what's in the room. */
   list: boolean;
   dialogs: DialogState[];
@@ -180,7 +177,6 @@ export const useStore = create<State>()((set, get) => ({
   scope: 'room',
   category: null,
   group: null,
-  fresh: null,
   list: false,
   dialogs: [],
   compareIds: [],
@@ -265,16 +261,17 @@ async function readSaved() {
   // Keep the last project from the flat version as it was.
   if (p && isOld(p)) await idbSet('project-v1', p);
   if (p && isRough(p)) await idbSet(`project-plan-${planOf((p as { plan?: unknown }).plan)}`, p);
-  return { project: p ? parseProject(p) : null, textures: t ? parseTextures(t) : {}, stale: !!p && (isOld(p) || planOf((p as { plan?: unknown }).plan) < AS_IT_IS) };
+  return { free: !!p && hasFree(p), project: p ? parseProject(p) : null, textures: t ? parseTextures(t) : {}, stale: !!p && (isOld(p) || planOf((p as { plan?: unknown }).plan) < AS_IT_IS) };
 }
 
 export async function startStorage() {
   try {
-    const { project, textures: all, stale } = await readSaved();
+    const { project, textures: all, stale, free } = await readSaved();
     // Photos replaced or removed in earlier visits are only kept for undo, so drop them now.
     const used = new Set(project?.catalog.flatMap((o) => [o.textureId, isFile(o.look?.model) ? o.look.model.slice(FILE.length) : undefined]));
     const textures = Object.fromEntries(Object.entries(all).filter(([id]) => used.has(id)));
     useStore.setState({ ready: true, textures, ...(project ? { project } : {}) });
+    if (project && free) { await idbSet('project', project); useStore.getState().say('The free textures and models are gone. Your own products are still here.'); }
     const back = project && stale && asItIs(project);
     if (back) {
       useStore.getState().replaceAll(back, {});

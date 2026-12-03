@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { safeAsset } from '../library/address';
+import { safeAsset } from './address';
+import { withoutFree } from './free';
 import { PLAN } from '../data/house';
 import { defaultQty } from '../model/budget';
 import { categoryDef } from '../model/categories';
@@ -32,11 +33,7 @@ const list = z.preprocess(
   z.array(z.string().max(80)).max(50).optional(),
 );
 
-const asset = z.string().max(400).refine(safeAsset);
-const lookSchema = z.object({
-  maps: z.object({ color: asset, normal: asset.optional(), rough: asset.optional(), w: pos, h: pos }).optional(),
-  model: asset.optional(), turn: z.number().min(0).max(360).optional(), thumb: asset.optional(), from: z.string().max(80), page: text.transform(safeUrl),
-}).refine((l) => l.maps || l.model).transform((l) => compact(l)).optional().catch(undefined);
+const lookSchema = z.object({ model: z.string().refine(safeAsset), turn: z.number().min(0).max(360).optional() }).transform((l) => compact(l)).optional().catch(undefined);
 
 export const draftSchema = z.object({
   id: text, category: text, name: text, brand: text, model: text, store: text,
@@ -162,7 +159,7 @@ export const isRough = (raw: unknown) => { const p = raw as { version?: unknown;
 export function parseProject(raw: unknown): Project {
   if (isOld(raw)) {
     const p = oldSchema.parse(raw), catalog = p.catalog.map(parseOption);
-    return { version: 2, plan: PLAN, ...fromOld(p.rooms as OldRoom[], catalog), catalog, sets: p.sets, combos: [], settings: p.settings, qtyOverrides: p.qtyOverrides };
+    return withoutFree({ version: 2, plan: PLAN, ...fromOld(p.rooms as OldRoom[], catalog), catalog, sets: p.sets, combos: [], settings: p.settings, qtyOverrides: p.qtyOverrides });
   }
   const p = z.object({
     ...shared, version: z.literal(2),
@@ -173,7 +170,7 @@ export function parseProject(raw: unknown): Project {
   }).parse(raw);
   const combos = p.combos.map((c) => ({ ...compact(c), things: c.things.map(compact) })) as Combo[], house = parseHouse(raw);
   const now = isRough(raw) ? carry(house, combos, planOf((raw as { plan?: unknown }).plan)) : { house, combos };
-  return { ...now.house, ...p, plan: PLAN, catalog: p.catalog.map(parseOption), combos: now.combos };
+  return withoutFree({ ...now.house, ...p, plan: PLAN, catalog: p.catalog.map(parseOption), combos: now.combos });
 }
 
 export const parseTextures = (raw: unknown): Textures =>

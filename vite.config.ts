@@ -2,11 +2,6 @@ import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
-/** Files that never change once made are kept after their first use, so a house still shows its free textures and models offline. */
-const keep = (cacheName: string, urlPattern: RegExp, maxEntries: number) => ({
-  urlPattern, handler: 'CacheFirst' as const, options: { cacheName, cacheableResponse: { statuses: [200] }, expiration: { maxEntries, maxAgeSeconds: 180 * 86400, purgeOnQuotaError: true } },
-});
-
 // Relative base, so the same build works at any GitHub Pages path.
 export default defineConfig({
   base: './',
@@ -16,12 +11,12 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['icon.svg', 'apple-touch-icon.png'],
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,woff2}'], globIgnores: ['library/**'],
-        runtimeCaching: [
-          { urlPattern: /\/library\/index\.json$/, handler: 'StaleWhileRevalidate', options: { cacheName: 'library-list' } },
-          keep('library', /\/library\/.+\.(glb|webp)$/, 400),
-          keep('library-files', /^https:\/\/(dl\.polyhaven\.org\/file\/ph-assets|api\.polyhaven\.com\/files|f003\.backblazeb2\.com\/file\/ambientCG-Web|cdn\.3dassets\.dev\/assets)\/(?!.+\/thumb\.webp)/, 300),
-        ],
+        globPatterns: ['**/*.{js,css,html,svg,png,woff2}'], globIgnores: ['surfaces/**'],
+        // The pictures of the house's own surfaces are kept after their first use, so it still shows them offline.
+        runtimeCaching: [{
+          urlPattern: /\/surfaces\/.+\.webp$/, handler: 'CacheFirst',
+          options: { cacheName: 'surfaces', cacheableResponse: { statuses: [200] }, expiration: { maxEntries: 60, maxAgeSeconds: 180 * 86400, purgeOnQuotaError: true } },
+        }],
       },
       manifest: {
         name: 'Window Dresser',

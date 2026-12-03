@@ -8,6 +8,8 @@ import { startStorage, useStore } from './store';
 import './styles.css';
 
 void startStorage();
+// What was kept for the free library, which is gone.
+if ('caches' in window) for (const c of ['library', 'library-list', 'library-files']) void caches.delete(c);
 if (import.meta.env.DEV) Object.assign(window, { store: useStore });
 
 createRoot(document.getElementById('root')!).render(

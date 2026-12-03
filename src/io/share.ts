@@ -1,7 +1,7 @@
 import { compressToEncodedURIComponent, decompressFromEncodedURIComponent } from 'lz-string';
 import { defaultHouse, PLAN } from '../data/house';
 import { SEED_OPTIONS } from '../data/defaultProject';
-import { FILE } from '../library/address';
+import { withoutFree } from './free';
 import { usedIn } from '../model/apply';
 import type { House, Option, Project } from '../model/types';
 import { carry, houseAt, planOf } from './carry';
@@ -43,8 +43,7 @@ export function encodeShare(project: Project, name: string): string {
   const options = project.catalog.filter((o) => used.has(o.id)).flatMap((o) => {
     const c: Partial<Option> = { ...o };
     // Files kept on this device can't travel in a link.
-    if (c.look?.model?.startsWith(FILE)) { const { model: _, turn: __, ...rest } = c.look; if (rest.maps) c.look = rest; else delete c.look; }
-    for (const k of ['textureId', 'textureWidthIn', 'textureHeightIn', 'textureMode', 'setIds', 'tags', 'status', 'notes'] as const) delete c[k];
+    for (const k of ['look', 'textureId', 'textureWidthIn', 'textureHeightIn', 'textureMode', 'setIds', 'tags', 'status', 'notes'] as const) delete c[k];
     const seed = SEED_OPTIONS.find((s) => s.id === o.id);
     if (!seed) return [c];
     const plain: Partial<Option> = { ...seed };
@@ -68,7 +67,7 @@ export function decodeShare(code: string, mine: Project): Shared | 'old' | null 
     const sent = new Map<string, Json>((raw.o as Json[]).map((o) => [String(o.id), o]));
     const ids = new Set([...SEED_OPTIONS.map((s) => s.id), ...sent.keys()]);
     const catalog = [...ids].map((id) => { const seed = SEED_OPTIONS.find((s) => s.id === id); return parseOption(seed ? patch(asJson(seed), sent.get(id) ?? {}) : sent.get(id)); });
-    return { name: String(raw.n ?? 'A shared house').slice(0, 200), project: { version: 2, plan: PLAN, ...house, catalog, sets: [], combos: [], settings: mine.settings, qtyOverrides: {} } };
+    return { name: String(raw.n ?? 'A shared house').slice(0, 200), project: withoutFree({ version: 2, plan: PLAN, ...house, catalog, sets: [], combos: [], settings: mine.settings, qtyOverrides: {} }) };
   } catch { return null; }
 }
 

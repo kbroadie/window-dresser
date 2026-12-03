@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Dialog, Icon, IconButton } from '../components/ui';
 import { newId } from '../io/schema';
 import { shareUrl } from '../io/share';
-import { isFile } from '../library/address';
+import { isFile } from '../io/address';
 import { SENSITIVITY } from '../model/legs';
 import { usedIn } from '../model/apply';
 import { computeRoomAlone, costByCategory, makeLookup, usd, withCombo } from '../model/budget';

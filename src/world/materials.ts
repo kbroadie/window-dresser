@@ -92,7 +92,7 @@ const gen = (kind: GenTexture['kind'], widthIn: number, featureIn: number, ...co
 
 /** A surface of the house itself, from one seamless picture that is this many inches across and up. */
 const real = (id: string, category: string, swatch: string, w: number, h: number, bumps?: string): Option =>
-  ({ ...now(id, category, swatch), look: { from: '', maps: { color: `library/home/${id}.webp`, w, h, ...(bumps && { normal: `library/home/${bumps}.webp` }) } } });
+  ({ ...now(id, category, swatch), look: { maps: { color: `surfaces/${id}.webp`, w, h, ...(bumps && { normal: `surfaces/${bumps}.webp` }) } } });
 const ROUGH: Record<string, number> = { 'now-carpet': 1, 'now-tile': 0.28, 'now-bath-tile': 0.32, 'now-concrete': 0.92, 'now-block': 0.92, 'now-front': 0.92, 'now-stucco': 0.92, 'now-beam': 0.9, 'now-sand': 1, 'now-popcorn': 1, 'now-gravel': 1 };
 
 /** What is there today, for anything without a product. */
@@ -207,7 +207,7 @@ export class Materials {
     const hit = this.cache.get(key);
     if (hit) return hit;
     const m = this.make(key, shading, { color: option.swatch, roughness: rough });
-    if (grain) void Promise.all([`${grain.id}-bumps`, grain.id].map((f) => picture(`library/home/${f}.webp`))).then((imgs) => {
+    if (grain) void Promise.all([`${grain.id}-bumps`, grain.id].map((f) => picture(`surfaces/${f}.webp`))).then((imgs) => {
       [m.normalMap, m.map] = imgs.map((img, i) => {
         const t = new THREE.Texture(img);
         if (i) t.colorSpace = THREE.SRGBColorSpace;
