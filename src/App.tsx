@@ -107,6 +107,18 @@ export function App() {
     return () => removeEventListener('keydown', key);
   }, []);
 
+  useEffect(() => {
+    // B opens the catalog and goes back to where you were, like a buy menu.
+    let from: Mode = 'build';
+    const key = (e: KeyboardEvent) => {
+      const s = useStore.getState();
+      if (e.code !== 'KeyB' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || s.dialogs.length || s.shared || (e.target as HTMLElement).closest?.('input, textarea, select, [contenteditable]')) return;
+      if (s.mode === 'buy') s.setMode(from); else { from = s.mode; s.setMode('buy'); }
+    };
+    addEventListener('keydown', key);
+    return () => removeEventListener('keydown', key);
+  }, []);
+
   if (!ready) return <p className="loading">Opening your project…</p>;
   const dragged = catalog.find((o) => o.id === dragId);
 

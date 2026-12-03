@@ -68,13 +68,19 @@ A new project starts from [`src/data/seed.json`](src/data/seed.json) and the hou
 
 | | Mouse and keyboard | Touch |
 | --- | --- | --- |
-| Walk | W A S D, Shift to go faster | The stick at the bottom left |
-| Look | Drag, or Q and E | Drag |
+| Run | W A S D | The stick at the bottom left |
+| Walk, crouch, jump | Shift, Ctrl, Space | |
+| Look | Click, then move the mouse. Esc gives it back | Drag |
+| Doors | E | They open as you walk up |
 | Go to another room | The room name, or M | The room name |
 | Take the roof off | The layers button, or V | The layers button |
 | From above | Drag to move, right-drag to tilt, scroll to zoom | Drag to move, pinch to zoom, twist to turn |
 
-The target button lets you look with the mouse alone, like a game. Esc gives the mouse back. The keyboard button in Build lists every key.
+The mouse and keyboard work as they do in Counter-Strike, with the same speeds and the same sensitivity scale. The keyboard button lists every key and has the sensitivity. Your eyes are 66 in. up.
+
+Browsers close the tab on Ctrl + W, which is also crouching and running forward. In full screen, Chrome and Edge leave those keys to the app. Otherwise the browser asks before closing.
+
+Without a mouse, the arrow keys move and turn, and Page Up and Page Down look up and down.
 
 The compass turns the view from above. Click it for a quarter turn, or drag the needle to where you want north. The starting plan is drawn with south at the top. For a house that faces another way, change `NORTH` in [`src/data/house.ts`](src/data/house.ts).
 
@@ -82,7 +88,7 @@ The compass turns the view from above. Click it for a quarter turn, or drag the 
 
 Three buttons on the left work in Build and Show, on foot and from above.
 
-- **Doors** (O) holds every door open. Otherwise each one opens as you walk up to it and shuts behind you.
+- **Doors** (O) holds every door open. Otherwise E opens or shuts the one in front of you. On a phone, each one opens as you walk up to it and shuts behind you.
 - **Shading** (H) turns off sun, shadows and dark corners, so everything gets the same light. Use it to compare colors.
 - **Sun** (T) sets the date and time in Palm Springs, CA, and puts the sun where it is then. The strip under the time shows night, sunrise and sunset. The clock button uses the date and time there now.
 
@@ -103,22 +109,29 @@ Choose a kind of thing along the bottom, then a product, and point at where it g
 
 - It snaps to every 6 in., lines up with walls and neighbors, and shows how far away they are.
 - Sofas, vanities, toilets, cabinets and appliances turn their back to a wall. Lights go on the ceiling, mirrors on walls and faucets on counters.
-- Pick something to move, turn, flip, copy, lock, resize or take it out. You can also just drag it.
+- Pick something to move, turn, flip, copy, lock, resize or take it out. With a mouse, look at it and press E. On a phone, or with the roof off, drag it.
 - The tub starts out locked, so unlock it to move it.
 
 | Key | What it does |
 | --- | --- |
-| Left, Right | Change the product |
-| Up, Down | Change the kind of product |
-| Space | Set it down, or pick it up |
+| Left click | Pick something, or set down what you hold |
+| Right click | Put it away |
+| E | Pick up what you are looking at |
+| Enter | The same as a click. Again to pick it up, even a door, window or wall |
+| 1 to 7 | The buttons along the bottom. Again for the next kind |
+| Scroll, or [ and ] | Change the product |
+| Q | What you held before |
 | R, Shift + R | Turn right, turn left |
+| Shift + scroll | Turn it a little |
 | F | Flip it, or lay tile another way |
 | C | Copy it, or pick up its finish |
-| X | Take it out |
+| G | Take it out |
+| Tab | Hold to see everything in the room |
+| B | Buy, and back again |
 | Shift + arrow keys | Move 1 in. |
 | Shift + click, Alt + click | Keep another in hand, or set it down even if something is in the way |
 | Ctrl + Z, Ctrl + Y | Undo, redo |
-| Esc | Let go |
+| Esc | Give the mouse back, then let go |
 
 The list button shows everything in the room, for finding things you can't see. It also has the room's name, notes and saved looks.
 

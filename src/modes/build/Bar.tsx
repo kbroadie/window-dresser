@@ -5,7 +5,7 @@ import { Icon, IconButton, Segmented, useMedia, useNarrow, type Choice, type Ico
 import { inLibrary } from '../../library/library';
 import { affected, categoriesFor, chosenOn, cover, coverOf, type Scope } from '../../model/apply';
 import { makeLookup } from '../../model/budget';
-import { CATEGORIES, categoryDef, categoryRank, RAISED_BAR, WALL_AREA, type CategoryGroup } from '../../model/categories';
+import { categoryDef, RAISED_BAR, WALL_AREA, type CategoryGroup } from '../../model/categories';
 import { canFlip, canTurn, nameOf, OPENING_NAMES } from '../../model/place';
 import { formatIn } from '../../model/structure';
 import { thingSize } from '../../model/things';
@@ -13,7 +13,7 @@ import type { Cover, Layout, Option, Project, Target } from '../../model/types';
 import { layoutChoices } from '../../textures/pattern';
 import { useStore, type Tool } from '../../store';
 import { Details } from './Details';
-import { Hands } from './hands';
+import { ADDS, Hands, kindsIn, MENU } from './hands';
 import { useRig } from './rig';
 
 /** Along the bottom: what you can add, what you have picked, or what is in your hand. The products for it sit underneath. */
@@ -35,27 +35,22 @@ export function Bar({ problem }: { problem?: string }) {
   );
 }
 
-const GROUPS: CategoryGroup[] = ['Surfaces', 'Furniture', 'Bath', 'Kitchen & laundry', 'Lighting & air', 'Doors & windows', 'Other'];
-
 function MenuRow() {
   const { hands } = useRig();
-  const category = useStore((s) => s.category), group = useStore((s) => s.group), catalog = useStore((s) => s.project.catalog);
+  const category = useStore((s) => s.category), group = useStore((s) => s.group), project = useStore((s) => s.project);
   const { setCategory, setGroup } = useStore.getState();
-  const narrow = useNarrow();
-  const own = [...new Set(catalog.map((o) => o.category))].filter((c) => !CATEGORIES.some((d) => d.name === c));
-  const inside = [...CATEGORIES.filter((c) => c.group === group && c.kind !== 'opening' && c.kind !== 'top').map((c) => c.name).sort((a, b) => categoryRank(a) - categoryRank(b)), ...(group === 'Other' ? own : [])];
-  const pickGroup = (g: CategoryGroup | null) => { setGroup(g); if (g === 'Other' && !own.length) setCategory('Other'); };
+  const narrow = useNarrow(), inside = kindsIn(project, group);
+  const pickGroup = (g: CategoryGroup | null) => { setGroup(g); if (g === 'Other' && kindsIn(project, g).length < 2) setCategory('Other'); };
   return (
     <div className="bar-row">
       {!(narrow && group) && <div className="bar-set groups" role="group" aria-label="Kinds of thing">
-        {GROUPS.map((g) => <IconButton key={g} size={24} icon={GROUP_ICONS[g]} label={g} pressed={group === g} onClick={() => pickGroup(group === g ? null : g)} />)}
+        {MENU.map((g) => <IconButton key={g} size={24} icon={GROUP_ICONS[g]} label={g} pressed={group === g} onClick={() => pickGroup(group === g ? null : g)} />)}
       </div>}
       {group && <>
         {narrow ? <IconButton size={24} icon="left" label="Back" onClick={() => pickGroup(null)} /> : <span className="bar-rule" />}
         <div className="bar-set" role="group" aria-label={group}>
           {group === 'Doors & windows' && <>
-            {(['door', 'slider', 'closet', 'window', 'cased'] as const).map((k) => <IconButton key={k} size={24} icon={OPENING_ICONS[k]} label={`Add: ${OPENING_NAMES[k].toLowerCase()}`} onClick={() => hands.add(k)} />)}
-            <IconButton size={24} icon="wall" label="Add: wall" onClick={() => hands.add('wall')} />
+            {ADDS.map((k) => <IconButton key={k} size={24} icon={k === 'wall' ? 'wall' : OPENING_ICONS[k]} label={`Add: ${k === 'wall' ? k : OPENING_NAMES[k].toLowerCase()}`} onClick={() => hands.add(k)} />)}
           </>}
           {inside.map((c) => <IconButton key={c} size={24} icon={categoryIcon(c)} label={c} pressed={category === c} onClick={() => setCategory(category === c ? null : c)} />)}
           {group === 'Surfaces' && <IconButton size={24} icon="patch" label="Add: part of a wall with its own finish" onClick={() => hands.use(WALL_AREA, null)} />}
@@ -115,7 +110,7 @@ function PickedRow({ sel }: { sel: Target }) {
       <div className="bar-row picked-row">
         <IconButton size={22} icon="close" label="Let go" onClick={() => select(null)} />
         <span className="bar-name" role="status"><strong>{name}</strong><small>{note}</small></span>
-        {kinds.length > 1 && <div className="bar-set" role="group" aria-label="What to change">{kinds.map((k) => <IconButton key={k} size={22} icon={categoryIcon(k)} label={k} pressed={category === k} onClick={() => setCategory(k)} />)}</div>}
+        {kinds.length > 1 && <div className="bar-set kinds" role="group" aria-label="What to change">{kinds.map((k) => <IconButton key={k} size={22} icon={categoryIcon(k)} label={k} pressed={category === k} onClick={() => setCategory(k)} />)}</div>}
         <ScopePicker kind={sel.kind} count={sel.kind === 'thing' || sel.kind === 'opening' ? (s) => affected(project, sel, s).length : undefined} />
         <span className="spacer" />
         <div className={`bar-set actions${thing ? '' : ' few'}`} role="toolbar" aria-label="Actions">

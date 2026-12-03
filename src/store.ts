@@ -8,6 +8,7 @@ import { planOf } from './io/carry';
 import { same } from './io/change';
 import { isOld, isRough, parseProject, parseTextures } from './io/schema';
 import type { Scope } from './model/apply';
+import { SENSITIVITY } from './model/legs';
 import { FIRST_SUN, isClock } from './model/sun';
 import type { Opening, Project, StoredTexture, Target, Textures, Thing, Wall } from './model/types';
 import { asTurn, type Turn } from './render/turn';
@@ -71,6 +72,8 @@ interface State {
   sun: string;
   /** The panel that moves the sun. */
   sunOpen: boolean;
+  /** How far the mouse turns your head, on the same scale as Counter-Strike. */
+  sensitivity: number;
   /** Unset follows the device. */
   theme?: Theme;
   sel: Target | null;
@@ -101,6 +104,7 @@ interface State {
   setDoors: (open: boolean) => void;
   setShade: (on: boolean) => void;
   setSun: (at: string) => void;
+  setSensitivity: (n: number) => void;
   setTheme: (t: Theme) => void;
   select: (t: Target | null) => void;
   hold: (t: Tool | null) => void;
@@ -118,13 +122,13 @@ let lastAt = 0;
 
 const PREFS = 'window-dresser:view';
 const prefs = (() => {
-  try { return JSON.parse(localStorage.getItem(PREFS) ?? '{}') as { mode?: Mode; view?: View; roomId?: string; theme?: Theme; turn?: number; doors?: boolean; shade?: boolean; sun?: string; pose?: Pose }; } catch { return {}; }
+  try { return JSON.parse(localStorage.getItem(PREFS) ?? '{}') as { mode?: Mode; view?: View; roomId?: string; theme?: Theme; turn?: number; doors?: boolean; shade?: boolean; sun?: string; sensitivity?: number; pose?: Pose }; } catch { return {}; }
 })();
 let pose = prefs.pose;
 export const lastPose = () => pose;
 const savePrefs = () => {
   const s = useStore.getState();
-  try { localStorage.setItem(PREFS, JSON.stringify({ mode: s.mode, view: s.view, roomId: s.roomId, theme: s.theme, turn: s.turn, doors: s.doors, shade: s.shade, sun: s.sun, pose })); } catch { /* private mode */ }
+  try { localStorage.setItem(PREFS, JSON.stringify({ mode: s.mode, view: s.view, roomId: s.roomId, theme: s.theme, turn: s.turn, doors: s.doors, shade: s.shade, sun: s.sun, sensitivity: s.sensitivity, pose })); } catch { /* private mode */ }
 };
 /** How much a change takes in, remembered for each kind of thing. */
 /** What was open along the bar before something was picked, to go back to after. */
@@ -169,6 +173,7 @@ export const useStore = create<State>()((set, get) => ({
   shade: prefs.shade !== false,
   sun: isClock(prefs.sun) ? prefs.sun : FIRST_SUN,
   sunOpen: false,
+  sensitivity: Math.min(SENSITIVITY.most, Math.max(SENSITIVITY.least, Number(prefs.sensitivity) || SENSITIVITY.start)),
   theme: prefs.theme,
   sel: null,
   tool: null,
@@ -219,6 +224,7 @@ export const useStore = create<State>()((set, get) => ({
   setShade: (shade) => set({ shade }),
   // There is no sun to see without shading.
   setSun: (sun) => set({ sun, shade: true }),
+  setSensitivity: (sensitivity) => set({ sensitivity }),
   setTheme: (theme) => set({ theme }),
   select: (sel) => {
     const s = get();
@@ -302,7 +308,7 @@ export async function startStorage() {
   };
 
   useStore.subscribe((s, prev) => {
-    if (s.doors !== prev.doors || s.shade !== prev.shade || s.sun !== prev.sun || s.mode !== prev.mode || s.view !== prev.view || s.roomId !== prev.roomId || s.theme !== prev.theme || s.turn !== prev.turn) savePrefs();
+    if (s.doors !== prev.doors || s.shade !== prev.shade || s.sun !== prev.sun || s.sensitivity !== prev.sensitivity || s.mode !== prev.mode || s.view !== prev.view || s.roomId !== prev.roomId || s.theme !== prev.theme || s.turn !== prev.turn) savePrefs();
     if ((s.project === prev.project && s.textures === prev.textures) || fromOtherTab) return;
     dirty = true;
     clearTimeout(timer);

@@ -21,7 +21,7 @@ export default function Stage() {
   const [failed, setFailed] = useState(false);
   const [problem, setProblem] = useState<string>();
   const [turned, setTurned] = useState<number>(useStore.getState().turn);
-  const [locked, setLocked] = useState(false);
+  const [locked, setLocked] = useState(false), [door, setDoor] = useState(false);
   const mode = useStore((s) => s.mode), view = useStore((s) => s.view), goto = useStore((s) => s.goto), shared = useStore((s) => s.shared), list = useStore((s) => s.list);
   const doors = useStore((s) => s.doors), shade = useStore((s) => s.shade), sun = useStore((s) => s.sun);
   const build = mode === 'build' && !shared;
@@ -31,12 +31,13 @@ export default function Stage() {
     let hands: Hands | undefined, world: World;
     try {
       world = new World(host.current!, {
-        room: (roomId) => useStore.setState({ roomId }), moved: savePose, view: () => hands?.see(),
+        room: (roomId) => useStore.setState({ roomId }), moved: savePose, view: () => hands?.viewed(),
         turned: (deg) => { setTurned(deg); const t = asTurn(deg); if (t !== useStore.getState().turn) useStore.getState().setTurn(t); },
       }, pose);
     } catch (e) { console.error(e); setFailed(true); return; }
     hands = new Hands(world, setProblem);
     hands.lockChanged = setLocked;
+    hands.doorChanged = setDoor;
     camera.shot = () => { const url = world.shot(); hands!.see(); return url; };
     if (!pose) world.goto(s.roomId);
     world.turn(s.turn);
@@ -59,11 +60,12 @@ export default function Stage() {
       {rig && (
         <RigContext value={rig}>
           {shared && <SharedBar />}
-          {build ? <BuildTools locked={locked} /> : <LookTools />}
+          {build ? <BuildTools /> : <LookTools />}
           <LightTools />
           {view === 'over' && <Compass turn={turned} letter={build} onTurn={(d) => rig.world.turn(d)} />}
           {view === 'walk' && <Stick />}
           {locked && <span className="reticle" aria-hidden="true" />}
+          {door && <kbd className="use-key" aria-hidden="true">E</kbd>}
           {build && list && <ListDrawer />}
           {build && <Bar problem={problem} />}
         </RigContext>
@@ -77,11 +79,30 @@ const ViewButton = ({ size = 22 }: { size?: number }) => {
   return <IconButton size={size} icon={view === 'walk' ? 'over' : 'walk'} label={view === 'walk' ? 'Take the roof off and look down' : 'Go back inside on foot'} onClick={() => useStore.getState().setView(view === 'walk' ? 'over' : 'walk')} />;
 };
 
-function BuildTools({ locked }: { locked: boolean }) {
-  const { hands } = useRig();
+/** Keys a browser keeps for itself, like Ctrl + W, unless the page has the whole screen. */
+const OURS = ['Escape', 'Tab', 'ControlLeft', 'Space', ...'WASDERFGQBCVMTOHZYN'.split('').map((k) => `Key${k}`), ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `Digit${n}`)];
+
+/** For a mouse and keyboard: the whole screen, as a game has it, and the list of keys. */
+function DeskTools({ size }: { size: number }) {
+  const mouse = useMedia('(hover: hover) and (pointer: fine)'), [full, setFull] = useState(!!document.fullscreenElement);
+  useEffect(() => { const f = () => setFull(!!document.fullscreenElement); document.addEventListener('fullscreenchange', f); return () => document.removeEventListener('fullscreenchange', f); }, []);
+  if (!mouse) return null;
+  const fill = async () => {
+    if (document.fullscreenElement) { await document.exitFullscreen(); return; }
+    await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+    await (navigator as Navigator & { keyboard?: { lock?: (codes: string[]) => Promise<void> } }).keyboard?.lock?.(OURS);
+  };
+  return (
+    <>
+      {document.fullscreenEnabled && <IconButton size={size} icon={full ? 'small' : 'full'} label={full ? 'Leave full screen' : 'Full screen'} onClick={() => void fill().catch(() => {})} />}
+      <IconButton size={size} icon="keys" label="Controls" onClick={() => useStore.getState().open({ kind: 'keys' })} />
+    </>
+  );
+}
+
+function BuildTools() {
   const { undo, redo, open } = useStore.getState();
-  const room = useStore((s) => s.project.rooms.find((r) => r.id === s.roomId)), past = useStore((s) => s.past.length), future = useStore((s) => s.future.length), list = useStore((s) => s.list), view = useStore((s) => s.view);
-  const mouse = useMedia('(hover: hover) and (pointer: fine)');
+  const room = useStore((s) => s.project.rooms.find((r) => r.id === s.roomId)), past = useStore((s) => s.past.length), future = useStore((s) => s.future.length), list = useStore((s) => s.list);
   return (
     <>
       <button className="hud room-name" onClick={() => open({ kind: 'rooms' })} aria-label={`${room?.name ?? 'Rooms'}. Go to another room`} title="Go to another room"><Icon name="rooms" size={20} /><span>{room?.name}</span></button>
@@ -89,8 +110,7 @@ function BuildTools({ locked }: { locked: boolean }) {
         <IconButton size={20} icon="undo" label="Undo" disabled={!past} onClick={undo} />
         <IconButton size={20} icon="redo" label="Redo" disabled={!future} onClick={redo} />
         <ViewButton size={20} />
-        {mouse && view === 'walk' && <IconButton size={20} icon="aim" label="Look with the mouse alone. Esc gives it back" pressed={locked} onClick={() => hands.lock()} />}
-        {mouse && <IconButton size={20} icon="keys" label="Controls" onClick={() => open({ kind: 'keys' })} />}
+        <DeskTools size={20} />
         <IconButton size={20} icon="list" label="Everything in this room" pressed={list} onClick={() => useStore.setState({ list: !list })} />
       </div>
     </>
@@ -144,6 +164,7 @@ const LookTools = () => (
     <IconButton size={24} icon="left" label="Previous room" onClick={() => step(-1)} />
     <ViewButton />
     <IconButton size={24} icon="right" label="Next room" onClick={() => step(1)} />
+    <DeskTools size={22} />
   </div>
 );
 
@@ -197,46 +218,55 @@ function Stick() {
 
 /* ---------- Keys ---------- */
 
-const WALK = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'ShiftLeft', 'ShiftRight']);
-const ARROW_WALK: Record<string, string> = { ArrowUp: 'KeyW', ArrowDown: 'KeyS', ArrowLeft: 'KeyQ', ArrowRight: 'KeyE' };
+/** Keys that do something for as long as you hold them. */
+const HELD = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown']);
 
 function keyboard({ world, hands }: Rig) {
+  let peek = false;
   const down = (e: KeyboardEvent) => {
-    const s = useStore.getState(), on = e.target as HTMLElement;
+    const s = useStore.getState(), on = e.target as HTMLElement, aiming = hands.locked;
     // A slider only needs the keys that move it, so you can walk around while you change the light.
     const slider = on.closest?.('input[type="range"]');
     if (s.dialogs.length || (slider ? !/^(Key|Shift)/.test(e.code) : on.closest?.('input, textarea'))) return;
-    if (e.ctrlKey || e.metaKey) return;
-    const build = s.mode === 'build' && !s.shared, button = on.closest?.('button, a, summary, [role="button"]');
-    if (WALK.has(e.code)) { world.press(e.code, true); return; }
-    const stop = () => e.preventDefault();
-    switch (e.code) {
-      case 'KeyV': s.setView(s.view === 'walk' ? 'over' : 'walk'); return;
-      case 'KeyO': if (!e.repeat) s.setDoors(!s.doors); return;
-      case 'KeyH': if (!e.repeat) s.setShade(!s.shade); return;
-      case 'KeyT': if (!e.repeat) { e.preventDefault(); useStore.setState({ sunOpen: !s.sunOpen }); } return;
-      case 'Escape': if (s.sunOpen && !s.tool && !s.sel) { useStore.setState({ sunOpen: false }); return; } break;
-      case 'KeyM': if (build) s.open({ kind: 'rooms' }); return;
-      case 'KeyB': if (!s.shared) s.setMode(build ? 'showroom' : 'build'); return;
-    }
-    const a = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.code];
-    if (!build) { if (a) { stop(); world.press(ARROW_WALK[e.code], true); } return; }
-    if (a) {
-      stop();
-      if (e.shiftKey) hands.nudge(a[0], a[1]); else if (a[0]) hands.cycle(a[0]); else hands.step(-a[1]);
+    // Ctrl is for crouching once you have the mouse. Until then it belongs to the browser.
+    if (e.metaKey || (e.ctrlKey && !aiming)) return;
+    if (aiming && !/^F\d/.test(e.code)) e.preventDefault();
+    const build = s.mode === 'build' && !s.shared, button = !aiming && on.closest?.('button, a, summary, [role="button"]');
+    const nudge = build && e.shiftKey && (s.sel || s.tool) && { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.code];
+    if (nudge) { e.preventDefault(); hands.nudge(nudge[0], nudge[1]); return; }
+    if (HELD.has(e.code)) {
+      if (e.code === 'Space' && button) return;
+      if (!/^(Key|Shift)/.test(e.code)) e.preventDefault();
+      world.press(e.code, true);
       return;
     }
-    if ((e.code === 'Space' || e.code === 'Enter') && !button) { stop(); if (!e.repeat) hands.act(e.shiftKey); return; }
-    if (e.repeat && e.code !== 'KeyR') return;
+    if (aiming && e.code === 'Tab') { if (build && !s.list) { peek = true; useStore.setState({ list: true }); } return; }
+    if (aiming && e.code === 'Escape') { document.exitPointerLock(); return; }
+    if (e.ctrlKey && (e.code === 'KeyZ' || e.code === 'KeyY')) return;
+    if (build && e.code === 'KeyR') { hands.turn(e.shiftKey ? -45 : 45); return; }
+    if (build && (e.code === 'BracketLeft' || e.code === 'BracketRight')) { hands.cycle(e.code === 'BracketLeft' ? -1 : 1); return; }
+    if (e.repeat) return;
     switch (e.code) {
-      case 'KeyR': hands.turn(e.shiftKey ? -45 : 45); break;
+      case 'KeyE': hands.grab(); return;
+      case 'KeyV': s.setView(s.view === 'walk' ? 'over' : 'walk'); return;
+      case 'KeyO': s.setDoors(!s.doors); return;
+      case 'KeyH': s.setShade(!s.shade); return;
+      case 'KeyT': e.preventDefault(); useStore.setState({ sunOpen: !s.sunOpen }); return;
+      case 'Escape': if (s.sunOpen && !s.tool && !s.sel) { useStore.setState({ sunOpen: false }); return; } break;
+    }
+    if (!build) return;
+    if (/^Digit[1-9]$/.test(e.code)) { hands.slot(Number(e.code[5]) - 1); return; }
+    switch (e.code) {
+      case 'Enter': if (!button) { e.preventDefault(); hands.act(e.shiftKey); } break;
+      case 'KeyM': s.open({ kind: 'rooms' }); break;
+      case 'KeyQ': hands.swap(); break;
       case 'KeyF': if (s.sel?.kind === 'thing' || s.sel?.kind === 'opening') hands.flip(); else hands.relay(); break;
       case 'KeyC': hands.copy(); break;
-      case 'KeyX': case 'Delete': case 'Backspace': hands.remove(); break;
+      case 'KeyG': case 'Delete': case 'Backspace': hands.remove(); break;
       case 'Escape': if (s.list && !s.tool && !s.sel) useStore.setState({ list: false }); else hands.cancel(); break;
     }
   };
-  const up = (e: KeyboardEvent) => { world.press(e.code, false); if (ARROW_WALK[e.code]) world.press(ARROW_WALK[e.code], false); };
+  const up = (e: KeyboardEvent) => { world.press(e.code, false); if (e.code === 'Tab' && peek) { peek = false; useStore.setState({ list: false }); } };
   const away = () => world.letGo();
   addEventListener('keydown', down); addEventListener('keyup', up); addEventListener('blur', away);
   const off = useStore.subscribe((s, was) => { if (s.dialogs.length && !was.dialogs.length) away(); });

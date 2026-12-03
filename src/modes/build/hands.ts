@@ -1,7 +1,7 @@
 import { affected, categoriesFor, chosenOn, cover, coverOf, newThing, put } from '../../model/apply';
 import { SAMPLES } from '../../data/samples';
 import { newId } from '../../io/schema';
-import { CATEGORIES, categoryDef, categoryRank, fits, RAISED_BAR } from '../../model/categories';
+import { CATEGORIES, categoryDef, categoryRank, fits, RAISED_BAR, type CategoryGroup } from '../../model/categories';
 import { canFlip, canTurn, flipThing, measures, measuresIn, movedTo, moveWall, nameOf, OPENING_NAMES, OPENING_SIZE, placeAt, placeOpening, placeWall, removeWall, turnThing } from '../../model/place';
 import { faces, isFlat, wallLine } from '../../model/structure';
 import { layoutChoices } from '../../textures/pattern';
@@ -20,6 +20,16 @@ interface Pending { project: Project; problem?: string; on?: Target }
 /** Something the pointer is doing while it is down. */
 interface Press { id: number; x0: number; y0: number; x: number; y: number; moved: boolean; what: 'look' | 'carry' | 'pan' | 'orbit'; drop?: boolean; target?: Target }
 
+/** The buttons along the bottom, which are also the number keys. */
+export const MENU: CategoryGroup[] = ['Surfaces', 'Furniture', 'Bath', 'Kitchen & laundry', 'Lighting & air', 'Doors & windows', 'Other'];
+export const ADDS = ['door', 'slider', 'closet', 'window', 'cased', 'wall'] as const;
+/** The kinds of product in a group that you can put somewhere, and any of your own. */
+export function kindsIn(p: Project, group: CategoryGroup | null): string[] {
+  const own = group === 'Other' ? [...new Set(p.catalog.map((o) => o.category))].filter((c) => !CATEGORIES.some((d) => d.name === c)) : [];
+  return [...CATEGORIES.filter((c) => c.group === group && c.kind !== 'opening' && c.kind !== 'top').map((c) => c.name).sort((a, b) => categoryRank(a) - categoryRank(b)), ...own];
+}
+const optionOf = (t: Tool | null) => (t?.kind === 'thing' ? t.thing.category + t.thing.optionId : t?.kind === 'brush' ? t.category + t.optionId : t?.kind === 'opening' ? t.opening.kind : undefined);
+
 export class Hands {
   private pending?: Pending;
   /** Where the tool is aimed, in page pixels. */
@@ -32,6 +42,13 @@ export class Hands {
   private off: (() => void)[] = [];
   /** Looking around with the mouse alone, aiming at the middle of the screen. */
   locked = false;
+  /** Take the mouse again when whatever needed it is put away. */
+  private back = false;
+  /** Times the browser wouldn't hand over the mouse. After a few, you drag to look instead. */
+  private refused = 0;
+  private clicked = 0;
+  /** What was in hand before this. */
+  private last: Tool | null = null;
 
   constructor(private world: World, private problem: (text: string | undefined) => void) {
     const c = world.canvas, on = <K extends keyof HTMLElementEventMap>(t: K, f: (e: HTMLElementEventMap[K]) => void, o?: AddEventListenerOptions) => { c.addEventListener(t, f, o); this.off.push(() => c.removeEventListener(t, f)); };
@@ -40,9 +57,21 @@ export class Hands {
     on('pointerleave', () => { if (!this.presses.size && !this.locked) { this.hover = undefined; this.remark(); } });
     on('wheel', this.wheel, { passive: false });
     on('contextmenu', (e) => e.preventDefault());
-    const lock = () => { this.locked = document.pointerLockElement === c; if (this.locked) this.aim = this.center(); this.see(); this.lockChanged?.(this.locked); };
-    document.addEventListener('pointerlockchange', lock);
-    this.off.push(() => document.removeEventListener('pointerlockchange', lock), useStore.subscribe((s, was) => {
+    const lock = () => {
+      this.locked = world.captured = document.pointerLockElement === c;
+      this.hover = undefined;
+      if (this.locked) { this.refused = -1; this.back = false; this.aim = this.center(); (document.activeElement as HTMLElement | null)?.blur?.(); } else world.letGo();
+      this.viewed();
+      this.lockChanged?.(this.locked);
+    };
+    const refuse = () => { if (this.refused >= 0) this.refused++; }, click = (e: PointerEvent) => { if (e.pointerType === 'mouse') this.clicked = Date.now(); };
+    // Ctrl + W closes a tab, and no page can stop that. While you crouch, the browser asks first.
+    const stay = (e: BeforeUnloadEvent) => { if (this.locked && world.crouching) e.preventDefault(); };
+    document.addEventListener('pointerlockchange', lock); document.addEventListener('pointerlockerror', refuse); addEventListener('pointerdown', click, true); addEventListener('beforeunload', stay);
+    /** Something on the screen needs the mouse. */
+    const busy = (s: ReturnType<typeof S>) => !!s.dialogs.length || s.sunOpen || s.view === 'over';
+    this.off.push(() => { document.removeEventListener('pointerlockchange', lock); document.removeEventListener('pointerlockerror', refuse); removeEventListener('pointerdown', click, true); removeEventListener('beforeunload', stay); }, useStore.subscribe((s, was) => {
+      if (busy(s) && !busy(was) && this.locked) { this.back = true; document.exitPointerLock(); } else if (!busy(s) && busy(was) && this.back) { this.back = false; this.lock(); }
       if (s.tool !== was.tool) this.took(was.tool);
       if (s.mode !== was.mode) this.hover = undefined;
       if (s.project !== was.project || s.textures !== was.textures || s.tool !== was.tool || s.sel !== was.sel || s.scope !== was.scope || s.category !== was.category || s.mode !== was.mode || s.shared !== was.shared) this.see();
@@ -50,6 +79,9 @@ export class Hands {
     this.see();
   }
   lockChanged?: (on: boolean) => void;
+  /** There is a door you could open. */
+  doorChanged?: (near: boolean) => void;
+  private nearDoor = false;
 
   stop() { this.off.forEach((f) => f()); if (this.locked) document.exitPointerLock(); }
 
@@ -59,10 +91,24 @@ export class Hands {
   /* ---------- What you see ---------- */
 
   private took(was: Tool | null) {
-    const t = S().tool;
+    const t = S().tool, own = (x: Tool | null) => !!x && x.kind !== 'slide' && !('from' in x && x.from);
+    if (own(was) && (was!.kind !== t?.kind || optionOf(was) !== optionOf(t))) this.last = was;
+    // You picked something from the bar with the mouse, so now you aim with it.
+    if (t && !was && !this.locked && Date.now() - this.clicked < 800) this.lock();
     if (!t) { this.problem(undefined); this.world.measure([]); this.grip = { x: 0, y: 0, z: 0 }; return; }
     if (was?.kind !== t.kind && !this.presses.size && !(matchMedia('(hover: hover)').matches && this.aim)) this.aim = this.center();
   }
+
+  /** You moved, or looked somewhere else. */
+  viewed = () => {
+    if (this.locked) {
+      const m = this.center(), hit = this.world.at(m.x, m.y);
+      this.hover = this.live && !S().tool && hit?.target ? JSON.stringify(hit.target) : undefined;
+      this.near(!!this.world.door(hit));
+    } else this.near(false);
+    this.see();
+  };
+  private near(door: boolean) { if (door !== this.nearDoor) { this.nearDoor = door; this.doorChanged?.(door); } }
 
   /** Work out what the tool would do where it is aimed, and show it. */
   see = () => {
@@ -240,8 +286,52 @@ export class Hands {
     } else if (s.tool) { this.grip = { x: this.grip.x + dx, y: this.grip.y + dy, z: this.grip.z }; this.see(); }
   }
 
-  /** Aim with the middle of the screen, so the mouse only looks around. */
-  lock() { if (this.locked) document.exitPointerLock(); else void Promise.resolve(this.world.canvas.requestPointerLock()).catch(() => {}); }
+  /** True where a click takes the mouse, and false where you drag to look: from above, and where the browser won't allow it. */
+  private get takes() { return S().view === 'walk' && this.refused < 3 && 'requestPointerLock' in this.world.canvas; }
+
+  /** Aim with the middle of the screen, so the mouse only looks around. Straight from the mouse, without the speeding up Windows does. */
+  lock() {
+    if (this.locked || !this.takes) return;
+    const c = this.world.canvas, ask = async (o?: PointerLockOptions) => { await c.requestPointerLock(o); };
+    void ask({ unadjustedMovement: true }).catch((e: DOMException) => (e.name === 'NotSupportedError' ? ask() : undefined)).catch(() => {});
+  }
+
+  /** Open or shut the door in front of you, or pick up what you are looking at. */
+  grab() {
+    const s = S(), m = this.center(), hit = this.world.at(m.x, m.y), door = this.world.door(hit), t = hit?.target;
+    if (door) { this.world.use(door); return; }
+    if (!this.live || s.tool || t?.kind !== 'thing') return;
+    if (JSON.stringify(t) !== JSON.stringify(s.sel)) this.choose(t);
+    this.pickUp(m);
+  }
+
+  /** Back to what was in your hand before. */
+  swap() {
+    const s = S(), t = this.last;
+    if (!this.live || !t) return;
+    this.grip = { x: 0, y: 0, z: 0 };
+    if (t.kind === 'brush') s.setCategory(t.category); else if (t.kind === 'thing') s.setCategory(t.thing.category);
+    s.hold(t.kind === 'thing' ? { ...t, thing: { ...t.thing, id: newId('t') } } : t.kind === 'opening' ? { ...t, opening: { ...t.opening, id: newId('o') } } : t.kind === 'wall' ? { ...t, wall: { ...t.wall, id: newId('wall') } } : t);
+  }
+
+  /** The number keys press the buttons along the bottom. The same one again goes on to the next kind. */
+  slot(n: number) {
+    const s = S();
+    if (s.sel) {
+      const kinds = categoriesFor(s.project, s.sel);
+      if (kinds.length > 1) { if (kinds[n]) s.setCategory(kinds[n]); return; }
+      s.select(null);
+    }
+    const group = MENU[n], t = s.tool;
+    if (!group) return;
+    const adds: readonly string[] = group === 'Doors & windows' ? ADDS : [], all = [...adds, ...kindsIn(s.project, group)];
+    const now = s.group !== group ? -1 : all.indexOf(t?.kind === 'opening' ? t.opening.kind : t?.kind === 'wall' ? 'wall' : s.category ?? ''), next = all[(now + 1) % all.length] ?? 'Other';
+    s.hold(null); s.setGroup(group);
+    if (adds.includes(next)) { this.add(next as (typeof ADDS)[number]); return; }
+    s.setCategory(next);
+    const first = Hands.options(s.project, next).find((o) => o);
+    if (first && categoryDef(next).kind !== 'item') this.use(next, first);
+  }
 
   /** Swap the selection for a copy in your hand. */
   copy() {
@@ -347,7 +437,8 @@ export class Hands {
   private down = (e: PointerEvent) => {
     const c = this.world.canvas, s = S();
     (document.activeElement as HTMLElement | null)?.blur?.();
-    if (this.locked) { if (e.button === 0) { const m = this.center(); this.tap(m.x, m.y, { shiftKey: e.shiftKey, altKey: e.altKey, touch: false }); } else if (e.button === 2) this.cancel(); return; }
+    if (this.locked && e.pointerType === 'mouse') { if (e.button === 0) { const m = this.center(); this.tap(m.x, m.y, { shiftKey: e.shiftKey, altKey: e.altKey, touch: false }); } else if (e.button === 2) this.cancel(); return; }
+    if (e.pointerType === 'mouse' && this.takes) { this.lock(); return; }
     c.setPointerCapture(e.pointerId);
     const over = this.world.view === 'over', p: Press = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, moved: false, what: over ? (e.button === 2 ? 'orbit' : 'pan') : 'look' };
     if (this.live && e.button === 0 && !this.presses.size) {
@@ -371,10 +462,11 @@ export class Hands {
 
   private move = (e: PointerEvent) => {
     const { world } = this;
-    if (this.locked) { world.look(e.movementX, e.movementY, 1.1); return; }
+    if (this.locked && e.pointerType === 'mouse') { world.aim(e.movementX, e.movementY, S().sensitivity); return; }
     const p = this.presses.get(e.pointerId);
     if (!p) {
       if (e.pointerType !== 'mouse') return;
+      if (this.takes) { world.canvas.style.cursor = 'crosshair'; return; }
       this.aim = { x: e.clientX, y: e.clientY };
       if (!this.live) return;
       if (S().tool) { this.grip = { x: 0, y: 0, z: 0 }; this.see(); return; }
@@ -421,10 +513,11 @@ export class Hands {
   private wheelled = 0;
   private wheel = (e: WheelEvent) => {
     e.preventDefault();
-    const s = S(), d = Math.sign(e.deltaY);
-    if (s.tool && s.tool.kind !== 'brush' && s.tool.kind !== 'slide') { if (Date.now() - this.wheelled > 50) { this.wheelled = Date.now(); this.turn(d * 15); } return; }
+    // With Shift, some browsers scroll sideways.
+    const s = S(), d = Math.sign(e.deltaY || e.deltaX);
+    if (e.shiftKey && s.tool && s.tool.kind !== 'brush' && s.tool.kind !== 'slide') { if (Date.now() - this.wheelled > 50) { this.wheelled = Date.now(); this.turn(d * 15); } return; }
     if (this.world.view === 'over') { this.world.zoom(Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.0022), e.clientX, e.clientY); return; }
-    if (this.live && (s.sel || s.tool) && Date.now() - this.wheelled > 110) { this.wheelled = Date.now(); this.cycle(d); }
+    if (this.live && Date.now() - this.wheelled > 110) { this.wheelled = Date.now(); this.cycle(d); }
   };
 
   /* ---------- The product strip ---------- */
@@ -451,30 +544,19 @@ export class Hands {
     if (s.sel && categoriesFor(s.project, s.sel).includes(category)) { const next = put(s.project, s.sel, s.scope, category, option?.id ?? null); if (next) s.edit(() => next, `use-${JSON.stringify(s.sel)}`); return; }
     if (kind !== 'object') { s.hold({ kind: 'brush', category, optionId: option?.id ?? null }); return; }
     this.grip = { x: 0, y: 0, z: 0 };
-    const held = s.tool?.kind === 'thing' && !s.tool.from && fits(s.tool.thing.category, category) ? s.tool : undefined;
-    s.hold({ kind: 'thing', thing: held ? { ...held.thing, optionId: option?.id ?? null } : newThing(category, option?.id ?? null, newId('t')), turned: held?.turned });
+    const held = s.tool?.kind === 'thing' && fits(s.tool.thing.category, category) ? s.tool : undefined;
+    s.hold({ kind: 'thing', thing: held ? { ...held.thing, optionId: option?.id ?? null } : newThing(category, option?.id ?? null, newId('t')), turned: held?.turned, ...(held?.from ? { from: held.from } : {}) });
   }
 
   /** Step through the products for whatever is selected or in hand. */
   cycle(by: number) {
-    const s = S(), category = s.category;
+    const s = S(), t = s.tool, category = t?.kind === 'thing' && t.from ? t.thing.category : s.category;
     if (!category) return;
-    const list = Hands.options(s.project, category), t = s.tool, now = t ? (t.kind === 'thing' ? t.thing.optionId : t.kind === 'brush' ? t.optionId : null) : s.sel ? chosenOn(s.project, s.sel, category) : null;
+    const list = Hands.options(s.project, category), now = t ? (t.kind === 'thing' ? t.thing.optionId : t.kind === 'brush' ? t.optionId : null) : s.sel ? chosenOn(s.project, s.sel, category) : null;
     if (!list.length || categoryDef(category).kind === 'item' || (t && t.kind !== 'thing' && t.kind !== 'brush')) return;
     if (!t && !s.sel) { this.use(category, list.find((o) => o) ?? null); return; }
     const i = list.findIndex((o) => (o?.id ?? null) === now);
     this.use(category, list[(i + by + list.length) % list.length]);
-  }
-
-  /** Step through the kinds of product: the ones that fit the selection, or all of them. */
-  step(by: number) {
-    const s = S(), t = s.tool;
-    if (t && (t.kind === 'slide' || t.kind === 'wall' || t.kind === 'opening' || (t.kind === 'thing' && t.from))) return;
-    const all = s.sel ? categoriesFor(s.project, s.sel) : CATEGORIES.filter((c) => c.kind === 'surface' || c.kind === 'trim' || c.kind === 'object').map((c) => c.name).sort((a, b) => categoryRank(a) - categoryRank(b));
-    const i = all.indexOf(s.category ?? ''), next = all[i < 0 ? (by > 0 ? 0 : all.length - 1) : (i + by + all.length) % all.length];
-    if (!next) return;
-    s.setCategory(next);
-    if (t) { s.hold(null); this.cycle(1); }
   }
 
   add(kind: OpeningKind | 'wall') {
