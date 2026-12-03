@@ -3,9 +3,10 @@
  * so a unit is three quarters of an inch.
  */
 const UNIT = 0.75;
-/** Eyes are 64 units up, or 66 in. here, and 46 when you crouch. */
-export const EYE = 66;
-export const CROUCH = EYE * (46 / 64);
+/** How high your eyes are, in inches. */
+export const EYE = { start: 57, least: 36, most: 76 };
+/** A crouch takes them from 64 units to 46. */
+const CROUCH = 46 / 64;
 const RUN = 250 * UNIT, WALK = 0.52, DUCK = 0.34, ACCELERATE = 5.5, FRICTION = 5.2, STOP = 80 * UNIT;
 const AIR = 12, AIR_MOST = 30 * UNIT, JUMP = 301.99 * UNIT, GRAVITY = 800 * UNIT, DUCK_SECS = 0.2;
 /** How far the top of your head is above your eyes. */
@@ -21,11 +22,12 @@ export interface Body { vx: number; vy: number; up: number; vz: number; duck: nu
 export const standing = (): Body => ({ vx: 0, vy: 0, up: 0, vz: 0, duck: 0 });
 export interface Wish { x: number; y: number; walk: boolean; duck: boolean; jump: boolean }
 
-export const eyeOf = (b: Body) => EYE + (CROUCH - EYE) * b.duck + b.up;
+const level = (eye: number, duck: number) => eye * (1 + (CROUCH - 1) * duck);
+export const eyeOf = (b: Body, eye: number) => level(eye, b.duck) + b.up;
 export const still = (b: Body, w: Wish) => !b.vx && !b.vy && !b.up && !b.vz && !w.x && !w.y && !w.jump && b.duck === Number(w.duck);
 
 /** One short step in time. `x` and `y` of the wish point where you want to go on the plan, or are both 0. `roof` is the ceiling above you. */
-export function stride(b: Body, w: Wish, dt: number, roof = Infinity): Body {
+export function stride(b: Body, w: Wish, dt: number, eye: number, roof = Infinity): Body {
   let { vx, vy, up, vz } = b;
   const duck = w.duck ? Math.min(1, b.duck + dt / DUCK_SECS) : Math.max(0, b.duck - dt / DUCK_SECS);
   if (w.jump && !up) vz = JUMP;
@@ -42,7 +44,7 @@ export function stride(b: Body, w: Wish, dt: number, roof = Infinity): Body {
   if (!ground) {
     vz -= GRAVITY * dt;
     up += vz * dt;
-    const top = Math.max(0, roof - CROWN - (EYE + (CROUCH - EYE) * duck));
+    const top = Math.max(0, roof - CROWN - level(eye, duck));
     if (up > top) { up = top; vz = Math.min(0, vz); }
     if (up <= 0) { up = 0; vz = 0; }
   }

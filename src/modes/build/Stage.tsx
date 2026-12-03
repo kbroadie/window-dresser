@@ -23,7 +23,7 @@ export default function Stage() {
   const [turned, setTurned] = useState<number>(useStore.getState().turn);
   const [locked, setLocked] = useState(false), [door, setDoor] = useState(false);
   const mode = useStore((s) => s.mode), view = useStore((s) => s.view), goto = useStore((s) => s.goto), shared = useStore((s) => s.shared), list = useStore((s) => s.list);
-  const doors = useStore((s) => s.doors), shade = useStore((s) => s.shade), sun = useStore((s) => s.sun);
+  const doors = useStore((s) => s.doors), shade = useStore((s) => s.shade), sun = useStore((s) => s.sun), eye = useStore((s) => s.eye);
   const build = mode === 'build' && !shared;
 
   useEffect(() => {
@@ -49,6 +49,7 @@ export default function Stage() {
 
   useEffect(() => { rig?.world.setView(view); }, [rig, view]);
   useEffect(() => { rig?.world.setDoors(doors); }, [rig, doors]);
+  useEffect(() => { rig?.world.setEye(eye); }, [rig, eye]);
   useEffect(() => { rig?.world.setLight(sun, shade); }, [rig, sun, shade]);
   useEffect(() => { if (rig && goto && goto.key > been) { been = goto.key; rig.world.goto(goto.roomId); } }, [rig, goto]);
   useEffect(() => (rig ? keyboard(rig) : undefined), [rig]);

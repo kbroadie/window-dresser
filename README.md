@@ -76,7 +76,7 @@ A new project starts from [`src/data/seed.json`](src/data/seed.json) and the hou
 | Take the roof off | The layers button, or V | The layers button |
 | From above | Drag to move, right-drag to tilt, scroll to zoom | Drag to move, pinch to zoom, twist to turn |
 
-The mouse and keyboard work as they do in Counter-Strike, with the same speeds and the same sensitivity scale. The keyboard button lists every key and has the sensitivity. Your eyes are 66 in. up.
+The mouse and keyboard work as they do in Counter-Strike, with the same speeds and the same sensitivity scale. The keyboard button lists every key and has the sensitivity. Your eyes are 57 in. up, and **Settings > Eye height** changes that.
 
 Browsers close the tab on Ctrl + W, which is also crouching and running forward. In full screen, Chrome and Edge leave those keys to the app. Otherwise the browser asks before closing.
 

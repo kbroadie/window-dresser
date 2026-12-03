@@ -77,6 +77,7 @@ export class World {
   stick = { x: 0, y: 0 };
   private glide = { x: 0, y: 0 };
   private body = standing();
+  private eye = EYE.start;
   /** Time that hasn't been walked yet. */
   private owed = 0;
   private jump = false;
@@ -154,6 +155,8 @@ export class World {
   /* ---------- Light ---------- */
 
   /** Put the sun where it is at a time in Palm Springs, or light everything evenly. */
+  setEye(inches: number) { this.eye = inches; this.changed(); }
+
   setLight(at: string, shade: boolean) {
     if (at === this.lit.at && shade === this.lit.shade) return;
     this.lit = { at, shade };
@@ -488,7 +491,7 @@ export class World {
     const dx = at[0] - this.walk.x, dy = at[1] - this.walk.y, d = Math.max(1, Math.hypot(dx, dy));
     this.start(0.4);
     this.walk.yaw = near(this.walk.yaw, Math.atan2(dx, -dy));
-    this.walk.pitch = clamp(Math.atan2(at[2] - EYE, d), -1, 0.8);
+    this.walk.pitch = clamp(Math.atan2(at[2] - this.eye, d), -1, 0.8);
     this.changed();
   }
 
@@ -572,11 +575,11 @@ export class World {
     this.owed += dt;
     while (this.owed >= tick) {
       this.owed -= tick;
-      this.body = stride(this.body, { ...wish, jump: this.jump }, tick, this.headroom(w.x, w.y));
+      this.body = stride(this.body, { ...wish, jump: this.jump }, tick, this.eye, this.headroom(w.x, w.y));
       this.jump = false;
       const b = this.body;
       if (!b.vx && !b.vy) continue;
-      const head = eyeOf(b) + CROWN, to: [number, number] = [clamp(w.x + b.vx * tick, -600, 1500), clamp(w.y + b.vy * tick, -700, 1100)];
+      const head = eyeOf(b, this.eye) + CROWN, to: [number, number] = [clamp(w.x + b.vx * tick, -600, 1500), clamp(w.y + b.vy * tick, -700, 1100)];
       const [x, y] = walkTo(b.up ? [...walls, ...this.overhead.filter((s) => head > s.z0)] : walls, [w.x, w.y], to);
       // You slide along whatever you walk into.
       if (Math.abs(x - to[0]) > 0.001) b.vx = clamp((x - w.x) / tick, -Math.abs(b.vx), Math.abs(b.vx));
@@ -618,7 +621,7 @@ export class World {
   private place(dt: number) {
     const { camera } = this, tall = camera.aspect < 0.8, w = this.walk, o = this.over;
     const want = new THREE.Vector3(), quat = new THREE.Quaternion(), fov = this.view === 'walk' ? (tall ? 80 : camera.aspect < 1.3 ? 72 : 66) : 42;
-    if (this.view === 'walk') { want.set(w.x, eyeOf(this.body), w.y); quat.setFromEuler(new THREE.Euler(w.pitch, -w.yaw, 0, 'YXZ')); }
+    if (this.view === 'walk') { want.set(w.x, eyeOf(this.body, this.eye), w.y); quat.setFromEuler(new THREE.Euler(w.pitch, -w.yaw, 0, 'YXZ')); }
     else {
       const flat = Math.cos(o.pitch) * o.dist;
       want.set(o.x - Math.sin(o.yaw) * flat, Math.sin(o.pitch) * o.dist, o.y + Math.cos(o.yaw) * flat);

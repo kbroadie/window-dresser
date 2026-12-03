@@ -152,7 +152,7 @@ export function KeysDialog({ onClose }: { onClose: () => void }) {
   const list = (rows: [string, string][]) => <dl className="keys">{rows.map(([k, v]) => <div key={k + v}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>;
   return (
     <Dialog title="Controls" onClose={onClose}>
-      <label className="sensitivity"><span className="field-label">Mouse sensitivity</span><input type="range" min={SENSITIVITY.least} max={SENSITIVITY.most} step={0.05} value={sensitivity} onChange={(e) => setSensitivity(Number(e.target.value))} /><output>{sensitivity.toFixed(2)}</output></label>
+      <label className="slide"><span className="field-label">Mouse sensitivity</span><input type="range" min={SENSITIVITY.least} max={SENSITIVITY.most} step={0.05} value={sensitivity} onChange={(e) => setSensitivity(Number(e.target.value))} /><output>{sensitivity.toFixed(2)}</output></label>
       <p className="note">The same scale as Counter-Strike, so use your number from there. In full screen, Ctrl + W crouches and runs instead of closing the tab.</p>
       <h3>Getting around</h3>{list(MOVES)}
       {build && <><h3>Building</h3>{list(BUILDS)}</>}
