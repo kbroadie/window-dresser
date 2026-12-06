@@ -6,7 +6,7 @@ import { alongOf, elevOf, frontOf, middle, mountOf, roomOf, shapeOf, thingSize, 
 import { pace, paced, SIZES } from '../model/pace';
 import { EYE, FIELD, SPEEDS, turnBy, upright } from '../model/legs';
 import { walkSolids, walkTo, type Aim, type Measure } from '../model/place';
-import { ceilingAt, faces, formatIn, inShape, isFlat, middleOf, roomAt, roofAt, shapeBox, wallBox, wallLine, type Solid } from '../model/structure';
+import { ceilingAt, faces, floorCells, formatIn, inShape, isFlat, middleOf, roomAt, roofAt, shapeBox, wallBox, wallLine, type Box, type Face, type Solid } from '../model/structure';
 import { NORTH, ROOFS } from '../data/house';
 import { moonAt } from '../model/moon';
 import { clockAt, moment, sunAt, toSun } from '../model/sun';
@@ -110,6 +110,15 @@ export class World {
   walk: Pose = { x: 150, y: 290, yaw: 0.9, pitch: -0.06 };
   private over = { x: 330, y: 190, dist: 900, yaw: 0, pitch: 1.12 };
   view: 'walk' | 'over' = 'walk';
+  /** One room on its own, looked down into from outside it, or null for the whole house. */
+  iso: string | null = null;
+  private isoKey = '';
+  private isoBox: Box = { x0: 0, x1: 0, y0: 0, y1: 0 };
+  /** How far away the whole room just fits on the screen. */
+  private fit = 400;
+  /** How much of the bottom of the screen is covered, so the room sits in the middle of what is left. */
+  private inset = 0;
+  private backdrop = new THREE.Color();
   /** How far into a move between two views. */
   private fly?: { from: THREE.Vector3; quat: THREE.Quaternion; fov: number; t: number; secs: number };
   private turnTo?: number;
@@ -383,7 +392,7 @@ export class World {
     this.textures = textures;
     const built = this.house.update(p, this.lookup, textures, changed);
     if (this.framed) this.framing.build(p, this.house.lights);
-    if (was?.things !== p.things || built || changed) { this.furnish(p); this.solids = walkSolids(p, this.lookup); }
+    if (was?.things !== p.things || built || changed) { this.furnish(p); this.solids = walkSolids(p, this.lookup); this.isoKey = ''; }
     if (built) { this.trace(); this.light(); }
     // Wait until whatever is being moved stays put.
     this.due = performance.now() + (was ? 300 : 1);
@@ -514,7 +523,8 @@ export class World {
     this.ray.setFromCamera(this.ndc(x, y), this.camera);
     const from: THREE.Object3D[] = [...this.house.group.children.filter((c) => c.visible)];
     if (things) from.push(this.thingGroup);
-    return this.ray.intersectObjects(from, true).flatMap((hit) => {
+    const shown = (o: THREE.Object3D | null) => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
+    return this.ray.intersectObjects(from, true).filter((hit) => shown(hit.object)).flatMap((hit) => {
       let o: THREE.Object3D | null = hit.object;
       while (o && !o.userData.target) o = o.parent;
       const target = o?.userData.target as Target | undefined;
@@ -620,23 +630,24 @@ export class World {
   pan(x0: number, y0: number, x1: number, y1: number) {
     const a = this.ground(x0, y0), b = this.ground(x1, y1);
     if (!a || !b) return;
-    this.over.x = clamp(this.over.x + a.x - b.x, -100, 1040);
-    this.over.y = clamp(this.over.y + a.z - b.z, -100, 500);
+    const q = this.iso ? this.isoBox : { x0: -100, x1: 1040, y0: -100, y1: 500 };
+    this.over.x = clamp(this.over.x + a.x - b.x, q.x0, q.x1);
+    this.over.y = clamp(this.over.y + a.z - b.z, q.y0, q.y1);
     this.changed();
   }
 
   zoom(by: number, x: number, y: number) {
     const a = this.ground(x, y), was = this.over.dist;
-    this.over.dist = clamp(this.over.dist * by, 130, 1900);
-    const k = 1 - this.over.dist / was;
-    if (a) { this.over.x += (a.x - this.over.x) * k; this.over.y += (a.z - this.over.y) * k; }
+    this.over.dist = this.iso ? clamp(this.over.dist * by, this.fit * 0.4, this.fit * 1.6) : clamp(this.over.dist * by, 130, 1900);
+    const k = 1 - this.over.dist / was, q = this.iso ? this.isoBox : { x0: -Infinity, x1: Infinity, y0: -Infinity, y1: Infinity };
+    if (a) { this.over.x = clamp(this.over.x + (a.x - this.over.x) * k, q.x0, q.x1); this.over.y = clamp(this.over.y + (a.z - this.over.y) * k, q.y0, q.y1); }
     this.changed();
   }
 
   orbit(yaw: number, pitch: number) {
     this.turnTo = undefined;
     this.over.yaw += yaw;
-    this.over.pitch = clamp(this.over.pitch + pitch, 0.5, 1.5);
+    this.over.pitch = clamp(this.over.pitch + pitch, this.iso ? 0.42 : 0.5, 1.5);
     this.on.turned((-this.over.yaw * 180) / Math.PI);
     this.changed();
   }
@@ -716,6 +727,61 @@ export class World {
 
   setDoors(open: boolean) { this.house.hold(open); this.redraw(); }
 
+  /**
+   * Look down into one room from outside it, with the ceiling off and only the walls facing you, so no wall is ever in
+   * the way. The camera keeps turning the way it was, and frames the whole room. Null brings back the whole house.
+   */
+  focus(roomId: string | null, yaw?: number) {
+    const p = this.project, r = roomId ? p?.rooms.find((q) => q.id === roomId) : undefined;
+    if (!p || !r?.shape.length) {
+      if (this.iso) { this.iso = null; this.isoKey = ''; this.house.isolate(null, null, []); this.showThings([]); this.sky.mesh.visible = true; this.scene.background = null; this.lens.setSkip(null); this.cast(); this.light(); this.redraw(); }
+      return;
+    }
+    const cells = floorCells(p, r), b = cells.length ? { x0: Math.min(...cells.map((c) => c.x0)), x1: Math.max(...cells.map((c) => c.x1)), y0: Math.min(...cells.map((c) => c.y0)), y1: Math.max(...cells.map((c) => c.y1)) } : shapeBox(r.shape);
+    const cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2;
+    this.reach = Math.hypot(b.x1 - b.x0, b.y1 - b.y0) / 2 + 10;
+    this.fit = this.fitting();
+    this.isoBox = { x0: b.x0, x1: b.x1, y0: b.y0, y1: b.y1 };
+    this.start(0.55);
+    if (this.view !== 'over') { this.view = 'over'; this.letGo(); this.stand(); }
+    Object.assign(this.over, { x: cx, y: cy, dist: this.fit, pitch: clamp(this.over.pitch, 0.75, 1.1), ...(yaw === undefined ? {} : { yaw }) });
+    this.above = [cx, cy];
+    this.iso = r.id; this.isoKey = '';
+    // A plain backdrop instead of the sky, so the room is all there is to look at.
+    this.sky.mesh.visible = false;
+    this.scene.background = this.backdrop.setHSL(150 / 360, 0.05, matchMedia('(prefers-color-scheme: dark)').matches && document.documentElement.dataset.theme !== 'light' ? 0.16 : 0.84, THREE.SRGBColorSpace);
+    this.lens.setSkip(this.backdrop);
+    this.light();
+    this.changed();
+  }
+
+  private reach = 200;
+  /** How far back the whole room fits in what is left of the screen. Whichever way it is narrower decides. */
+  private fitting() {
+    const w = this.host.clientWidth || 1, h = this.host.clientHeight || 1, k = Math.min(this.inset, h * 0.6), t = Math.tan((42 * Math.PI) / 360);
+    const half = Math.min(Math.atan((t * (h - k)) / (h + k)), Math.atan((t * w) / (h + k)));
+    return clamp((this.reach / Math.sin(half)) * 1.04, 200, 1800);
+  }
+
+  /** Frame the room again, as it was when you came in. */
+  refit() { if (!this.iso) return; this.start(0.45); Object.assign(this.over, { x: (this.isoBox.x0 + this.isoBox.x1) / 2, y: (this.isoBox.y0 + this.isoBox.y1) / 2, dist: this.fit, pitch: 0.95 }); this.changed(); }
+
+  /** In one room, only what stands in it, and nothing hung on a wall that is left out or on the ceiling, which is off. */
+  private showThings(hidden: Face[]) {
+    const p = this.project;
+    if (!p) return;
+    const roomOfIt = new Map<string, string>();
+    for (const b of this.things.values()) {
+      if (!this.iso) { b.node.visible = true; continue; }
+      const t = b.thing, host = t.on ? p.things.find((q) => q.id === t.on) : undefined, base = host ?? t;
+      let room = roomOfIt.get(base.id);
+      if (!room) { room = roomOf(p, base, this.lookup); roomOfIt.set(base.id, room); }
+      const hung = mountOf(t) === 'wall' || mountOf(base) === 'wall';
+      const onHidden = hung && hidden.some((f) => { const along = isFlat(f.wall) ? t.x : t.y, across = isFlat(f.wall) ? t.y : t.x; return Math.abs(across - f.at) < 16 && f.strips.some((q) => along >= q.c0 - 2 && along <= q.c1 + 2); });
+      b.node.visible = room === this.iso && mountOf(t) !== 'ceiling' && !onHidden;
+    }
+  }
+
   /** Go to the best place to see a room from. */
   goto(roomId: string) {
     const p = this.project, r = p?.rooms.find((q) => q.id === roomId);
@@ -767,7 +833,7 @@ export class World {
   private settle?: ReturnType<typeof setTimeout>;
   private changed() {
     this.redraw();
-    const at = this.view === 'walk' || Math.hypot(this.over.x - this.above[0], this.over.y - this.above[1]) < 40 ? this.walk : this.over, id = this.project && (roomAt(this.project.rooms, at.x, at.y)?.id ?? 'outside');
+    const at = this.view === 'walk' || Math.hypot(this.over.x - this.above[0], this.over.y - this.above[1]) < 40 ? this.walk : this.over, id = this.iso ?? (this.project && (roomAt(this.project.rooms, at.x, at.y)?.id ?? 'outside'));
     if (id && id !== this.roomId) { this.roomId = id; this.on.room(id); }
     clearTimeout(this.settle);
     this.settle = setTimeout(() => this.on.moved({ ...this.walk }), 400);
@@ -831,7 +897,11 @@ export class World {
     }
     camera.position.copy(want); camera.quaternion.copy(quat);
     if (camera.fov !== f) { camera.fov = f; camera.updateProjectionMatrix(); }
-    const above = camera.position.y > 96 && (this.view === 'over' || !!this.fly);
+    const above = (camera.position.y > 96 && (this.view === 'over' || !!this.fly)) || !!this.iso;
+    if (this.iso && this.project) {
+      const hidden = this.house.isolate(this.iso, { x: camera.position.x, z: camera.position.z }, this.project.openings), key = hidden.map((f) => f.room + f.id).join();
+      if (key !== this.isoKey) { this.isoKey = key; this.showThings(hidden); this.cast(); }
+    }
     if (this.house.lid.visible === (above || this.framed)) {
       this.house.lid.visible = !above && !this.framed;
       this.light(); this.inside.cast();
@@ -881,8 +951,8 @@ export class World {
     this.balance(this.drawn ? dt : 99);
     this.lens.draw(this.scene, this.camera);
     // The first picture, and the first one after a jump, is exposed right away.
-    if (!this.drawn && !this.lens.even) { for (let i = 0; i < 2; i++) { this.lens.stops = this.wants = this.lens.meterNow(); this.lens.draw(this.scene, this.camera); } }
-    else this.lens.meter((stops) => { if (Math.abs(stops - this.wants) < 0.04 || this.stopped) return; this.wants = stops; });
+    if (!this.drawn && !this.lens.even) { for (let i = 0; i < 2; i++) { const s = this.lens.meterNow(); if (Number.isFinite(s)) this.lens.stops = this.wants = s; this.lens.draw(this.scene, this.camera); } }
+    else this.lens.meter((stops) => { if (!Number.isFinite(stops) || Math.abs(stops - this.wants) < 0.04 || this.stopped) return; this.wants = stops; });
     if (!this.drawn) { this.began = now; this.on.opened(); }
     this.drawn = true;
     this.tag();
@@ -903,9 +973,26 @@ export class World {
     this.renderer.setSize(w, h);
     this.lens.resize(this.canvas.width, this.canvas.height);
     this.marks.resize(w, h);
-    this.camera.aspect = w / h;
-    this.camera.updateProjectionMatrix();
+    this.frameView(w, h);
     this.redraw();
+  }
+
+  /** Cover the bottom of the screen by this many pixels, and the picture moves up to stay in the middle of the rest. */
+  setInset(px: number) {
+    if (Math.abs(px - this.inset) < 1) return;
+    this.inset = px;
+    this.frameView(this.host.clientWidth, this.host.clientHeight);
+    // Step back or come closer, so the whole room still shows above what covers it.
+    if (this.iso) { const was = this.fit; this.fit = this.fitting(); this.start(0.3); this.over.dist = clamp(this.over.dist * (this.fit / was), this.fit * 0.4, this.fit * 1.6); this.changed(); }
+    this.redraw();
+  }
+
+  private frameView(w: number, h: number) {
+    if (!w || !h) return;
+    const k = Math.min(this.inset, h * 0.6);
+    this.camera.aspect = w / (h + k);
+    if (k) this.camera.setViewOffset(w, h + k, 0, k, w, h); else this.camera.clearViewOffset();
+    this.camera.updateProjectionMatrix();
   }
 
   /** A small picture of what is on the screen. */

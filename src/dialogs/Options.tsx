@@ -7,8 +7,8 @@ import { fullScreen } from '../modes/build/hands';
 import { useStore, type Mode } from '../store';
 
 const MODES = ([
-  { mode: 'build', icon: 'hammer', label: 'Build' }, { mode: 'showroom', icon: 'eye', label: EDITING ? 'Show' : 'Walk through' }, { mode: 'buy', icon: 'receipt', label: 'Buy' }, { mode: 'docs', icon: 'plans', label: 'Drawings' },
-] satisfies { mode: Mode; icon: IconName; label: string }[]).filter((m) => EDITING || m.mode === 'showroom' || m.mode === 'docs');
+  { mode: 'rooms', icon: 'rooms', label: 'Rooms' }, { mode: 'build', icon: 'hammer', label: 'Build' }, { mode: 'showroom', icon: 'eye', label: EDITING ? 'Show' : 'Walk through' }, { mode: 'buy', icon: 'receipt', label: 'Buy' }, { mode: 'docs', icon: 'plans', label: 'Drawings' },
+] satisfies { mode: Mode; icon: IconName; label: string }[]).filter((m) => EDITING || m.mode !== 'build' && m.mode !== 'buy');
 const SPEEDS = ['Slow', 'Normal', 'Fast'], DETAILS: [number, string][] = [[0.5, 'Low'], [0.75, 'Medium'], [1, 'High']];
 
 /** What Esc brings up when nothing else is open, the way a game pauses: where to go, the screen, the picture and the camera. */

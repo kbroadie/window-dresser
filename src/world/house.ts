@@ -42,6 +42,8 @@ export class HouseView {
   leaves: Leaf[] = [];
   private held = false;
   private wallMesh = new Map<string, THREE.Mesh>();
+  /** Which face each wall mesh is, for deciding which walls are in the way. */
+  private faceOf = new Map<string, Face>();
   private floorMesh = new Map<string, THREE.Mesh>();
   private ceilingMesh = new Map<string, THREE.Mesh>();
   private endMesh: { mesh: THREE.Mesh; wall: Wall; side: '-' | '+'; room: string }[] = [];
@@ -76,6 +78,30 @@ export class HouseView {
   /** Show or hide the finished surfaces, doors and windows, leaving the yard. */
   dress(on: boolean) { for (const g of [this.shell, this.caps, this.doors, this.boards]) g.visible = on; }
 
+  /**
+   * One room on its own, seen from outside it: only its floor and the walls facing you, so no wall ever stands between
+   * you and the room. The doors and windows in the walls left out go with them. Null shows the whole house again.
+   * Returns the faces left out, so what hangs on them can go too.
+   */
+  isolate(room: string | null, eye: { x: number; z: number } | null, openings: { id: string; wall: string }[]): Face[] {
+    const hidden: Face[] = [], shown = new Set<string>();
+    for (const [key, m] of this.wallMesh) {
+      const f = this.faceOf.get(key)!, mine = room !== null && f.room === room;
+      const toward = !eye || ((isFlat(f.wall) ? eye.z : eye.x) - f.at) * (f.side === '+' ? 1 : -1) > 0;
+      m.visible = room === null || (mine && toward);
+      if (mine && !toward) hidden.push(f);
+      if (mine && toward) shown.add(f.wall.id);
+    }
+    for (const e of this.endMesh) e.mesh.visible = room === null || (e.room === room && shown.has(e.wall.id));
+    for (const [id, m] of this.floorMesh) m.visible = room === null || id === room;
+    const walls = new Map(openings.map((o) => [o.id, o.wall]));
+    for (const c of this.doors.children) { const t = c.userData.target as Target | undefined; c.visible = room === null || (t?.kind === 'opening' && shown.has(walls.get(t.id) ?? '')); }
+    this.caps.visible = this.boards.visible = room === null;
+    // The room floats on its own, with nothing outside to get in the way.
+    this.yard.visible = room === null;
+    return hidden;
+  }
+
   mesh(t: Target): THREE.Mesh | undefined {
     return t.kind === 'wall' ? this.wallMesh.get(`${t.room}|${t.face}`) : t.kind === 'floor' ? this.floorMesh.get(t.room) : t.kind === 'ceiling' ? this.ceilingMesh.get(t.room) : undefined;
   }
@@ -86,7 +112,7 @@ export class HouseView {
 
   private build(h: House) {
     for (const g of [this.shell, this.lid, this.caps]) { g.children.slice().forEach(discard); g.clear(); }
-    this.wallMesh.clear(); this.floorMesh.clear(); this.ceilingMesh.clear(); this.endMesh = [];
+    this.wallMesh.clear(); this.faceOf.clear(); this.floorMesh.clear(); this.ceilingMesh.clear(); this.endMesh = [];
     const put = (g: THREE.BufferGeometry, into: THREE.Group, target: Target | undefined, cast = true) => {
       const m = new THREE.Mesh(g, this.mats.product(NOW_WALL, {}, {}, undefined, 'plain'));
       m.castShadow = cast; m.receiveShadow = true; m.userData.target = target;
@@ -94,7 +120,7 @@ export class HouseView {
       return m;
     };
     const boxes = h.walls.map((w) => wallBox(w, h.walls));
-    for (const f of faces(h)) this.wallMesh.set(`${f.room}|${f.id}`, put(this.face(f), this.shell, { kind: 'wall', room: f.room, face: f.id }));
+    for (const f of faces(h)) { this.wallMesh.set(`${f.room}|${f.id}`, put(this.face(f), this.shell, { kind: 'wall', room: f.room, face: f.id })); this.faceOf.set(`${f.room}|${f.id}`, f); }
     // Where the framing is set back over the block, the end of the wall only shows below it.
     for (const e of wallEnds(h).map((q) => (q.wall.id === 'front-block' && q.room === OUTSIDE && q.n0 >= wallLine(q.wall) + q.wall.t / 2 - SET_BACK - 0.01 ? { ...q, t0: BLOCK_TOP, t1: BLOCK_TOP } : q))) {
       const flat = isFlat(e.wall), right = flat ? -e.dir : e.dir, pos: number[] = [], uv: number[] = [];

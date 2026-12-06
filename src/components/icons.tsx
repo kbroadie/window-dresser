@@ -6,6 +6,8 @@ const PATHS = {
   redo: 'M15 7h5V2M20 7c-2-3-5-4.500-8.500-4.500A7.500 7.500 0 1 0 19 13',
   close: 'M5 5l14 14M19 5L5 19',
   plus: 'M12 4v16M4 12h16',
+  camera: 'M3 8h4l2-3h6l2 3h4v11H3zM12 10a3.500 3.500 0 1 0 0 7a3.500 3.500 0 1 0 0-7',
+  swatch: 'M4 4h7v16H4zM13 7l6 2-4 11h-2M7.500 16h.010',
   minus: 'M4 12h16',
   link: 'M14 4h6v6M20 4l-9 9M10 5H5v14h14v-5',
   edit: 'M4 20l1-5L16 4l4 4L9 19z',

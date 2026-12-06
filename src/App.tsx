@@ -22,6 +22,7 @@ import { useStore, type DialogState, type Mode } from './store';
 /** The 3D view is most of the app's size, so Buy opens without it. */
 const Stage = lazy(() => import('./modes/build/Stage'));
 const Docs = lazy(() => import('./modes/docs/Docs'));
+const Rooms = lazy(() => import('./modes/rooms/Rooms'));
 
 type DropData = { type: 'room'; roomId: string } | { type: 'set'; setId: string };
 
@@ -143,8 +144,8 @@ export function App() {
     >
       <div className={`app${dragId ? ' is-dragging' : ''}`}>
         {saveError && <p className="save-error" role="alert">{saveError}</p>}
-        {mode === 'buy' ? <BuyMode /> : mode === 'docs' ? <Suspense fallback={<p className="loading">Drawing the sheets…</p>}><Docs /></Suspense> : <Suspense fallback={<main className="world"><p className="loading">Opening the house…</p></main>}><Stage /></Suspense>}
-        {mode !== 'build' && mode !== 'showroom' && <IconButton className="hud menu-button" size={22} icon="menu" label="Options (Esc)" onClick={() => open({ kind: 'options' })} />}
+        {mode === 'buy' ? <BuyMode /> : mode === 'rooms' ? <Suspense fallback={<main className="world"><p className="loading">Opening the house…</p></main>}><Rooms /></Suspense> : mode === 'docs' ? <Suspense fallback={<p className="loading">Drawing the sheets…</p>}><Docs /></Suspense> : <Suspense fallback={<main className="world"><p className="loading">Opening the house…</p></main>}><Stage /></Suspense>}
+        {mode !== 'build' && mode !== 'showroom' && mode !== 'rooms' && <IconButton className="hud menu-button" size={22} icon="menu" label="Options (Esc)" onClick={() => open({ kind: 'options' })} />}
         {mode === 'buy' && <FundsBar />}
       </div>
       <Toast />

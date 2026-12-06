@@ -15,7 +15,12 @@ import { clockAt } from './model/sun';
 import type { Opening, Project, StoredTexture, Target, Textures, Thing, Wall } from './model/types';
 import { asTurn, type Turn } from './render/turn';
 
-export type Mode = 'buy' | 'build' | 'showroom' | 'docs';
+export type Mode = 'buy' | 'build' | 'showroom' | 'docs' | 'rooms';
+
+/** A phone, held in the hand, opens to one room at a time. */
+const PHONE = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 700;
+/** Always there, whether or not the house can be changed: one room at a time with samples to try, and the drawings. */
+const ALWAYS: Mode[] = ['rooms', 'docs'];
 /** On your feet, or looking down with the roof off. */
 export type View = 'walk' | 'over';
 export type Theme = 'light' | 'dark';
@@ -192,7 +197,7 @@ export const useStore = create<State>()((set, get) => ({
   past: [],
   future: [],
   shared: null,
-  mode: !EDITING ? (prefs.mode === 'docs' ? 'docs' : 'showroom') : prefs.mode === 'buy' || prefs.mode === 'showroom' || prefs.mode === 'docs' ? prefs.mode : 'build',
+  mode: prefs.mode && (ALWAYS.includes(prefs.mode) || prefs.mode === 'showroom' || (EDITING && (prefs.mode === 'buy' || prefs.mode === 'build'))) ? prefs.mode : PHONE ? 'rooms' : EDITING ? 'build' : 'showroom',
   view: prefs.view === 'over' ? 'over' : 'walk',
   roomId: prefs.roomId ?? 'living',
   goto: null,
@@ -249,7 +254,7 @@ export const useStore = create<State>()((set, get) => ({
   },
   saveTexture: (id, t) => set((s) => ({ textures: { ...s.textures, [id]: t } })),
 
-  setMode: (mode) => set({ mode: EDITING || mode === 'docs' ? mode : 'showroom', sel: null, tool: null, category: null, group: null, list: false, toast: null }),
+  setMode: (mode) => set({ mode: EDITING || ALWAYS.includes(mode) ? mode : 'showroom', sel: null, tool: null, category: null, group: null, list: false, toast: null }),
   setView: (view) => set({ view }),
   openRoom: (roomId) => set((s) => ({ roomId, goto: { roomId, key: Date.now() }, mode: s.mode === 'buy' ? 'build' : s.mode, sel: null, dialogs: [] })),
   setTurn: (turn) => set({ turn }),
@@ -310,8 +315,7 @@ export async function startStorage() {
   useStore.subscribe((s, prev) => {
     if (s.doors !== prev.doors || s.shade !== prev.shade || s.sensitivity !== prev.sensitivity || s.eye !== prev.eye || s.field !== prev.field || s.speed !== prev.speed || s.detail !== prev.detail || s.favorites !== prev.favorites || s.mode !== prev.mode || s.view !== prev.view || s.roomId !== prev.roomId || s.theme !== prev.theme || s.turn !== prev.turn || s.framing !== prev.framing) savePrefs();
   });
-  // With changes switched off, the house is shown as it is and what was saved stays as it was.
-  if (!EDITING) { useStore.setState({ ready: true }); return; }
+  // Samples and what you try on are kept even while the rest of the house can't be changed.
   try {
     const { project, textures: all, stale, free } = await readSaved();
     // Photos replaced or removed in earlier visits are only kept for undo, so drop them now.

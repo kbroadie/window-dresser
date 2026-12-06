@@ -28,10 +28,15 @@ const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n
  */
 export function metered(stops: ArrayLike<number>, w: number, h: number): number {
   let sum = 0, all = 0;
-  const most = Array.from(stops).sort((a, b) => a - b)[Math.floor(stops.length * 0.35)] + 2;
+  // Anything not a number is left out, like a plain backdrop.
+  const known = Array.from(stops).filter(Number.isFinite).sort((a, b) => a - b);
+  if (!known.length) return NaN;
+  const most = known[Math.floor(known.length * 0.35)] + 2;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const u = ((x + 0.5) / w) * 2 - 1, v = ((y + 0.5) / h) * 2 - 1, much = Math.exp(-1.1 * (u * u + v * v));
-    sum += Math.min(most, stops[y * w + x]) * much; all += much;
+    const s = stops[y * w + x];
+    if (!Number.isFinite(s)) continue;
+    sum += Math.min(most, s) * much; all += much;
   }
   const bright = 2 ** (sum / all);
   return clamp(Math.log2(keyFor(bright) / bright), STOPS.least, STOPS.most);

@@ -35,7 +35,9 @@ export const SAMPLES: Option[] = [
   sized('Curtains', 'White linen curtains', 'hsl(44, 24%, 92%)', 80, 4, 84), sized('Curtains', 'Green curtains', 'hsl(150, 20%, 40%)', 80, 4, 84), sized('Curtains', 'Mustard curtains', 'hsl(42, 58%, 56%)', 80, 4, 84),
   sized('Wall art', 'Abstract print', 'hsl(18, 60%, 52%)', 24, 1.2, 30), sized('Wall art', 'Wide landscape', 'hsl(196, 36%, 48%)', 40, 1.2, 26), sized('Wall art', 'Small print', 'hsl(44, 64%, 58%)', 14, 1.2, 18),
 
-  sized('Vanity', 'Walnut vanity', WALNUT, 30, 19, 34, walnut), sized('Vanity', 'White vanity', WHITE, 24, 18, 34), sized('Toilet', 'White toilet', 'hsl(48, 14%, 97%)', 17, 28, 30), sized('Tub', 'White tub', 'hsl(48, 14%, 97%)', 60, 30, 17),
+  sized('Vanity', 'Walnut vanity', WALNUT, 30, 19, 34, walnut), sized('Vanity', 'White vanity', WHITE, 24, 18, 34),
+  sized('Vanity', 'Oak shaker vanity, 30 in.', OAK, 30, 21, 34, oak), sized('Vanity', 'Navy shaker vanity, 30 in.', 'hsl(215, 32%, 26%)', 30, 21, 34), sized('Vanity', 'Sage shaker vanity, 36 in.', 'hsl(108, 13%, 56%)', 36, 21, 34),
+  sized('Vanity', 'Black vanity, 24 in.', BLACK, 24, 18, 34), sized('Vanity', 'Teak vanity, 36 in.', TEAK, 36, 21, 34, teak), sized('Toilet', 'White toilet', 'hsl(48, 14%, 97%)', 17, 28, 30), sized('Tub', 'White tub', 'hsl(48, 14%, 97%)', 60, 30, 17),
   sample('Tub surround', 'White tile', 'hsl(45, 12%, 96%)', { sizeIn: undefined, gen: gen('checker', 8, 4, 'hsl(45, 12%, 97%)', 'hsl(45, 10%, 93%)') }), sample('Tub surround', 'Aqua tile', 'hsl(178, 36%, 70%)', { gen: gen('checker', 8, 4, 'hsl(178, 36%, 72%)', 'hsl(180, 34%, 66%)') }),
   sized('Mirror', 'Round mirror', BRASS, 24, 1.5, 24), sized('Mirror', 'Tall mirror', BLACK, 22, 1.5, 32),
   sized('Tub/shower trim', 'Chrome trim', STEEL, 8, 6, 56), sized('Tub door', 'Glass tub door', 'hsl(183, 38%, 90%)', 60, 2, 58), sized('Sink faucet', 'Chrome faucet', STEEL, 6, 6, 7), sized('Kitchen faucet', 'Brass faucet', BRASS, 9, 8, 15),
@@ -43,6 +45,24 @@ export const SAMPLES: Option[] = [
   sized('Towel bar', 'Chrome towel bar', STEEL, 18, 3, 2), sized('Towel bar', 'Brass towel bar', BRASS, 24, 3, 2), sized('Toilet paper holder', 'Chrome holder', STEEL, 6.5, 3, 6), sized('Toilet paper holder', 'Brass holder', BRASS, 6.5, 3, 6), sized('Air vent', 'White vent', 'hsl(0, 0%, 97%)', 11.5, 0.6, 8), sized('Light switch', 'White switch', 'hsl(0, 0%, 97%)', 2.75, 0.3, 4.5), sized('Light switch', 'White double switch', 'hsl(0, 0%, 97%)', 4.5, 0.3, 4.5), sized('Power outlet', 'White outlet', 'hsl(0, 0%, 97%)', 2.75, 0.3, 4.5), sized('Evaporative cooler', 'White cooler', 'hsl(0, 0%, 97%)', 22, 2, 15), sized('Heat lamp', 'Chrome heat lamp', STEEL, 8, 8, 2),
   sized('Ceiling light', 'Globe pendant', BRASS, 14, 14, 20), sized('Ceiling light', 'Flush light', WHITE, 14, 14, 5), sized('Ceiling light', 'Saucer pendant', 'hsl(44, 40%, 92%)', 24, 24, 24), sized('Ceiling fan', 'Walnut fan', WALNUT, 52, 52, 14), sized('Ceiling fan', 'White fan', WHITE, 48, 48, 12),
   sized('Base cabinets', 'Walnut base cabinets', WALNUT, 36, 24, 36, walnut), sized('Base cabinets', 'Sage base cabinets', 'hsl(108, 13%, 56%)', 36, 24, 36), sized('Base cabinets', 'White base cabinets', WHITE, 36, 24, 36),
+  sized('Base cabinets', 'Natural oak cabinets', OAK, 36, 24, 36, oak), sized('Base cabinets', 'Navy cabinets', 'hsl(215, 32%, 26%)', 36, 24, 36), sized('Base cabinets', 'Black cabinets', BLACK, 36, 24, 36),
+  sized('Base cabinets', 'Greige cabinets', 'hsl(35, 10%, 66%)', 36, 24, 36), sized('Base cabinets', 'Olive cabinets', 'hsl(70, 16%, 36%)', 36, 24, 36), sized('Base cabinets', 'Teak cabinets', TEAK, 36, 24, 36, teak),
+
+  // Counters people are choosing most now, as slabs. Stone varies slab to slab, so these are only a start.
+  top('White quartz', 'hsl(45, 12%, 95%)', gen('plaster', 48, 6, 'hsl(45, 12%, 96%)', 'hsl(42, 10%, 91%)')),
+  top('Calacatta-look quartz', 'hsl(42, 16%, 94%)', gen('marble', 72, 22, 'hsl(42, 16%, 95%)', 'hsl(36, 34%, 56%)')),
+  top('Carrara marble', 'hsl(40, 8%, 92%)', gen('marble', 60, 14, 'hsl(40, 8%, 93%)', 'hsl(210, 6%, 60%)')),
+  top('Taj Mahal quartzite', 'hsl(38, 26%, 86%)', gen('marble', 72, 26, 'hsl(38, 26%, 87%)', 'hsl(32, 30%, 64%)')),
+  top('Soapstone', 'hsl(200, 6%, 26%)', gen('marble', 60, 18, 'hsl(200, 6%, 25%)', 'hsl(200, 6%, 50%)')),
+  top('Black granite, honed', 'hsl(220, 6%, 13%)', gen('plaster', 48, 4, 'hsl(220, 6%, 13%)', 'hsl(220, 6%, 19%)')),
+  top('Salt and pepper granite', 'hsl(30, 4%, 70%)', gen('terrazzo', 24, 0.3, 'hsl(30, 4%, 78%)', 'hsl(220, 6%, 18%)', 'hsl(30, 6%, 52%)', 'hsl(20, 10%, 62%)')),
+  top('Dark green granite', 'hsl(120, 14%, 16%)', gen('terrazzo', 24, 0.35, 'hsl(120, 14%, 15%)', 'hsl(40, 40%, 46%)', 'hsl(120, 10%, 30%)', 'hsl(0, 0%, 8%)')),
+  top('Concrete-look quartz', 'hsl(30, 3%, 66%)', gen('limestone', 72, 8, 'hsl(30, 3%, 67%)', 'hsl(30, 3%, 55%)')),
+  top('Honed travertine', 'hsl(38, 32%, 80%)', gen('limestone', 48, 5, 'hsl(38, 32%, 81%)', 'hsl(34, 30%, 66%)')),
+  top('Terrazzo, white', 'hsl(40, 14%, 90%)', gen('terrazzo', 24, 0.7, 'hsl(40, 14%, 91%)', 'hsl(30, 8%, 60%)', 'hsl(20, 30%, 70%)', 'hsl(210, 6%, 40%)')),
+  top('Oak butcher block', OAK, gen('grain', 96, 1.75, OAK, 'hsl(31, 40%, 50%)')),
+  top('Walnut butcher block', WALNUT, gen('grain', 96, 1.75, WALNUT, 'hsl(20, 42%, 19%)')),
+  top('White laminate', 'hsl(45, 10%, 93%)'),
   sized('Upper cabinets', 'Walnut upper cabinets', WALNUT, 36, 12, 30, walnut), sized('Upper cabinets', 'Sage upper cabinets', 'hsl(108, 13%, 56%)', 36, 12, 30), sized('Upper cabinets', 'White upper cabinets', WHITE, 36, 12, 30),
   sized('Tall cabinet', 'Walnut tall cabinet', WALNUT, 24, 24, 84, walnut), sized('Tall cabinet', 'Sage tall cabinet', 'hsl(108, 13%, 56%)', 24, 24, 84), sized('Tall cabinet', 'White tall cabinet', WHITE, 24, 24, 84),
   sized('Refrigerator', 'Steel fridge', STEEL, 33, 30, 67), sized('Refrigerator', 'Mint fridge', 'hsl(160, 30%, 74%)', 30, 28, 66), sized('Range', 'Steel range', STEEL, 30, 26, 36), sized('Range', 'White range', WHITE, 30, 26, 36), sized('Range hood', 'Steel hood', STEEL, 30, 18, 20),
@@ -117,6 +137,9 @@ export const SAMPLES: Option[] = [
   sample('Closet door', 'Louvered closet doors', 'hsl(45, 16%, 95%)', { form: 'louver' }), sample('Closet door', 'Shaker closet doors', 'hsl(45, 16%, 95%)', { form: 'shaker1' }), sample('Closet door', 'Five-panel closet doors', 'hsl(45, 16%, 95%)', { form: 'shaker5' }), sample('Closet door', 'Grooved walnut closet doors', WALNUT, { ...walnut, form: 'grooved' }),
 ];
 
+function top(name: string, swatch: string, g?: GenTexture): Option {
+  return sample('Countertop', name, swatch, g ? { gen: g } : {});
+}
 function plank(name: string, base: string, grain: string, wide = 7, long = 48): Option {
   return sample('Floor', `${name}, ${wide} x ${long} in.`, base, { sizeIn: { w: long, h: wide }, gen: gen('grain', Math.max(96, long * 2), wide, base, grain) });
 }
