@@ -35,15 +35,20 @@ export function categoriesFor(p: Project, t: Target): string[] {
       if (!x) return [];
       if (x.category === WALL_AREA) return ['Accent wallpaper', 'Wall tile', 'Backsplash', 'Wall paint'];
       if (x.category === RAISED_BAR) return ['Countertop'];
+      // Shower walls take any tile as well as a surround kit.
+      if (shapeOf(x) === 'surround') return [x.category, 'Wall tile'];
       return hasTop(x) ? [x.category, 'Countertop'] : [x.category];
     }
   }
 }
 
+/** On a thing, a countertop and the tile around a shower both go in its second slot. */
+const onTop = (kind: string, x?: Thing) => kind === 'top' || (kind === 'surface' && !!x && shapeOf(x) === 'surround');
+
 /** The product on something now, for one of its categories. */
 export function chosenOn(p: Project, t: Target, category: string): string | null {
   const kind = categoryDef(category).kind;
-  if (t.kind === 'thing') { const x = p.things.find((q) => q.id === t.id); return (kind === 'top' ? x?.topId : x?.optionId) ?? null; }
+  if (t.kind === 'thing') { const x = p.things.find((q) => q.id === t.id); return (onTop(kind, x) ? x?.topId : x?.optionId) ?? null; }
   if (t.kind === 'opening') { const o = p.openings.find((x) => x.id === t.id); return (category === 'Wall paint' ? o?.paintId : o?.optionId) ?? null; }
   const room = p.rooms.find((r) => r.id === t.room);
   if (!room) return null;
@@ -102,7 +107,7 @@ export function put(p: Project, t: Target, scope: Scope, category: string, optio
     return { ...p, things: p.things.map((x) => {
       if (!ids.has(x.id)) return x;
       const next = { ...x };
-      if (kind === 'top') { if (optionId) next.topId = optionId; else delete next.topId; return next; }
+      if (onTop(kind, x)) { if (optionId) next.topId = optionId; else delete next.topId; return next; }
       next.optionId = optionId;
       delete next.qty;
       return next;

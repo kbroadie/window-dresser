@@ -196,7 +196,7 @@ export interface Thing {
   corner?: boolean;
   /** A narrower piece off the back of one end of a bar, which makes it an L. */
   leg?: { w: number; d: number };
-  /** Countertop product. */
+  /** Countertop product, or the tile on the walls of a tub surround. */
   topId?: string;
   /** Units to buy for it, when it isn't the product's own number. */
   qty?: number;

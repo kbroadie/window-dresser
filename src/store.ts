@@ -203,7 +203,7 @@ export const useStore = create<State>()((set, get) => ({
   speed: [0, 1, 2].includes(Number(prefs.speed)) ? Number(prefs.speed) : 1,
   detail: [0.5, 0.75, 1].includes(Number(prefs.detail)) ? Number(prefs.detail) : 1,
   favorites: Array.isArray(prefs.favorites) ? prefs.favorites.filter((x) => typeof x === 'string').slice(0, 9) : [],
-  menu: true,
+  menu: false,
   theme: prefs.theme,
   sel: null,
   tool: null,

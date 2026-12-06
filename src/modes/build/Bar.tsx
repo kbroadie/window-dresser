@@ -18,8 +18,9 @@ import { useRig } from './rig';
 
 /** Along the bottom: what you can add, what you have picked, or what is in your hand. The products for it sit underneath. */
 export function Bar({ problem }: { problem?: string }) {
-  const tool = useStore((s) => s.tool), sel = useStore((s) => s.sel), category = useStore((s) => s.category);
-  const strip = category && !(tool && (tool.kind === 'slide' || tool.kind === 'wall' || tool.kind === 'opening' || (tool.kind === 'thing' && tool.from)));
+  const tool = useStore((s) => s.tool), sel = useStore((s) => s.sel), category = useStore((s) => s.category), touch = !useMedia('(hover: hover) and (pointer: fine)');
+  // With a mouse, products are picked from the menu and the arrows change what is in hand. A finger can swap it from here.
+  const strip = category && (touch ? !(tool && (tool.kind === 'slide' || tool.kind === 'wall' || tool.kind === 'opening' || (tool.kind === 'thing' && tool.from))) : !tool);
   // Whatever floats above the bar needs to know how tall it is.
   const box = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -28,8 +29,8 @@ export function Bar({ problem }: { problem?: string }) {
     return () => { seen.disconnect(); root.removeProperty('--bar'); };
   }, []);
   return (
-    <section className="build-bar" aria-label="Build" ref={box}>
-      {tool ? <HandRow tool={tool} problem={problem} /> : sel ? <PickedRow key={JSON.stringify(sel)} sel={sel} /> : <MenuRow />}
+    <section className={`build-bar${tool && !touch ? ' held' : ''}`} aria-label="Build" ref={box}>
+      {tool ? (touch ? <HandRow tool={tool} problem={problem} /> : <Held tool={tool} problem={problem} />) : sel ? <PickedRow key={JSON.stringify(sel)} sel={sel} /> : <MenuRow />}
       {strip && <Strip category={category} />}
     </section>
   );
@@ -179,14 +180,14 @@ function SecondTile({ sel, option, altId }: { sel: Target; option: Option; altId
 
 function HandRow({ tool, problem }: { tool: Tool; problem?: string }) {
   const { hands } = useRig();
-  const project = useStore((s) => s.project), narrow = useNarrow(), touch = !useMedia('(hover: hover)');
+  const project = useStore((s) => s.project), narrow = useNarrow();
   const lookup = makeLookup(project.catalog);
   const name = tool.kind === 'thing' ? nameOf(tool.thing, lookup) : tool.kind === 'opening' ? OPENING_NAMES[tool.opening.kind] : tool.kind === 'wall' ? 'New wall' : tool.kind === 'slide' ? 'Wall' : lookup(tool.optionId)?.name ?? 'As it is now';
   const brush = tool.kind === 'brush', away = !!problem?.startsWith('Point'), turns = tool.kind === 'thing' ? canTurn(tool.thing) : tool.kind === 'wall' || (tool.kind === 'opening' && tool.opening.kind === 'door');
   return (
     <div className="bar-row hand-row">
       <IconButton size={22} icon="close" label={brush ? 'Put it away' : 'Cancel'} onClick={() => hands.cancel()} />
-      <span className="bar-name" role="status"><strong>{name}</strong><small className={problem && !away ? 'bad' : ''}>{problem ?? (touch ? (brush ? 'Tap where it goes' : 'Tap or drag') : brush ? 'Click whatever should have it' : 'Click to set it down')}</small></span>
+      <span className="bar-name" role="status"><strong>{name}</strong><small className={problem && !away ? 'bad' : ''}>{problem ?? (brush ? 'Tap where it goes' : 'Tap or drag')}</small></span>
       {brush && <ScopePicker kind={categoryDef(tool.category).kind === 'surface' && tool.category !== 'Floor' && tool.category !== 'Ceiling' ? 'wall' : 'floor'} />}
       <span className="spacer" />
       <div className="bar-set actions" role="toolbar" aria-label="Actions">
@@ -195,6 +196,18 @@ function HandRow({ tool, problem }: { tool: Tool; problem?: string }) {
         {(tool.kind === 'thing' || tool.kind === 'opening') && tool.from && <IconButton size={22} icon="trash" className="danger" label="Take out" onClick={() => hands.remove()} />}
         {!brush && <button className={`btn primary${problem ? ' anyway' : ''}`} disabled={away} onClick={() => hands.commit(false, true)} aria-label={problem && !away ? 'Put it here anyway' : 'Put it here'} title={problem && !away ? 'Put it here anyway' : 'Put it here'}><Icon name={problem && !away ? 'warn' : 'check'} size={22} />{!narrow && (problem && !away ? 'Anyway' : 'Here')}</button>}
       </div>
+    </div>
+  );
+}
+
+/** With a mouse, only what is in hand and anything wrong with where it is. The keys do the rest. */
+function Held({ tool, problem }: { tool: Tool; problem?: string }) {
+  const project = useStore((s) => s.project), lookup = makeLookup(project.catalog);
+  const name = tool.kind === 'thing' ? nameOf(tool.thing, lookup) : tool.kind === 'opening' ? OPENING_NAMES[tool.opening.kind] : tool.kind === 'wall' ? `New wall, ${formatIn(tool.length)}` : tool.kind === 'slide' ? 'Wall' : lookup(tool.optionId)?.name ?? 'As it is now';
+  const size = tool.kind === 'thing' ? thingSize(tool.thing, lookup(tool.thing.optionId)) : tool.kind === 'opening' ? { w: tool.opening.w, h: tool.opening.h } : undefined;
+  return (
+    <div className="bar-row hand-row" role="status">
+      <span className="bar-name"><strong>{name}</strong><small className={problem && !problem.startsWith('Point') ? 'bad' : ''}>{problem ? (problem.startsWith('Point') ? problem : `${problem.replace(/\.?$/, '.')} E again to set it down anyway.`) : (size && ('d' in size ? `${formatIn(size.w)} wide, ${formatIn(size.d)} deep, ${formatIn(size.h)} high` : `${formatIn(size.w)} wide, ${formatIn(size.h)} high`))}</small></span>
     </div>
   );
 }

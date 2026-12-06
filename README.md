@@ -4,7 +4,7 @@ Walk through the house in 3D, change its finishes, add furniture and fixtures at
 
 **Open it: https://kbroadie.github.io/window-dresser/**
 
-- **Build** is the house in 3D. Fly around, pick a wall, floor, door or object to change it, and add things from the menu along the bottom.
+- **Build** is the house in 3D. Fly around, pick a wall, floor, door or object to change it, and add things from the build menu (Tab).
 - **Show** is the same house for looking. Nothing can be changed there, and there are no words or measurements.
 - **Buy** is the catalog. Add, import, compare and sort products there, make textures for them, and watch the budget. Prices only show here.
 - **Drawings** are the interior design drawings: plans, elevations of every wall and schedules, to print or save.
@@ -116,25 +116,25 @@ These settings stay on your device. They aren't part of the project, and they do
 
 ## Change finishes
 
-Pick a wall, floor, ceiling, door, window or object. What it can be made of shows along the bottom, with its size. Walls, floors and ceilings also show their area in square feet. One click changes it.
+Look at a wall, floor, ceiling, door, window or object and press E. What it can be made of shows along the bottom, with its size, and the mouse works the menu until you let go: click the house, press Tab or press Esc to go back to looking around. Walls, floors and ceilings also show their area in square feet. One click changes it.
 
 - **How much to change**: only this one, the whole room, or the whole house.
 - **Doors take wall paints**: pick a door and choose the paint button next to its own products. The door keeps its design.
 - **Mix a paint** in Options from a hex code like #E8DCC8 or HSL like hsl(38, 40%, 85%), or by stirring in a second color. It goes with the wall paints, for walls, ceilings and doors.
-- **Tile** can be laid straight, half-bond, diagonal or as a checkerboard, and turned.
+- **Tile** can be laid straight, half-bond, diagonal or as a checkerboard, and turned. Every tile, floor tiles included, can go on walls and on the walls of a tub surround.
 - **Paint brush**: choose a finish first, then click everything that should have it.
 - **Part of a wall** can have its own finish, such as an accent wall or a backsplash. It is the last button under Surfaces.
 
 ## Add and move things
 
-Choose a kind of thing along the bottom, then a product, and point at where it goes. It is outlined in green where it fits and red where it doesn't, with the reason. Press E or click to set it down. On a phone, tap or drag, then press the check mark.
+Press Tab for the build menu, choose a kind of thing, then a product, and point at where it goes. While the menu is open the mouse works the menu and the view stays still. Picking a product puts the menu away. It is outlined in green where it fits and red where it doesn't, with the reason. Press E or click to set it down. On a phone, tap or drag, then press the check mark.
 
 - It snaps to every 6 in., lines up with walls and neighbors, and shows how far away they are.
 - Sofas, vanities, toilets, cabinets and appliances turn their back to a wall. Lights go on the ceiling, mirrors on walls and faucets on counters.
 - Look at something and press E to pick it up. On a phone, or with the roof off, drag it.
 - The tub starts out locked, so unlock it to move it.
 
-The keys work like a base-building game such as Fallout 4 and Fallout 76: the build menu sits along the bottom, the arrows go through it, and the mouse buttons turn what you hold.
+The keys work like a base-building game such as Fallout 4 and Fallout 76: the build menu sits along the bottom when you open it, the arrows go through it, and the mouse buttons turn what you hold. The mouse either looks around or works a menu, never both.
 
 | Key | What it does |
 | --- | --- |
@@ -142,7 +142,7 @@ The keys work like a base-building game such as Fallout 4 and Fallout 76: the bu
 | Left click, right click | With something in hand, turn it left or right, again and again while held. Otherwise pick, or let go |
 | Scroll | Push what you hold away or pull it closer. With nothing in hand, the next product |
 | R | Put it away, out of the house |
-| Tab | Hide or show the build menu, or back out of a group |
+| Tab | Show or hide the build menu, back out of a group, or let go of what is picked |
 | Arrow keys | Left and right for products, up and down for kinds. Alt with up or down for the next group |
 | F | Add the product to favorites, or take it off |
 | 1 to 9 | Your favorites, which also sit at the end of the menu |
@@ -154,7 +154,7 @@ The keys work like a base-building game such as Fallout 4 and Fallout 76: the bu
 | C | Copy it, or pick up its finish |
 | P | Looks saved for this room |
 | Shift + arrow keys | Move 1 in. |
-| Shift + click, Alt + click | Keep another in hand, or set it down even if something is in the way |
+| Shift + E, E twice | Keep another in hand, or set it down even if something is in the way |
 | Ctrl + Z, Ctrl + Y | Undo, redo |
 
 With a controller, A is E, B goes back like Esc, X puts it away, Y is the next product, LB and RB turn what you hold, the d-pad goes through the menu, View hides it and Menu opens Options.

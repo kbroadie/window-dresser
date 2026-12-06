@@ -24,9 +24,9 @@ export default function Stage() {
   const [problem, setProblem] = useState<string>();
   const [turned, setTurned] = useState<number>(useStore.getState().turn);
   const [locked, setLocked] = useState(false);
-  const menu = useStore((s) => s.menu), mode = useStore((s) => s.mode), view = useStore((s) => s.view), goto = useStore((s) => s.goto), shared = useStore((s) => s.shared), list = useStore((s) => s.list);
+  const menu = useStore((s) => s.menu), sel = useStore((s) => s.sel), tool = useStore((s) => s.tool), mode = useStore((s) => s.mode), view = useStore((s) => s.view), goto = useStore((s) => s.goto), shared = useStore((s) => s.shared), list = useStore((s) => s.list);
   const doors = useStore((s) => s.doors), shade = useStore((s) => s.shade), sun = useStore((s) => s.sun), eye = useStore((s) => s.eye), field = useStore((s) => s.field), live = useStore((s) => s.live), speed = useStore((s) => s.speed), detail = useStore((s) => s.detail);
-  const build = mode === 'build' && !shared;
+  const build = mode === 'build' && !shared, touch = !useMedia('(hover: hover) and (pointer: fine)');
 
   useEffect(() => {
     const s = useStore.getState(), pose = lastPose();
@@ -83,7 +83,7 @@ export default function Stage() {
           {view === 'walk' && <Stick />}
           {locked && <span className="reticle" aria-hidden="true" />}
           {build && list && <ListDrawer />}
-          {build && menu && <Bar problem={problem} />}
+          {build && (touch || menu || sel || tool) && <Bar problem={problem} />}
         </RigContext>
       )}
     </main>
@@ -198,7 +198,7 @@ const HELD = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight',
 const ARROWS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 
 let escAt = 0, rigNow: Rig | undefined;
-/** Esc, or the mouse given back: shut what is open, then put down what is in hand, then let go of what is picked, and only then the menu. */
+/** Esc, or the mouse given back: shut what is open, then put down what is in hand, then let go of what is picked, then put the build menu away, and only then Options. */
 function escape() {
   if (Date.now() - escAt < 300) return;
   escAt = Date.now();
@@ -208,6 +208,7 @@ function escape() {
   else if (s.list) useStore.setState({ list: false });
   else if (s.tool) rigNow?.hands.cancel();
   else if (s.sel) s.select(null);
+  else if (s.menu && s.mode === 'build') useStore.setState({ menu: false });
   else s.open({ kind: 'options' });
 }
 
@@ -245,13 +246,14 @@ function keyboard(rig: Rig) {
     if (e.repeat) return;
     if (e.code === 'Tab' && build && (aiming || !button)) {
       e.preventDefault();
-      // Back out of a group first, then hide the menu, then bring it back.
-      if (s.menu && s.group) { s.setGroup(null); s.setCategory(null); } else useStore.setState({ menu: !s.menu });
+      // Let go of what is picked, or back out of a group, then hide the menu, then bring it back.
+      if (s.sel && !s.tool) s.select(null);
+      else if (s.menu && s.group) { s.setGroup(null); s.setCategory(null); } else useStore.setState({ menu: !s.menu });
       return;
     }
     if (button && (e.code === 'Enter')) return;
     switch (e.code) {
-      case 'KeyE': if (build) hands.workshop(); else hands.grab(); return;
+      case 'KeyE': if (build) hands.workshop(e.shiftKey); else hands.grab(); return;
       case 'KeyV': if (!s.shared) s.setMode(build ? 'showroom' : 'build'); return;
       case 'KeyM': s.open({ kind: 'rooms' }); return;
       case 'KeyO': s.setDoors(!s.doors); return;

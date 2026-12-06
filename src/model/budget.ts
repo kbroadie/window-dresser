@@ -149,7 +149,9 @@ export function computeBudget(project: Project, only?: string): Budget {
       if (t.category === WALL_AREA) cover({ optionId: t.optionId }, room.id, (s.w * coveredHeight(project, t, s.h)) / 144);
       else each(t.optionId, room.id, t.qty, t.repeat?.count);
       const top = lookup(t.topId);
-      if (top) add(top, room.id, top.unit === 'sq ft' ? (s.w * (s.d + 1) + (t.leg ? t.leg.w * t.leg.d : 0)) / 144 : 1, 0);
+      // Tile around a shower is bought by the area of its back and both ends.
+      if (top && shapeOf(t) === 'surround') cover({ optionId: top.id }, room.id, ((s.w + 2 * s.d) * coveredHeight(project, t, s.h)) / 144);
+      else if (top) add(top, room.id, top.unit === 'sq ft' ? (s.w * (s.d + 1) + (t.leg ? t.leg.w * t.leg.d : 0)) / 144 : 1, 0);
     }
     for (const e of room.extras) each(e.optionId, room.id, e.qty);
   }

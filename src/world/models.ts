@@ -121,7 +121,8 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
       break;
     }
     case 'surround': {
-      const m = option ? mats.product(option, textures) : flat(color, 0.3);
+      // Tile, when it has some, is laid to its real size over the kit.
+      const m = top ? mats.product(top, textures) : option ? mats.product(option, textures) : flat(color, 0.3);
       const end = Math.max(0.35, gap);
       k.box(m, w, h, 0.35, 0, 0, 0.18);
       for (const s of [-1, 1]) {

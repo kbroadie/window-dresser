@@ -1,7 +1,7 @@
 import { affected, categoriesFor, chosenOn, cover, coverOf, newThing, put } from '../../model/apply';
 import { SAMPLES } from '../../data/samples';
 import { newId } from '../../io/schema';
-import { CATEGORIES, categoryDef, categoryRank, fits, RAISED_BAR, type CategoryGroup } from '../../model/categories';
+import { CATEGORIES, categoryDef, categoryRank, fits, pickableAs, RAISED_BAR, type CategoryGroup } from '../../model/categories';
 import { canFlip, canTurn, flipThing, measures, measuresIn, movedTo, moveWall, nameOf, OPENING_NAMES, OPENING_SIZE, placeAt, placeOpening, placeWall, removeWall, turnThing } from '../../model/place';
 import { faces, isFlat, opensHow, wallLine } from '../../model/structure';
 import { layoutChoices } from '../../textures/pattern';
@@ -47,6 +47,9 @@ export async function fullScreen(on: boolean) {
 }
 const optionOf = (t: Tool | null) => (t?.kind === 'thing' ? t.thing.category + t.thing.optionId : t?.kind === 'brush' ? t.category + t.optionId : t?.kind === 'opening' ? t.opening.kind : undefined);
 
+/** Something on the screen needs the mouse: a dialog, the clock, the view from above, or a build menu or something picked while nothing is in hand. */
+const busy = (s: ReturnType<typeof S>) => !!s.dialogs.length || s.sunOpen || s.view === 'over' || (s.mode === 'build' && !s.shared && (s.list || (!s.tool && (s.menu || !!s.sel))));
+
 export class Hands {
   private pending?: Pending;
   /** Where the tool is aimed, in page pixels. */
@@ -59,11 +62,13 @@ export class Hands {
   private off: (() => void)[] = [];
   /** Looking around with the mouse alone, aiming at the middle of the screen. */
   locked = false;
-  /** Take the mouse again when whatever needed it is put away. */
+  /** The mouse was let go on purpose, for a menu, and not by Esc. */
   private back = false;
+  /** Asked the browser for the mouse and waiting to hear. */
+  private asking = false;
+  private byClick = false;
   /** Times the browser wouldn't hand over the mouse. After a few, you drag to look instead. */
   private refused = 0;
-  private clicked = 0;
   /** What was in hand before this. */
   private last: Tool | null = null;
 
@@ -76,19 +81,35 @@ export class Hands {
     on('contextmenu', (e) => e.preventDefault());
     const lock = () => {
       this.locked = world.captured = document.pointerLockElement === c;
-      this.hover = undefined;
-      if (this.locked) { this.refused = -1; this.back = false; this.aim = this.center(); (document.activeElement as HTMLElement | null)?.blur?.(); } else { world.letGo(); if (!this.back && !this.leaving) this.escaped?.(); }
+      this.hover = undefined; this.asking = false;
+      const ours = this.back;
+      this.back = false;
+      if (this.locked) { this.refused = -1; this.aim = this.center(); (document.activeElement as HTMLElement | null)?.blur?.(); } else world.letGo();
       this.viewed();
       this.lockChanged?.(this.locked);
+      // Let go by Esc and not for a menu: Esc does the rest.
+      if (!this.locked && !ours && !this.leaving) this.escaped?.(); else settle();
     };
-    const refuse = () => { if (this.refused >= 0) this.refused++; }, click = (e: PointerEvent) => { if (e.pointerType === 'mouse') this.clicked = Date.now(); };
+    // Only a click on the house that didn't get the mouse counts against the browser.
+    const refuse = () => { this.asking = false; if (this.byClick && this.refused >= 0) this.refused++; };
     // Ctrl + W closes a tab unless the page has the whole screen, and some browsers never give it up. While you have the mouse, they ask first.
     const stay = (e: BeforeUnloadEvent) => { if (this.locked) e.preventDefault(); };
-    document.addEventListener('pointerlockchange', lock); document.addEventListener('pointerlockerror', refuse); addEventListener('pointerdown', click, true); addEventListener('beforeunload', stay);
-    /** Something on the screen needs the mouse. */
-    const busy = (s: ReturnType<typeof S>) => !!s.dialogs.length || s.sunOpen || s.view === 'over';
-    this.off.push(() => { document.removeEventListener('pointerlockchange', lock); document.removeEventListener('pointerlockerror', refuse); removeEventListener('pointerdown', click, true); removeEventListener('beforeunload', stay); }, useStore.subscribe((s, was) => {
-      if (busy(s) && !busy(was) && this.locked) { this.back = true; document.exitPointerLock(); } else if (!busy(s) && busy(was) && this.back) { this.back = false; this.lock(); }
+    document.addEventListener('pointerlockchange', lock); document.addEventListener('pointerlockerror', refuse); addEventListener('beforeunload', stay);
+    // The mouse either looks around or works a menu, never both. Once everything has changed, give it to whichever needs it.
+    let settling = false;
+    const settle = () => {
+      if (settling) return;
+      settling = true;
+      queueMicrotask(() => {
+        settling = false;
+        if (this.leaving) return;
+        if (busy(S())) { if (this.locked) { this.back = true; document.exitPointerLock(); } return; }
+        // The browser only hands it over right after a click or a key, and Esc doesn't count. Then a click on the house takes it.
+        if (!this.locked && matchMedia('(hover: hover) and (pointer: fine)').matches && (navigator as { userActivation?: { isActive: boolean } }).userActivation?.isActive !== false) this.lock();
+      });
+    };
+    this.off.push(() => { document.removeEventListener('pointerlockchange', lock); document.removeEventListener('pointerlockerror', refuse); removeEventListener('beforeunload', stay); }, useStore.subscribe((s, was) => {
+      if (busy(s) !== busy(was)) settle();
       if (s.tool !== was.tool) this.took(was.tool);
       if (s.mode !== was.mode) this.hover = undefined;
       if (s.project !== was.project || s.textures !== was.textures || s.tool !== was.tool || s.sel !== was.sel || s.scope !== was.scope || s.category !== was.category || s.mode !== was.mode || s.shared !== was.shared) this.see();
@@ -110,8 +131,8 @@ export class Hands {
   private took(was: Tool | null) {
     const t = S().tool, own = (x: Tool | null) => !!x && x.kind !== 'slide' && !('from' in x && x.from);
     if (own(was) && (was!.kind !== t?.kind || optionOf(was) !== optionOf(t))) this.last = was;
-    // You picked something from the bar with the mouse, so now you aim with it.
-    if (t && !was && !this.locked && Date.now() - this.clicked < 800) this.lock();
+    // Taking something from the menu puts the menu away, so you are back to looking around once it is set down.
+    if (t && !was && S().menu) useStore.setState({ menu: false });
     if (!t) { this.problem(undefined); this.world.measure([]); this.grip = { x: 0, y: 0, z: 0 }; return; }
     if (was?.kind !== t.kind && !this.presses.size && !(matchMedia('(hover: hover)').matches && this.aim)) this.aim = this.center();
   }
@@ -229,8 +250,9 @@ export class Hands {
     s.edit(() => p.project);
     if (t.kind === 'thing') {
       if (again && !t.from) { s.hold({ ...t, thing: { ...t.thing, ...p.project.things.find((x) => x.id === t.thing.id), id: newId('t') } }); return true; }
-      s.hold(null); this.choose({ kind: 'thing', id: t.from ?? t.thing.id });
-    } else if (t.kind === 'opening') { s.hold(null); this.choose({ kind: 'opening', id: t.opening.id }); }
+      s.hold(null); if (!this.locked) this.choose({ kind: 'thing', id: t.from ?? t.thing.id });
+    } else if (t.kind === 'opening') { s.hold(null); if (!this.locked) this.choose({ kind: 'opening', id: t.opening.id }); }
+    else if (t.kind === 'wall' && this.locked) s.hold(null);
     else if (t.kind === 'wall') { s.hold(null); const f = faces(S().project).filter((x) => x.wall.id === t.wall.id).sort((a, b) => Number(b.room === s.roomId) - Number(a.room === s.roomId))[0]; if (f) this.choose({ kind: 'wall', room: f.room, face: f.id }); }
     else s.hold(null);
     return true;
@@ -276,14 +298,6 @@ export class Hands {
     if (Math.hypot(g.x, g.y, g.z) < Math.max(60, s.w)) this.grip = g;
   }
 
-  /** Do the obvious thing with whatever you are pointing at. */
-  act(again: boolean) {
-    const s = S();
-    if (!this.live) return;
-    if (s.tool) this.commit(again);
-    else if (s.sel) this.pickUp();
-    else { const at = this.aim ?? this.center(); this.choose(this.world.at(at.x, at.y)?.target ?? null); }
-  }
 
   /** An inch at a time, as you see it. Things on a wall go up and down instead of in and out. */
   nudge(right: number, up: number) {
@@ -305,8 +319,9 @@ export class Hands {
   private get takes() { return S().view === 'walk' && this.refused < 3 && 'requestPointerLock' in this.world.canvas; }
 
   /** Aim with the middle of the screen, so the mouse only looks around. Straight from the mouse, without the speeding up Windows does. */
-  lock() {
-    if (this.locked || !this.takes) return;
+  lock(byClick = false) {
+    if (this.locked || this.asking || !this.takes) return;
+    this.asking = true; this.byClick = byClick;
     const c = this.world.canvas, ask = async (o?: PointerLockOptions) => { await c.requestPointerLock(o); };
     void ask({ unadjustedMovement: true }).catch((e: DOMException) => (e.name === 'NotSupportedError' ? ask() : undefined)).catch(() => {});
   }
@@ -330,11 +345,12 @@ export class Hands {
   private spin(by: number) { this.stopSpin(); this.turn(by); this.spinning = setInterval(() => this.turn(by), 140); }
   private stopSpin() { clearInterval(this.spinning); this.spinning = undefined; }
 
-  /** E in Build: set down what you hold, or pick up what you are looking at, or pick the wall, floor or ceiling there. */
-  workshop() {
+  private tried = 0;
+  /** E in Build: set down what you hold, or pick up what you are looking at, or pick the wall, floor or ceiling there. With Shift, keep another in hand. E again soon after sets it down even where something is in the way. */
+  workshop(again = false) {
     const s = S();
     if (!this.live) { this.grab(); return; }
-    if (s.tool) { this.commit(); return; }
+    if (s.tool) { const anyway = Date.now() - this.tried < 2000; this.tried = this.commit(again, anyway) ? 0 : Date.now(); return; }
     const m = this.center(), t = this.world.at(m.x, m.y)?.target;
     if (!t) { s.select(null); return; }
     if (t.kind === 'thing' || t.kind === 'opening') { if (JSON.stringify(t) !== JSON.stringify(s.sel)) this.choose(t); this.pickUp(m); return; }
@@ -402,24 +418,6 @@ export class Hands {
     s.hold(t.kind === 'thing' ? { ...t, thing: { ...t.thing, id: newId('t') } } : t.kind === 'opening' ? { ...t, opening: { ...t.opening, id: newId('o') } } : t.kind === 'wall' ? { ...t, wall: { ...t.wall, id: newId('wall') } } : t);
   }
 
-  /** The number keys press the buttons along the bottom. The same one again goes on to the next kind. */
-  slot(n: number) {
-    const s = S();
-    if (s.sel) {
-      const kinds = categoriesFor(s.project, s.sel);
-      if (kinds.length > 1) { if (kinds[n]) s.setCategory(kinds[n]); return; }
-      s.select(null);
-    }
-    const group = MENU[n], t = s.tool;
-    if (!group) return;
-    const adds: readonly string[] = group === 'Doors & windows' ? ADDS : [], all = [...adds, ...kindsIn(s.project, group)];
-    const now = s.group !== group ? -1 : all.indexOf(t?.kind === 'opening' ? t.opening.kind : t?.kind === 'wall' ? 'wall' : s.category ?? ''), next = all[(now + 1) % all.length] ?? 'Other';
-    s.hold(null); s.setGroup(group);
-    if (adds.includes(next)) { this.add(next as (typeof ADDS)[number]); return; }
-    s.setCategory(next);
-    const first = Hands.options(s.project, next).find((o) => o);
-    if (first && categoryDef(next).kind !== 'item') this.use(next, first);
-  }
 
   /** Swap the selection for a copy in your hand. */
   copy() {
@@ -436,7 +434,7 @@ export class Hands {
       if (o) s.hold({ kind: 'opening', opening: { ...o, id: newId('o') } });
     } else if (sel) {
       // Copying a finish gives you a brush with it.
-      const category = categoriesFor(s.project, sel).find((c) => this.world.lookup(chosenOn(s.project, sel, c))?.category === c);
+      const category = categoriesFor(s.project, sel).find((c) => { const o = this.world.lookup(chosenOn(s.project, sel, c)); return !!o && pickableAs(o, c); });
       if (category) { s.setCategory(category); s.hold({ kind: 'brush', category, optionId: chosenOn(s.project, sel, category) }); } else s.say('Nothing has been chosen for this yet.');
     }
   }
@@ -518,7 +516,7 @@ export class Hands {
     if (!t || same) return;
     const all = categoriesFor(s.project, t);
     // Open on whatever it is made of now.
-    if (!s.category || !all.includes(s.category)) s.setCategory(all.find((c) => this.world.lookup(chosenOn(s.project, t, c))?.category === c) ?? all[0] ?? null);
+    if (!s.category || !all.includes(s.category)) s.setCategory(all.find((c) => { const o = this.world.lookup(chosenOn(s.project, t, c)); return !!o && pickableAs(o, c); }) ?? all[0] ?? null);
   }
 
   /* ---------- The pointer ---------- */
@@ -534,7 +532,8 @@ export class Hands {
       if (e.button === 0) { const m = this.center(); this.tap(m.x, m.y, { shiftKey: e.shiftKey, altKey: e.altKey, touch: false }); } else if (e.button === 2) this.cancel();
       return;
     }
-    if (e.pointerType === 'mouse' && this.takes) { this.lock(); return; }
+    // A click on the house puts away whatever menu is open and goes back to looking around.
+    if (e.pointerType === 'mouse' && this.takes) { useStore.setState({ menu: false, list: false, sunOpen: false }); if (!s.tool) s.select(null); this.lock(true); return; }
     c.setPointerCapture(e.pointerId);
     const over = this.world.view === 'over', p: Press = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, moved: false, what: over ? (e.button === 2 ? 'orbit' : 'pan') : 'look' };
     if (this.live && e.button === 0 && !this.presses.size) {
@@ -623,9 +622,11 @@ export class Hands {
 
   /** What the strip shows for a category: what is there now, your catalog, then samples. */
   static options(p: Project, category: string): (Option | null)[] {
-    const at = (o: Option) => o.category === category || (category === RAISED_BAR && o.category === 'Countertop') || (category === 'Ceiling' && o.category === 'Wall paint');
-    const kind = categoryDef(category).kind;
-    return [...(kind === 'item' ? [] : [null]), ...p.catalog.filter((o) => at(o) && !(o.isNone && kind === 'object')), ...SAMPLES.filter(at)];
+    const at = (o: Option) => pickableAs(o, category) || (category === RAISED_BAR && o.category === 'Countertop') || (category === 'Ceiling' && o.category === 'Wall paint');
+    const kind = categoryDef(category).kind, seen = new Set<string>();
+    // The same sample tile can be under more than one kind. Show it once.
+    const samples = SAMPLES.filter((o) => at(o) && !seen.has(o.name) && !!seen.add(o.name));
+    return [...(kind === 'item' ? [] : [null]), ...p.catalog.filter((o) => at(o) && !(o.isNone && kind === 'object')), ...samples];
   }
 
   /** Use a product: on the selection if it fits there, or else take it in hand. */

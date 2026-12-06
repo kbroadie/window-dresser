@@ -1,4 +1,4 @@
-import type { Mount, Shape, Unit } from './types';
+import type { Mount, Option, Shape, Unit } from './types';
 
 export type CategoryGroup = 'Surfaces' | 'Bath' | 'Kitchen & laundry' | 'Lighting & air' | 'Furniture' | 'Doors & windows' | 'Other';
 
@@ -130,6 +130,11 @@ export const covers = (surface: 'floor' | 'ceiling' | 'wall', category: string) 
   surface === 'floor' ? category === 'Floor' : surface === 'ceiling' ? category === 'Ceiling' || category === 'Wall paint' || category === 'Accent wallpaper' : WALL_COVERINGS.has(category);
 
 /** Can a product of this category stand in for a thing of that one? */
+/** A tile of any kind, floor tiles included, so it can go on a wall or around a shower too. Planks and carpet aren't tiles. */
+export const isTile = (o: Option) => ['Floor', 'Wall tile', 'Backsplash'].includes(o.category) && !!o.sizeIn && o.gen?.kind !== 'grain' && o.gen?.kind !== 'carpet' && !/plank|lvp|laminate|hardwood|engineered|carpet|vinyl sheet/i.test(o.name);
+/** True when a product can be picked under a category: its own, or Wall tile for every tile. */
+export const pickableAs = (o: Option, category: string) => o.category === category || (category === 'Wall tile' && isTile(o));
+
 export const fits = (thing: string, category: string) => (thing === WALL_AREA ? WALL_COVERINGS.has(category) : thing === category);
 
 export function guessCategory(text: string): string {
