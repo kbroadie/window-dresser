@@ -52,11 +52,14 @@ export function SampleSheet({ category: start, option, onClose, onSaved }: { cat
   // Back closes the sheet rather than leaving the app.
   const closing = useRef(onClose);
   closing.current = onClose;
+  const live = useRef(false);
   useEffect(() => {
-    history.pushState({ sheet: true }, '');
+    live.current = true;
+    if (!history.state?.sheet) history.pushState({ sheet: true }, '');
     const back = () => closing.current();
     addEventListener('popstate', back);
-    return () => { removeEventListener('popstate', back); if (history.state?.sheet) history.back(); };
+    // Wait a moment before stepping back, in case the sheet is only being put up again.
+    return () => { live.current = false; removeEventListener('popstate', back); setTimeout(() => { if (!live.current && history.state?.sheet) history.back(); }); };
   }, []);
 
   const take = async (file?: File | null) => {

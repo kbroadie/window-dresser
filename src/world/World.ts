@@ -118,6 +118,7 @@ export class World {
   private fit = 400;
   /** How much of the bottom of the screen is covered, so the room sits in the middle of what is left. */
   private inset = 0;
+  private side = 0;
   private backdrop = new THREE.Color();
   /** How far into a move between two views. */
   private fly?: { from: THREE.Vector3; quat: THREE.Quaternion; fov: number; t: number; secs: number };
@@ -739,7 +740,8 @@ export class World {
     }
     const cells = floorCells(p, r), b = cells.length ? { x0: Math.min(...cells.map((c) => c.x0)), x1: Math.max(...cells.map((c) => c.x1)), y0: Math.min(...cells.map((c) => c.y0)), y1: Math.max(...cells.map((c) => c.y1)) } : shapeBox(r.shape);
     const cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2;
-    this.reach = Math.hypot(b.x1 - b.x0, b.y1 - b.y0) / 2 + 10;
+    // The walls stand up toward the camera too, so count some of their height.
+    this.reach = Math.hypot(Math.hypot(b.x1 - b.x0, b.y1 - b.y0) / 2, 60) + 10;
     this.fit = this.fitting();
     this.isoBox = { x0: b.x0, x1: b.x1, y0: b.y0, y1: b.y1 };
     this.start(0.55);
@@ -758,8 +760,8 @@ export class World {
   private reach = 200;
   /** How far back the whole room fits in what is left of the screen. Whichever way it is narrower decides. */
   private fitting() {
-    const w = this.host.clientWidth || 1, h = this.host.clientHeight || 1, k = Math.min(this.inset, h * 0.6), t = Math.tan((42 * Math.PI) / 360);
-    const half = Math.min(Math.atan((t * (h - k)) / (h + k)), Math.atan((t * w) / (h + k)));
+    const w = this.host.clientWidth || 1, h = this.host.clientHeight || 1, k = Math.min(this.inset, h * 0.6), r = Math.min(this.side, w * 0.6), t = Math.tan((42 * Math.PI) / 360);
+    const half = Math.min(Math.atan((t * (h - k)) / (h + k)), Math.atan((t * (w - r)) / (h + k)));
     return clamp((this.reach / Math.sin(half)) * 1.04, 200, 1800);
   }
 
@@ -977,10 +979,10 @@ export class World {
     this.redraw();
   }
 
-  /** Cover the bottom of the screen by this many pixels, and the picture moves up to stay in the middle of the rest. */
-  setInset(px: number) {
-    if (Math.abs(px - this.inset) < 1) return;
-    this.inset = px;
+  /** Cover the bottom of the screen, or its right side, by this many pixels, and the picture moves to stay in the middle of the rest. */
+  setInset(px: number, right = 0) {
+    if (Math.abs(px - this.inset) < 1 && Math.abs(right - this.side) < 1) return;
+    this.inset = px; this.side = right;
     this.frameView(this.host.clientWidth, this.host.clientHeight);
     // Step back or come closer, so the whole room still shows above what covers it.
     if (this.iso) { const was = this.fit; this.fit = this.fitting(); this.start(0.3); this.over.dist = clamp(this.over.dist * (this.fit / was), this.fit * 0.4, this.fit * 1.6); this.changed(); }
@@ -989,9 +991,9 @@ export class World {
 
   private frameView(w: number, h: number) {
     if (!w || !h) return;
-    const k = Math.min(this.inset, h * 0.6);
-    this.camera.aspect = w / (h + k);
-    if (k) this.camera.setViewOffset(w, h + k, 0, k, w, h); else this.camera.clearViewOffset();
+    const k = Math.min(this.inset, h * 0.6), r = Math.min(this.side, w * 0.6);
+    this.camera.aspect = (w + r) / (h + k);
+    if (k || r) this.camera.setViewOffset(w + r, h + k, r, k, w, h); else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
   }
 

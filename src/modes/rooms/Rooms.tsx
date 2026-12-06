@@ -166,7 +166,7 @@ export default function Rooms() {
     const kinds = t ? kindsFor(p, t, (hit?.aim.z ?? 0) > 30) : [];
     if (!t || !kinds.length || (sel && JSON.stringify(sel.target) === JSON.stringify(t))) { setSel(null); return; }
     setSel({ target: t, kinds });
-    setSheet('peek');
+    setSheet(matchMedia('(min-width: 900px)').matches ? 'open' : 'peek');
   };
 
   const choose = (category: string, id: string | null) => {
@@ -175,13 +175,13 @@ export default function Rooms() {
     s.edit((p) => tryOn(p, sel.target, category, id), `try-${category}`);
   };
 
-  // Keep the room in the part of the screen the panels along the bottom leave free.
+  // Keep the room in the part of the screen the panels along the bottom, or at the side, leave free.
   const main = useRef<HTMLElement>(null);
   useEffect(() => {
     const el = main.current?.querySelector<HTMLElement>('.rooms-tray, .rooms-dock');
     if (!world || !el) return;
     let wait: ReturnType<typeof setTimeout> | undefined;
-    const measure = () => { clearTimeout(wait); wait = setTimeout(() => { const wide = matchMedia('(min-width: 900px)').matches; world.setInset(wide ? 0 : Math.max(0, innerHeight - el.getBoundingClientRect().top)); }, 80); };
+    const measure = () => { clearTimeout(wait); wait = setTimeout(() => { const wide = matchMedia('(min-width: 900px)').matches; const r = el.getBoundingClientRect(); world.setInset(wide ? 0 : Math.max(0, innerHeight - r.top), wide && el.classList.contains('rooms-tray') ? Math.max(0, innerWidth - r.left) : 0); }, 80); };
     const watch = new ResizeObserver(measure);
     watch.observe(el); measure();
     return () => { watch.disconnect(); clearTimeout(wait); };

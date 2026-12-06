@@ -4,16 +4,27 @@ Walk through the house in 3D, change its finishes, add furniture and fixtures at
 
 **Open it: https://kbroadie.github.io/window-dresser/**
 
+- **Rooms** shows one room at a time, from above, with the walls nearest you cut away so they never block the view. Tap a floor, wall, counter, vanity or cabinets and try samples on it. It is where the app opens on a phone.
 - **Build** is the house in 3D. Fly around, pick a wall, floor, door or object to change it, and add things from the build menu (Tab).
 - **Show** is the same house for looking. Nothing can be changed there, and there are no words or measurements.
 - **Buy** is the catalog. Add, import, compare and sort products there, make textures for them, and watch the budget. Prices only show here.
 - **Drawings** are the interior design drawings: plans, elevations of every wall and schedules, to print or save.
 
-There is no menu bar. Esc, or the round button in the top corner, brings up **Options**, the way a game pauses: the four modes, full screen, graphics, camera speed, mouse sensitivity, field of view, eye height, dark mode, the controls and settings. Until you choose light or dark, the app follows your device.
+There is no menu bar. Esc, or the round button in the top corner, brings up **Options**, the way a game pauses: the modes, full screen, graphics, camera speed, mouse sensitivity, field of view, eye height, dark mode, the controls and settings. Until you choose light or dark, the app follows your device.
 
-**Changing the house is switched off for now**, while its structure is worked out. The app opens to walking through the house as it is, and Options has only Walk through and Drawings. Build, Buy, looks, the paint mixer and texture making are still in the code; set `EDITING` in [`src/config.ts`](src/config.ts) to `true` to bring them back.
+**Changing the house is switched off for now**, while its structure is worked out. The app opens to walking through the house as it is (or to Rooms on a phone), and Options has only Rooms, Walk through and Drawings. Samples you try in Rooms are still saved. Build, Buy, looks, the paint mixer and texture making are still in the code; set `EDITING` in [`src/config.ts`](src/config.ts) to `true` to bring them back.
 
 Everything is saved in your browser. There is no account and no server, and the app never reads a store's website by itself.
+
+## Rooms and samples
+
+Rooms is made for a phone in a store.
+
+- **Get around:** drag to turn, pinch to zoom, drag two fingers to move, double-tap to fit the room again. Tap a room name along the top to go there, swiping them sideways to see the rest; on a computer, the arrow buttons step through them.
+- **Try a sample:** tap a surface. A tray of samples for it comes up; tap one to put it on, or **As it is now** to take it off. Pull the tray up for all of them. A counter shows countertops and cabinets, a vanity shows vanities and its top, and a wall shows paint, backsplash and tile. Floors, paint and countertops change the whole room; cabinets change every cabinet in the room and keep their sizes.
+- **Before and after:** hold the eye button to see the room as it is now.
+- **Add a sample:** take a photo straight down at the sample in even light, with a tape measure in the picture, and say about how wide the middle square is. That square becomes the texture, at that size. Add a name, the store, the item number, the price and what it is priced by, and the tile or plank size. It goes straight onto whatever you had picked. **Samples** lists everything you have added, to change or remove.
+- Prices are kept with each sample but only show in Buy.
 
 ## Run it on your computer
 
@@ -245,6 +256,7 @@ Room sizes are estimates. Measure before you order.
 | --- | --- |
 | `src/model` | The house, products, placing and turning, walls, framing, quantities, budget and fit checks, all in inches |
 | `src/world` | The 3D view, made with [three.js](https://threejs.org): the house, furniture, materials, light and camera |
+| `src/modes/rooms` | One room at a time, made for a phone: trying samples and adding them with the camera |
 | `src/modes/build` | The tools and buttons around the 3D view |
 | `src/modes/docs` | The interior design drawings, drawn as SVG |
 | `src/io` | Import, backup, share links, the bookmark, and reading files you open |
