@@ -78,6 +78,9 @@ export const CATEGORIES: CategoryDef[] = [
   { name: 'Bed', group: 'Furniture', kind: 'object', unit: 'each', shape: 'bed', mount: 'floor', size: { w: 62, d: 84, h: 40 }, elev: 0, hints: /\b(bed frame|headboard|platform bed|mattress)\b/ },
   { name: 'Nightstand', group: 'Furniture', kind: 'object', unit: 'each', shape: 'nightstand', mount: 'floor', size: { w: 20, d: 16, h: 24 }, elev: 0, hints: /nightstand|bedside/ },
   { name: 'Dresser', group: 'Furniture', kind: 'object', unit: 'each', shape: 'dresser', mount: 'floor', size: { w: 60, d: 18, h: 32 }, elev: 0, hints: /dresser|credenza|sideboard|buffet/ },
+  // Hung on rods from the ceiling. The height is how far the lowest shelf hangs below it.
+  { name: 'Hanging shelf', group: 'Kitchen & laundry', kind: 'object', unit: 'each', shape: 'hangingShelf', mount: 'ceiling', size: { w: 48, d: 12, h: 40 }, hints: /(ceiling|hanging|suspended).{0,12}shel/ },
+  { name: 'Wall shelf', group: 'Furniture', kind: 'object', unit: 'each', shape: 'wallShelf', mount: 'wall', size: { w: 36, d: 10, h: 7 }, elev: 54, hints: /wall shel|floating shel|shelf bracket/ },
   { name: 'Bookcase', group: 'Furniture', kind: 'object', unit: 'each', shape: 'bookcase', mount: 'floor', size: { w: 36, d: 12, h: 72 }, elev: 0, hints: /bookcase|bookshelf|shelving/ },
   { name: 'Desk', group: 'Furniture', kind: 'object', unit: 'each', shape: 'desk', mount: 'floor', size: { w: 48, d: 24, h: 30 }, elev: 0, hints: /\bdesk\b/ },
   { name: 'TV', group: 'Furniture', kind: 'object', unit: 'each', shape: 'tv', mount: 'wall', size: { w: 49, d: 3, h: 28 }, elev: 36, hints: /\b(tv|television)\b/ },

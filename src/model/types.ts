@@ -116,7 +116,7 @@ export type Mount = 'floor' | 'wall' | 'ceiling' | 'top';
 export type Shape =
   | 'toilet' | 'vanity' | 'tub' | 'tubDoor' | 'surround' | 'panel' | 'trim' | 'faucet' | 'mirror' | 'sconce' | 'fan' | 'skylight' | 'towelBar' | 'paperHolder' | 'vent' | 'cooler' | 'heatLamp' | 'switch' | 'outlet'
   | 'cabinetBase' | 'cabinetUpper' | 'cabinetTall' | 'sink' | 'fridge' | 'range' | 'hood' | 'microwave' | 'dishwasher'
-  | 'washer' | 'dryer' | 'ceilingFan' | 'ceilingLight' | 'ledge' | 'box'
+  | 'washer' | 'dryer' | 'ceilingFan' | 'ceilingLight' | 'ledge' | 'box' | 'hangingShelf' | 'wallShelf'
   | 'sofa' | 'armchair' | 'coffeeTable' | 'diningTable' | 'chair' | 'bed' | 'nightstand' | 'dresser' | 'bookcase' | 'desk'
   | 'tv' | 'rug' | 'plant' | 'floorLamp' | 'tableLamp' | 'curtain' | 'art';
 
@@ -196,6 +196,8 @@ export interface Thing {
   corner?: boolean;
   /** A narrower piece off the back of one end of a bar, which makes it an L. */
   leg?: { w: number; d: number };
+  /** The counter carries on past the back, so it has no lip standing up there. */
+  through?: boolean;
   /** Countertop product, or the tile on the walls of a tub surround. */
   topId?: string;
   /** Units to buy for it, when it isn't the product's own number. */
@@ -241,6 +243,8 @@ export interface Combo {
   trimId?: string;
   extras: Extra[];
   things: Thing[];
+  /** New heights for walls, by id, when the look changes them, like a half wall cut down under a counter. */
+  walls?: Record<string, number>;
   /** A small picture, as a data URL. */
   shot?: string;
 }

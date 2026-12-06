@@ -25,6 +25,7 @@ Rooms is made for a phone in a store.
 - **Before and after:** hold the eye button to see the room as it is now.
 - **Add a sample:** take a photo straight down at the sample in even light, with a tape measure in the picture, and say about how wide the middle square is. That square becomes the texture, at that size. Add a name, the store, the item number, the price and what it is priced by, and the tile or plank size. It goes straight onto whatever you had picked. **Samples** lists everything you have added, to change or remove.
 - Prices are kept with each sample but only show in Buy.
+- **The kitchen is planned new:** walnut slab cabinets with no handles, one counter at one height in a charcoal speckled quartz, small white mosaic tile, oak shelves hung from the ceiling over the sink, golden timber boards and warm cream walls. The half wall under the old raised bar is cut down to 34.5 in. so the counter runs straight over it, with stools on the family room side. It is a saved look called New kitchen; hold the eye button to see the kitchen as it is now. A project saved before it gets it once.
 
 ## Run it on your computer
 

@@ -99,7 +99,7 @@ const extraSchema = z.object({ optionId: id, qty: z.number().nonnegative().max(9
 const thingSchema = z.object({
   id, category: z.string().max(200), optionId: id.nullable(), x: n, y: n, rot: n, elev: n, size: z.object({ w: pos, d: pos, h: pos }), custom: z.boolean().optional(),
   repeat: z.object({ count: z.number().int().min(1).max(12), spacing: n }).optional(), on: id.optional(), flip: z.boolean().optional(), locked: z.boolean().optional(),
-  name: z.string().max(200).optional(), now: z.string().max(60).transform((c) => toHsl(c)).optional(), corner: z.boolean().optional(), leg: z.object({ w: pos, d: pos }).optional(),
+  name: z.string().max(200).optional(), now: z.string().max(60).transform((c) => toHsl(c)).optional(), corner: z.boolean().optional(), through: z.boolean().optional(), leg: z.object({ w: pos, d: pos }).optional(),
   topId: id.optional(), qty: z.number().nonnegative().max(9999).optional(),
 });
 const roomSchema = z.object({
@@ -165,7 +165,7 @@ export function parseProject(raw: unknown): Project {
     ...shared, version: z.literal(2),
     combos: z.array(z.object({
       id, roomId: id, name: z.string().max(200), savedAt: z.string(), cover: z.record(z.string(), coverSchema), trimId: id.optional(), extras: z.array(extraSchema),
-      things: z.array(thingSchema), shot: z.string().startsWith('data:image/').max(200000).optional(),
+      things: z.array(thingSchema), walls: z.record(z.string(), pos.max(400)).optional(), shot: z.string().startsWith('data:image/').max(200000).optional(),
     })),
   }).parse(raw);
   const combos = p.combos.map((c) => ({ ...compact(c), things: c.things.map(compact) })) as Combo[], house = parseHouse(raw);

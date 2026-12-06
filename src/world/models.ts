@@ -75,7 +75,9 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
   /** A door or drawer front, standing a little proud. */
   const front = (x: number, y: number, fw: number, fh: number, z: number, m: THREE.Material = face) => k.box(m, fw - 0.3, fh - 0.3, 0.75, x, y + 0.15, z + 0.37);
   const knobs = !option && shape.startsWith('cabinet'), cream = flat('hsl(42, 30%, 85%)', 0.35);
-  const pull = (x: number, y: number, z: number, tall = true) => (knobs ? k.rod(cream, 0.3, [x, y, z + 0.6], [x, y, z + 1.4]).ball(cream, 0.75, 0.75, 0.5, x, y, z + 1.6) : tall ? k.rod(brass, 0.22, [x, y - 2, z + 1.6], [x, y + 2, z + 1.6]).rod(brass, 0.18, [x, y - 1.7, z + 0.6], [x, y - 1.7, z + 1.6]).rod(brass, 0.18, [x, y + 1.7, z + 0.6], [x, y + 1.7, z + 1.6]) : k.rod(brass, 0.22, [x - 2, y, z + 1.6], [x + 2, y, z + 1.6]).rod(brass, 0.18, [x - 1.7, y, z + 0.6], [x - 1.7, y, z + 1.6]).rod(brass, 0.18, [x + 1.7, y, z + 0.6], [x + 1.7, y, z + 1.6]));
+  // Slab doors open with a push or from the gap above, so they have nothing to hold.
+  const slab = option?.form === 'slab', pull = (x: number, y: number, z: number, tall = true) => (slab ? k : held(x, y, z, tall));
+  const held = (x: number, y: number, z: number, tall = true) => (knobs ? k.rod(cream, 0.3, [x, y, z + 0.6], [x, y, z + 1.4]).ball(cream, 0.75, 0.75, 0.5, x, y, z + 1.6) : tall ? k.rod(brass, 0.22, [x, y - 2, z + 1.6], [x, y + 2, z + 1.6]).rod(brass, 0.18, [x, y - 1.7, z + 0.6], [x, y - 1.7, z + 1.6]).rod(brass, 0.18, [x, y + 1.7, z + 0.6], [x, y + 1.7, z + 1.6]) : k.rod(brass, 0.22, [x - 2, y, z + 1.6], [x + 2, y, z + 1.6]).rod(brass, 0.18, [x - 1.7, y, z + 0.6], [x - 1.7, y, z + 1.6]).rod(brass, 0.18, [x + 1.7, y, z + 0.6], [x + 1.7, y, z + 1.6]));
   /** Sides, back and bottom, left open on top for a sink. */
   const carcass = (cw: number, ch: number, cd: number, y: number, z0 = 0, m: THREE.Material = body, x = 0) => k.box(m, 0.75, ch, cd, x - cw / 2 + 0.375, y, z0 + cd / 2).box(m, 0.75, ch, cd, x + cw / 2 - 0.375, y, z0 + cd / 2).box(m, cw - 1.5, ch, 0.5, x, y, z0 + 0.25).box(m, cw - 1.5, 0.75, cd, x, y, z0 + cd / 2).box(m, cw - 1.5, ch, 0.5, x, y, z0 + cd - 0.25);
   const splayed = (x: number, z: number, y: number, lean = 1.6) => k.rod(legs, 0.5, [x + Math.sign(x) * lean * 0.5, 0, z + (z > d / 2 ? lean : -lean) * 0.4], [x, y, z], 0.85);
@@ -285,7 +287,8 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
         }
       }
       const m = counter ?? flat('hsl(38, 18%, 84%)', 0.35);
-      k.slab(m, w, slab, d, 0, h - slab, d / 2, 0.15, holes).box(m, w, 3.5, 0.75, 0, h, 0.375);
+      k.slab(m, w, slab, d, 0, h - slab, d / 2, 0.15, holes);
+      if (!t.through) k.box(m, w, 3.5, 0.75, 0, h, 0.375);
       break;
     }
     case 'ledge': {
@@ -294,6 +297,20 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
       if (t.leg) { o.moveTo(-x, -t.leg.d); o.lineTo(-x + s * t.leg.w, -t.leg.d); o.lineTo(-x + s * t.leg.w, 0); } else o.moveTo(-x, 0);
       o.lineTo(x, 0); o.lineTo(x, d - r); o.absarc(x - s * r, d - r, r, t.flip ? Math.PI : 0, Math.PI / 2, t.flip); o.lineTo(-x + s * r, d); o.absarc(-x + s * r, d - r, r, Math.PI / 2, t.flip ? 0 : Math.PI, t.flip); o.closePath();
       k.add(counter ?? flat(color, 0.35), new THREE.ExtrudeGeometry(o, { depth: h, bevelEnabled: false, curveSegments: 12 }).rotateX(Math.PI / 2).translate(0, h, 0));
+      break;
+    }
+    case 'hangingShelf': {
+      // Two shelves on steel rods that run up to the ceiling. The lowest is at the bottom.
+      const wood = option ? face : flat('hsl(34, 40%, 62%)', 0.6), rod = flat(DARK, 0.4, 0.6), gap = Math.min(16, Math.max(10, h * 0.35));
+      for (const y of [0, gap]) k.box(wood, w, 1.25, d, 0, y, d / 2);
+      for (const x of [-w / 2 + 3, w / 2 - 3]) for (const z of [2.5, d - 2.5]) k.rod(rod, 0.3, [x, 0, z], [x, h, z]);
+      break;
+    }
+    case 'wallShelf': {
+      // A board on two brass brackets.
+      const wood = option ? face : flat('hsl(34, 40%, 62%)', 0.6), in1 = Math.min(6, w / 5);
+      k.box(wood, w, 1.25, d, 0, h - 1.25, d / 2);
+      for (const x of [-w / 2 + in1, w / 2 - in1]) k.box(brass, 0.3, h - 1.25, 0.5, x, 0, 0.25).box(brass, 0.3, 0.3, d * 0.8, x, h - 1.55, d * 0.4);
       break;
     }
     case 'cabinetUpper': {
@@ -430,6 +447,13 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
       break;
     }
     case 'chair': {
+      if (option?.form === 'stool') {
+        // A round seat on a splayed black steel frame, with a ring to rest your feet on.
+        const steel = flat(DARK, 0.35, 0.6), seat = h - 1.4, r = w / 2, at = (q: number, y: number, a: number): [number, number, number] => [Math.cos(a) * q, y, d / 2 + Math.sin(a) * q];
+        k.post(face, r, r * 0.96, 1.4, 0, seat, d / 2);
+        for (let i = 0; i < 4; i++) { const a = Math.PI / 4 + (i * Math.PI) / 2; k.rod(steel, 0.38, at(r * 0.98, 0, a), at(r * 0.62, seat, a)); k.rod(steel, 0.28, at(r * 0.86, h * 0.3, a), at(r * 0.86, h * 0.3, a + Math.PI / 2)); }
+        break;
+      }
       const seat = h * 0.55;
       fourLegs(seat, 2.4, 2.4);
       k.soft(flat(option?.gen ? 'hsl(34, 22%, 72%)' : color, 0.9), w - 1, 2.2, d - 2, 0, seat - 0.4, d / 2 + 0.6, 0.9).rod(legs, 0.55, [-w / 2 + 2.2, seat, 2.4], [-w / 2 + 1.8, h - 2, 0.9]).rod(legs, 0.55, [w / 2 - 2.2, seat, 2.4], [w / 2 - 1.8, h - 2, 0.9]).soft(face, w, h * 0.17, 1, 0, h * 0.83, 1, 0.45);

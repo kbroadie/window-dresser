@@ -2,7 +2,7 @@ import { categoryDef, type CategoryGroup } from './model/categories';
 import { get as idbGet, set as idbSet } from 'idb-keyval';
 import { create } from 'zustand';
 import { EDITING } from './config';
-import { asItIs, defaultProject } from './data/defaultProject';
+import { asItIs, defaultProject, KITCHEN_LOOK, withKitchen } from './data/defaultProject';
 import type { Shared } from './io/share';
 import { FILE, isFile } from './io/address';
 import { hasFree } from './io/free';
@@ -192,7 +192,7 @@ const within = (n: unknown, r: { start: number; least: number; most: number }) =
 
 export const useStore = create<State>()((set, get) => ({
   ready: false,
-  project: defaultProject(),
+  project: withKitchen(defaultProject()),
   textures: {},
   past: [],
   future: [],
@@ -329,6 +329,13 @@ export async function startStorage() {
       useStore.setState({ ...plainView(), ...(same(project.things, back.things) && same(project.rooms, back.rooms) && same(project.walls, back.walls) && same(project.openings, back.openings) ? { past: [] } : {}) });
       await idbSet('project', useStore.getState().project);
       if (useStore.getState().past.length) useStore.getState().say('The house is back to how it is now.', true);
+    }
+    // A project saved before the new kitchen gets it now, once.
+    const now = useStore.getState().project;
+    if (project && !now.combos.some((c) => c.id === KITCHEN_LOOK)) {
+      useStore.getState().replaceAll(withKitchen(now), {});
+      await idbSet('project', useStore.getState().project);
+      useStore.getState().say('The kitchen shows the new plan now. Hold the eye to see it as it is.', true);
     }
   } catch (e) {
     console.error(e);

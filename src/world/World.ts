@@ -741,7 +741,7 @@ export class World {
     const cells = floorCells(p, r), b = cells.length ? { x0: Math.min(...cells.map((c) => c.x0)), x1: Math.max(...cells.map((c) => c.x1)), y0: Math.min(...cells.map((c) => c.y0)), y1: Math.max(...cells.map((c) => c.y1)) } : shapeBox(r.shape);
     const cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2;
     // The walls stand up toward the camera too, so count some of their height.
-    this.reach = Math.hypot(Math.hypot(b.x1 - b.x0, b.y1 - b.y0) / 2, 60) + 10;
+    this.reach = Math.hypot(Math.hypot(b.x1 - b.x0, b.y1 - b.y0) / 2, 45) + 10;
     this.fit = this.fitting();
     this.isoBox = { x0: b.x0, x1: b.x1, y0: b.y0, y1: b.y1 };
     this.start(0.55);
@@ -773,6 +773,9 @@ export class World {
     const p = this.project;
     if (!p) return;
     const roomOfIt = new Map<string, string>();
+    // Over a half wall you can see what stands just the other side, like stools at a counter.
+    const low = this.iso ? faces(p).filter((f) => f.room === this.iso && f.wall.h && f.wall.h < 60).map((f) => f.wall) : [];
+    const byLow = (x: number, y: number) => low.some((w) => { const [ax, ay] = w.a, dx = w.b[0] - ax, dy = w.b[1] - ay, q = clamp(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1), 0, 1); return Math.hypot(x - ax - q * dx, y - ay - q * dy) < 30; });
     for (const b of this.things.values()) {
       if (!this.iso) { b.node.visible = true; continue; }
       const t = b.thing, host = t.on ? p.things.find((q) => q.id === t.on) : undefined, base = host ?? t;
@@ -780,7 +783,8 @@ export class World {
       if (!room) { room = roomOf(p, base, this.lookup); roomOfIt.set(base.id, room); }
       const hung = mountOf(t) === 'wall' || mountOf(base) === 'wall';
       const onHidden = hung && hidden.some((f) => { const along = isFlat(f.wall) ? t.x : t.y, across = isFlat(f.wall) ? t.y : t.x; return Math.abs(across - f.at) < 16 && f.strips.some((q) => along >= q.c0 - 2 && along <= q.c1 + 2); });
-      b.node.visible = room === this.iso && mountOf(t) !== 'ceiling' && !onHidden;
+      // What hangs from the ceiling is left out, so it doesn't block the view down, except shelves that hang low enough to matter.
+      b.node.visible = (room === this.iso || (mountOf(t) === 'floor' && byLow(t.x, t.y))) && (mountOf(t) !== 'ceiling' || shapeOf(t) === 'hangingShelf') && !onHidden;
     }
   }
 

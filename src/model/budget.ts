@@ -212,6 +212,7 @@ export function withCombo(p: Project, c: Combo): Project {
       return next;
     }),
     things: [...rest, ...things],
+    ...(c.walls ? { walls: p.walls.map((w) => (c.walls![w.id] === undefined ? w : { ...w, h: c.walls![w.id] })) } : {}),
   };
 }
 

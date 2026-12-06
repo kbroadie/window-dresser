@@ -3,8 +3,11 @@ import type { GenTexture, Option } from '../model/types';
 
 /** Furniture, fixtures, doors and the floors and tile most people are choosing, to try before you have found a real product. They are always in Build, never in the catalog, and have no price. */
 
+/** How a built-in sample is known, from its kind and name. */
+export const sampleId = (category: string, name: string) => `sample-${category}-${name}`.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+
 const sample = (category: string, name: string, swatch: string, more: Partial<Option> = {}): Option => ({
-  id: `sample-${category}-${name}`.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+  id: sampleId(category, name),
   category, name, swatch, store: 'Sample', sample: true, price: 0, unit: categoryDef(category).unit, qty: 1, status: 'considering', priceAsOf: '', ...more,
 });
 
@@ -50,9 +53,6 @@ export const SAMPLES: Option[] = [
 
   // Counters people are choosing most now, as slabs. Stone varies slab to slab, so these are only a start.
   top('White quartz', 'hsl(45, 12%, 95%)', gen('plaster', 48, 6, 'hsl(45, 12%, 96%)', 'hsl(42, 10%, 91%)')),
-  top('Calacatta-look quartz', 'hsl(42, 16%, 94%)', gen('marble', 72, 22, 'hsl(42, 16%, 95%)', 'hsl(36, 34%, 56%)')),
-  top('Carrara marble', 'hsl(40, 8%, 92%)', gen('marble', 60, 14, 'hsl(40, 8%, 93%)', 'hsl(210, 6%, 60%)')),
-  top('Taj Mahal quartzite', 'hsl(38, 26%, 86%)', gen('marble', 72, 26, 'hsl(38, 26%, 87%)', 'hsl(32, 30%, 64%)')),
   top('Soapstone', 'hsl(200, 6%, 26%)', gen('marble', 60, 18, 'hsl(200, 6%, 25%)', 'hsl(200, 6%, 50%)')),
   top('Black granite, honed', 'hsl(220, 6%, 13%)', gen('plaster', 48, 4, 'hsl(220, 6%, 13%)', 'hsl(220, 6%, 19%)')),
   top('Salt and pepper granite', 'hsl(30, 4%, 70%)', gen('terrazzo', 24, 0.3, 'hsl(30, 4%, 78%)', 'hsl(220, 6%, 18%)', 'hsl(30, 6%, 52%)', 'hsl(20, 10%, 62%)')),
@@ -80,8 +80,6 @@ export const SAMPLES: Option[] = [
   plank('Honey oak LVP', 'hsl(32, 55%, 52%)', 'hsl(26, 52%, 36%)'), plank('Rustic hickory LVP', 'hsl(28, 40%, 52%)', 'hsl(22, 46%, 30%)'), plank('Walnut LVP', 'hsl(24, 36%, 34%)', 'hsl(20, 40%, 20%)'), plank('Espresso LVP', 'hsl(20, 24%, 20%)', 'hsl(18, 24%, 12%)'),
   plank('Wide European oak LVP', 'hsl(35, 34%, 66%)', 'hsl(30, 32%, 50%)', 9, 60), plank('White oak engineered hardwood', 'hsl(36, 32%, 70%)', 'hsl(31, 30%, 52%)', 7.5, 72), plank('Red oak hardwood strip', 'hsl(22, 44%, 54%)', 'hsl(18, 44%, 38%)', 3.25, 48),
   plank('Wood-look porcelain tile, warm brown', 'hsl(28, 30%, 46%)', 'hsl(24, 32%, 32%)', 8, 48),
-  tile('Marble-look porcelain, Carrara, 24 x 24 in.', 'hsl(40, 8%, 93%)', 24, 24, gen('marble', 48, 14, 'hsl(40, 8%, 94%)', 'hsl(210, 6%, 60%)')),
-  tile('Marble-look porcelain, Calacatta gold, 12 x 24 in.', 'hsl(42, 16%, 94%)', 24, 12, gen('marble', 48, 18, 'hsl(42, 16%, 95%)', 'hsl(36, 34%, 56%)')),
   tile('Concrete-look porcelain, gray, 12 x 24 in.', 'hsl(30, 3%, 62%)', 24, 12, gen('limestone', 48, 6, 'hsl(30, 3%, 64%)', 'hsl(30, 3%, 50%)')),
   tile('Concrete-look porcelain, light, 24 x 48 in.', 'hsl(40, 6%, 77%)', 48, 24, gen('limestone', 96, 10, 'hsl(40, 6%, 78%)', 'hsl(36, 6%, 66%)')),
   tile('Travertine, 18 x 18 in.', 'hsl(38, 32%, 78%)', 18, 18, gen('limestone', 36, 5, 'hsl(38, 32%, 80%)', 'hsl(34, 30%, 64%)')),
@@ -97,7 +95,24 @@ export const SAMPLES: Option[] = [
   tile('Zellige tile, white, 4 x 4 in.', 'hsl(45, 18%, 92%)', 4, 4, gen('plaster', 8, 2, 'hsl(45, 18%, 94%)', 'hsl(40, 16%, 80%)'), 'Backsplash'), tile('Zellige tile, green, 4 x 4 in.', 'hsl(155, 30%, 40%)', 4, 4, gen('plaster', 8, 2, 'hsl(155, 30%, 42%)', 'hsl(158, 34%, 28%)'), 'Backsplash'),
   tile('Vertical stack tile, white, 2 x 8 in.', 'hsl(45, 10%, 96%)', 2, 8, undefined, 'Backsplash'),
   tile('White subway tile, 3 x 6 in.', 'hsl(45, 12%, 95%)', 6, 3, undefined, 'Wall tile'), tile('Matte black tile, 4 x 12 in.', 'hsl(220, 6%, 16%)', 12, 4, undefined, 'Wall tile'), tile('Zellige tile, white, 4 x 4 in.', 'hsl(45, 18%, 92%)', 4, 4, gen('plaster', 8, 2, 'hsl(45, 18%, 94%)', 'hsl(40, 16%, 80%)'), 'Wall tile'),
-  tile('Large marble-look tile, 24 x 48 in.', 'hsl(40, 8%, 93%)', 24, 48, gen('marble', 96, 20, 'hsl(40, 8%, 94%)', 'hsl(210, 6%, 62%)'), 'Wall tile'), tile('Pink square tile, 4 x 4 in.', 'hsl(350, 40%, 84%)', 4, 4, undefined, 'Wall tile'),
+  tile('Pink square tile, 4 x 4 in.', 'hsl(350, 40%, 84%)', 4, 4, undefined, 'Wall tile'),
+
+  // A warm, mid-century kitchen and living room: walnut slab cabinets without handles, a dark speckled counter, small white mosaic tile, golden timber floors and oak shelves hung from the ceiling.
+  sized('Base cabinets', 'Walnut slab cabinets, no handles', WALNUT, 36, 24, 36, { ...walnut, form: 'slab' }), sized('Base cabinets', 'Oak slab cabinets, no handles', OAK, 36, 24, 36, { ...oak, form: 'slab' }),
+  sized('Upper cabinets', 'Walnut slab upper cabinets, no handles', WALNUT, 36, 12, 30, { ...walnut, form: 'slab' }), sized('Tall cabinet', 'Walnut slab pantry, no handles', WALNUT, 24, 24, 84, { ...walnut, form: 'slab' }),
+  top('Charcoal speckled quartz', 'hsl(30, 4%, 21%)', gen('terrazzo', 24, 0.12, 'hsl(30, 4%, 20%)', 'hsl(36, 12%, 56%)', 'hsl(30, 5%, 33%)', 'hsl(40, 18%, 74%)')),
+  top('Dark terrazzo', 'hsl(25, 6%, 26%)', gen('terrazzo', 24, 0.6, 'hsl(25, 6%, 25%)', 'hsl(30, 14%, 62%)', 'hsl(18, 30%, 42%)', 'hsl(40, 10%, 82%)')),
+  top('Charcoal concrete', 'hsl(210, 3%, 34%)', gen('limestone', 48, 6, 'hsl(210, 3%, 35%)', 'hsl(210, 3%, 27%)')),
+  tile('White mosaic tile, 1 x 1 in., gray grout', 'hsl(45, 14%, 93%)', 1, 1, undefined, 'Backsplash'), tile('White mosaic tile, 1 x 1 in., gray grout', 'hsl(45, 14%, 93%)', 1, 1, undefined, 'Wall tile'),
+  plank('Golden timber boards', 'hsl(33, 52%, 58%)', 'hsl(27, 50%, 42%)', 5.5, 72), plank('Honey pine boards', 'hsl(36, 56%, 66%)', 'hsl(30, 52%, 48%)', 5.5, 72),
+  sample('Wall paint', 'Warm cream', 'hsl(40, 42%, 89%)'), sample('Wall paint', 'Ecru', 'hsl(38, 30%, 82%)'), sample('Wall paint', 'Butter yellow', 'hsl(46, 62%, 80%)'),
+  sample('Wall paint', 'Soft olive', 'hsl(70, 16%, 58%)'), sample('Wall paint', 'Terracotta', 'hsl(14, 46%, 52%)'),
+  sized('Hanging shelf', 'Oak shelves on black rods, 2 tiers', OAK, 48, 12, 46, oak), sized('Hanging shelf', 'Walnut shelves on black rods, 2 tiers', WALNUT, 48, 12, 46, walnut),
+  sized('Wall shelf', 'Oak shelf on brass brackets', OAK, 36, 10, 7, oak), sized('Wall shelf', 'Walnut shelf on brass brackets', WALNUT, 36, 10, 7, walnut),
+  sized('Chair', 'Walnut counter stool, black steel frame', WALNUT, 15, 15, 26, { ...walnut, form: 'stool' }), sized('Chair', 'Gray upholstered dining chair, walnut frame', 'hsl(210, 6%, 54%)', 19, 21, 31),
+  sized('Sofa', 'Rust wool sofa', 'hsl(4, 36%, 46%)', 84, 36, 30), sized('Sofa', 'Curved mustard sofa', 'hsl(44, 56%, 62%)', 70, 34, 30), sized('Armchair', 'Rust wool armchair', 'hsl(4, 36%, 46%)', 32, 33, 30),
+  sized('Dining table', 'Vintage walnut dining table', WALNUT, 63, 35, 29.5, walnut), sized('Floor lamp', 'Paper floor lamp', 'hsl(40, 30%, 90%)', 14, 14, 62),
+  sized('Kitchen faucet', 'Steel single-lever mixer', STEEL, 9, 8, 14), door('Red panel door', 'panel6', 'hsl(4, 66%, 44%)'),
 
   // Mid-century and IKEA pieces most homes pick from. Sizes are close to the makers' and worth checking before you buy.
   sized('Sofa', 'IKEA KIVIK sofa, gray', 'hsl(210, 4%, 54%)', 90.5, 37.5, 32.75), sized('Sofa', 'IKEA EKTORP sofa, white', 'hsl(44, 18%, 92%)', 85.5, 34.75, 34.75), sized('Sofa', 'IKEA SÖDERHAMN sofa, beige', 'hsl(38, 22%, 74%)', 78.75, 39, 32.75),
