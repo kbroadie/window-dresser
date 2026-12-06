@@ -84,8 +84,8 @@ function through(p: Portal, n: V3, ox: number, oy: number, oz: number, dx: numbe
 }
 
 /** Follows light from every box of air to whatever it lands on. This is the slow part, so it stops now and then. It only depends on where things are, not on their colors or the light. */
-export function* trace(s: Scene): Generator<void, Traced> {
-  const tree = grow(s.tris), grids = gridsOf(s.blocks, s.cell), cells = grids.reduce((n, g) => n + g.nx * g.ny * g.nz, 0), { map, portals } = s, N = s.rays, ways = spread(N), few = spread(26);
+export function* trace(s: Scene, tree = grow(s.tris)): Generator<void, Traced> {
+  const grids = gridsOf(s.blocks, s.cell), cells = grids.reduce((n, g) => n + g.nx * g.ny * g.nz, 0), { map, portals } = s, N = s.rays, ways = spread(N), few = spread(26);
   const faces = portals.map((p) => { const c = cross(p.u, p.v), l = Math.hypot(...c); return [c[0] / l, c[1] / l, c[2] / l] as V3; });
   const roomAt = (x: number, z: number) => { const i = Math.floor((x - map.x0) / map.size), j = Math.floor((z - map.z0) / map.size); return i < 0 || j < 0 || i >= map.nx || j >= map.nz ? -1 : map.room[j * map.nx + i]; };
   const good = new Uint8Array(cells), mid = new Float64Array(cells * 3);
@@ -369,8 +369,14 @@ export function half(v: number): number {
 
 /** All of it as one stack of pictures: the six sides of each part of the room, one after another. */
 export function pack(grids: Grid[], f: Float32Array): { w: number; h: number; d: number; data: Uint16Array } {
-  const w = Math.max(...grids.map((g) => g.nx)), h = Math.max(...grids.map((g) => g.ny)), d = grids.reduce((n, g) => n + g.nz * 6, 0), data = new Uint16Array(w * h * d * 4), one = half(1);
-  let from = 0;
+  const w = Math.max(...grids.map((g) => g.nx)), h = Math.max(...grids.map((g) => g.ny)), d = grids.reduce((n, g) => n + g.nz * 6, 0), data = new Uint16Array(w * h * d * 4);
+  packInto(grids, f, data, w, h, 0);
+  return { w, h, d, data };
+}
+
+/** The same, into a bigger stack that other rooms share, starting at picture `from`. */
+export function packInto(grids: Grid[], f: Float32Array, data: Uint16Array, w: number, h: number, from: number) {
+  const one = half(1);
   for (const g of grids) {
     for (let s = 0; s < 6; s++) for (let k = 0; k < g.nz; k++) for (let j = 0; j < g.ny; j++) for (let i = 0; i < g.nx; i++) {
       const o = (((from + s * g.nz + k) * h + j) * w + i) * 4, c = (g.from + (k * g.ny + j) * g.nx + i) * 18 + s * 3;
@@ -379,5 +385,4 @@ export function pack(grids: Grid[], f: Float32Array): { w: number; h: number; d:
     }
     from += g.nz * 6;
   }
-  return { w, h, d, data };
 }

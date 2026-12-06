@@ -96,7 +96,7 @@ Lamps come on by themselves when it gets dark. Press a light switch with E, or t
 
 Light works the way it does for a camera. The sun, the sky and each lamp are about as bright next to each other as they really are, daylight comes in through the windows and bounces from room to room, and the picture brightens or darkens as you walk from one to the next. White balance takes most of the color out of lamplight. The night is brighter than it really is, because a screen can't show what your eyes get used to.
 
-The primary bedroom goes further, as a trial. Its light is worked out in 3D, so corners get darker and each finish colors what is around it. A green floor turns the walls a little green. This takes a few seconds in the background after the page loads, or after a door or anything in the room moves. Until it is done, you see the light as it was. The other rooms use a simpler version that is worked out on the floor plan.
+Every room goes further. Its light is worked out in 3D, so corners get darker and each finish colors what is around it. A green floor turns the walls a little green. This happens in the background, the room you are in first. The whole house takes about half a minute after the page loads. After a door or anything in a room moves, only the rooms around it are worked out again. Until a room is done, it has a simpler light worked out on the floor plan.
 
 The sun and moon are drawn about three times their real size, so you can make out the phase.
 

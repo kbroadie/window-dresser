@@ -14,7 +14,7 @@ import type { Lit, V3 } from '../model/bake';
 import type { Lookup, Option, Project, Target, Textures, Thing } from '../model/types';
 import { HouseView } from './house';
 import { Inside, rgb, type Lamp } from './inside';
-import { ROOM, Stored } from './stored';
+import { Stored } from './stored';
 import { CLEAR, Lens } from './lens';
 import { lightAt, moonlight, Sky, skyAt } from './light';
 import { room, made } from './shade';
@@ -267,15 +267,15 @@ export class World {
     this.due = performance.now() + 1;
   }
 
-  /** When to look at where everything in the room with stored light is, and the light it was last worked out with. */
+  /** When to look at where everything in the house is, and the light it was last worked out with. */
   private due = 0;
   private used = -1;
   /** Keep the stored light the way things are now. */
   private store(now: number) {
     const p = this.project, plan = this.inside.plan;
     if (!p || !plan || !this.lit.shade || !this.drawn) return;
-    if (this.due && now > this.due && !this.inside.busy) { this.due = 0; this.used = this.inside.version; const { tris, paint } = this.solidsIn(p); this.stored.setScene(p, plan, (id) => this.house.openness(id), tris, paint, this.lighting()); }
-    else if (!this.due && this.used !== this.inside.version) { this.used = this.inside.version; this.stored.setLight(this.lighting()); }
+    if (this.due && now > this.due && !this.inside.busy) { this.due = 0; this.used = this.inside.version; const { tris, paint } = this.solidsIn(); this.stored.setScene(p, plan, (id) => this.house.openness(id), tris, paint, this.lighting(), this.walk); }
+    else if (!this.due && this.used !== this.inside.version) { this.used = this.inside.version; this.stored.setLight(this.lighting(), this.walk); }
   }
 
   /** The light there is now, for working out where it goes. */
@@ -287,9 +287,9 @@ export class World {
     return { paints, top: v(room.uSkyTop), low: v(room.uSkyLow), ground: v(room.uGroundE), out, far: this.inside.total, sun: { toward: [toward.x, toward.z, toward.y], light: sun }, lamps: this.inside.points() };
   }
 
-  /** Every triangle of the house, and of what is in the room with stored light. Glass and lamps let light by. */
-  private solidsIn(p: Project) {
-    const tris: number[] = [], paint: number[] = [], side = new THREE.Vector3(), to = new THREE.Vector3(), shape = p.rooms.find((r) => r.id === ROOM)?.shape ?? [];
+  /** Every triangle of the house and what is in it. Glass and lamps let light by. */
+  private solidsIn() {
+    const tris: number[] = [], paint: number[] = [], side = new THREE.Vector3(), to = new THREE.Vector3();
     const add = (o: THREE.Object3D) => {
       o.updateWorldMatrix(true, true);
       o.traverse((c) => {
@@ -309,7 +309,7 @@ export class World {
       });
     };
     this.house.solid().forEach(add);
-    for (const t of this.things.values()) if (!t.bulbs.length && inShape(shape, t.node.position.x + frontOf(t.thing.rot).x * 3, t.node.position.z + frontOf(t.thing.rot).y * 3)) add(t.node);
+    for (const t of this.things.values()) if (!t.bulbs.length) add(t.node);
     return { tris: Float32Array.from(tris), paint: Uint16Array.from(paint) };
   }
 

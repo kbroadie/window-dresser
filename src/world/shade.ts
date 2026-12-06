@@ -89,21 +89,20 @@ THREE.ShaderChunk.shadowmap_pars_fragment = `#ifdef USE_SHADOWMAP
 
 const blank = () => { const t = new THREE.DataTexture(new Uint8Array([255, 0, 0, 255]), 1, 1); t.needsUpdate = true; return t as THREE.Texture; };
 
-/** How many parts of a room can have light of their own stored. */
-export const STORED = 2;
-export const WAYS = 4;
+/** How many parts of rooms can have light of their own stored, and how many doorways between rooms there can be. */
+export const STORED = 32;
+export const WAYS = 24;
 const none = () => { const t = new THREE.Data3DTexture(new Uint8Array(4), 1, 1, 1); t.needsUpdate = true; return t; };
 
 /** Shared by everything that is lit. */
 export const room = {
   /** Light worked out in 3D, as six stacks for each part of a room: what comes from +x, -x, above, below, +z and -z. */
   uStored: { value: none() },
-  /** Where each part is, how many boxes of air it has each way, where its stacks start, and how tall a box is. */
+  /** Where each part is, how many boxes of air it has each way, where its stacks start, how tall a box is, and which room it is in and how much of it to use. */
   uStoredAt: { value: Array.from({ length: STORED }, () => new THREE.Vector4(1e6, 1e6, 1, 1)) }, uStoredMany: { value: Array.from({ length: STORED }, () => new THREE.Vector4(1, 1, 1, 0)) }, uStoredUp: { value: Array<number>(STORED).fill(1) },
-  /** Which room it is for, and how much of it to use. */
-  uStoredRoom: { value: new THREE.Vector2(-1, 0) },
-  /** The middle of each open doorway out of it, and then between its parts, and half its width along x and z. The light on both sides meets there. */
-  uStoredWays: { value: Array.from({ length: WAYS }, () => new THREE.Vector4(1e6, 1e6, 0, 0)) }, uStoredInner: { value: Array.from({ length: WAYS }, () => new THREE.Vector4(1e6, 1e6, 0, 0)) },
+  uStoredZone: { value: Array.from({ length: STORED }, () => new THREE.Vector2(-1, 0)) },
+  /** The middle of each open doorway between rooms, half its width along x and z, and the rooms on each side. The light on both sides meets there. */
+  uStoredWays: { value: Array.from({ length: WAYS }, () => new THREE.Vector4(1e6, 1e6, 0, 0)) }, uStoredWayZones: { value: Array.from({ length: WAYS }, () => new THREE.Vector2(-1, -1)) },
   /** Light at every spot in the house, and under that how much more of it comes from one way along x, and then y. */
   uField: { value: blank() }, uFieldBox: { value: new THREE.Vector4(0, 0, 1, 1) },
   /** Which spots are indoors, and in which rooms. */
@@ -129,17 +128,9 @@ uniform vec3 uSkyE, uGroundE, uSkyTop, uSkyLow, uWhite;
 uniform float uOpen, uEven;
 uniform vec2 uAoSize, uScreen;
 uniform sampler3D uStored;
-uniform vec4 uStoredAt[${STORED}], uStoredMany[${STORED}];
+uniform vec4 uStoredAt[${STORED}], uStoredMany[${STORED}], uStoredWays[${WAYS}];
 uniform float uStoredUp[${STORED}];
-uniform vec2 uStoredRoom;
-uniform vec4 uStoredWays[${WAYS}], uStoredInner[${WAYS}];
-
-/** Half in the middle of a doorway, and nothing a step away from it. */
-float passing(vec2 at, vec4 ways[${WAYS}]) {
-  float most = 0.0;
-  for (int i = 0; i < ${WAYS}; i ++) most = max(most, 1.0 - smoothstep(0.0, 30.0, length(max(abs(at - ways[i].xy) - ways[i].zw, 0.0))));
-  return most * 0.5;
-}
+uniform vec2 uStoredZone[${STORED}], uStoredWayZones[${WAYS}];
 
 vec3 storedPart(int best, vec3 p, vec3 flatN, vec3 nw) {
   vec4 at = uStoredAt[best], many = uStoredMany[best];
@@ -152,14 +143,35 @@ vec3 storedPart(int best, vec3 p, vec3 flatN, vec3 nw) {
     + part.z * texture(uStored, (q + vec3(0.0, 0.0, nw.z > 0.0 ? 4.0 * many.z : 5.0 * many.z)) / size).rgb;
 }
 
-/** Light that was worked out in 3D, from the box of air in front of a surface. */
-vec3 storedLight(vec3 p, vec3 flatN, vec3 nw) {
+/** Light that was worked out in 3D for a room, from the box of air in front of a surface, and how much of it there is to use. Where two parts of a room meet, half of each. */
+vec3 storedLight(float zone, vec3 p, vec3 flatN, vec3 nw, float inner, out float much) {
   vec2 near = p.xz + flatN.xz * 3.0;
-  int best = 0; float off = 1e9;
-  for (int i = 0; i < ${STORED}; i ++) { vec2 o = max(uStoredAt[i].xy - near, near - uStoredAt[i].xy - uStoredAt[i].zw); float d = max(o.x, 0.0) + max(o.y, 0.0); if (d < off) { off = d; best = i; } }
+  int best = -1, next = -1; float off = 1e9, then = 1e9;
+  for (int i = 0; i < ${STORED}; i ++) {
+    if (abs(uStoredZone[i].x - zone) > 0.5 || uStoredZone[i].y <= 0.0) continue;
+    vec2 o = max(uStoredAt[i].xy - near, near - uStoredAt[i].xy - uStoredAt[i].zw);
+    float d = max(o.x, 0.0) + max(o.y, 0.0);
+    if (d < off) { then = off; next = best; off = d; best = i; } else if (d < then) { then = d; next = i; }
+  }
+  much = 0.0;
+  if (best < 0) return vec3(0.0);
+  much = uStoredZone[best].y;
   vec3 e = storedPart(best, p, flatN, nw);
-  float other = passing(p.xz, uStoredInner);
-  return other > 0.0 ? mix(e, storedPart(1 - best, p, flatN, nw), other) : e;
+  // Through a doorway inside one room, like into its closet.
+  return inner > 0.0 && next >= 0 ? mix(e, storedPart(next, p, flatN, nw), inner) : e;
+}
+
+/** Near an open doorway, how much of the light from the room on the other side to use, and which room that is. Inside a room, how much from its other part. */
+float passing(vec2 at, float zone, out float other, out float inner) {
+  float most = 0.0; other = -1.0; inner = 0.0;
+  for (int i = 0; i < ${WAYS}; i ++) {
+    vec2 z = uStoredWayZones[i];
+    if (abs(z.x - zone) > 0.5 && abs(z.y - zone) > 0.5) continue;
+    float w = 1.0 - smoothstep(0.0, 30.0, length(max(abs(at - uStoredWays[i].xy) - uStoredWays[i].zw, 0.0)));
+    if (abs(z.x - z.y) < 0.5) inner = max(inner, w * 0.5);
+    else if (w > most) { most = w; other = abs(z.x - zone) < 0.5 ? z.y : z.x; }
+  }
+  return most * 0.5;
 }
 
 /** The light at a spot, and how it changes with which way you face, from the squares around it that are in the same room. */
@@ -196,12 +208,20 @@ vec3 roomLight(vec3 p, vec3 flatN, vec3 nw, out float inside) {
     inside = at == clamp(at, 0.0, 1.0) ? texture2D(uInside, at).r : 0.0;
     float cover = mix(here.a, 1.0, uOpen);
   #endif
-  vec3 under = max(here.rgb * 0.2, here.rgb * (1.0 + 0.1 * nw.y) + 1.5 * more);
-  if (uStoredRoom.y > 0.0) {
-    float much = passing(p.xz, uStoredWays);
-    if (abs(zone - uStoredRoom.x) < 0.5) much = 1.0 - much;
-    if (much > 0.0) under = mix(under, storedLight(p, flatN, nw), much * uStoredRoom.y);
+  vec3 under = max(here.rgb * 0.2, here.rgb * (1.0 + 0.1 * nw.y) + 1.5 * more), lit = under;
+  if (zone > 0.5) {
+    float much, other, inner, w = passing(p.xz, zone, other, inner);
+    vec3 stored = storedLight(zone, p, flatN, nw, inner, much);
+    lit = mix(under, stored, much);
+    if (w > 0.0) {
+      // The other room as it is lit there: in 3D if that is ready, or else the simpler way.
+      vec4 h2; vec3 x2, y2;
+      roomSpot(p.xz + flatN.xz * 6.5, other, h2, x2, y2);
+      vec3 plain = max(h2.rgb * 0.2, h2.rgb * (1.0 + 0.1 * nw.y) + 1.5 * (x2 * nw.x + y2 * nw.z)), there = storedLight(other, p, flatN, nw, 0.0, much);
+      lit = mix(lit, mix(plain, there, much), w);
+    }
   }
+  under = lit;
   vec3 sky = mix(uGroundE, uSkyE, 0.5 + 0.5 * nw.y) * cover;
   vec3 all = mix(sky, under, inside * (1.0 - uOpen)) + under * uOpen * inside;
   inside *= 1.0 - uOpen;
