@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { lightness, shade } from '../model/color';
-import { shapeOf } from '../model/things';
+import { shapeOf, tierGap } from '../model/things';
 import type { Lookup, Option, Shape, Textures, Thing } from '../model/types';
 import { Kit, type Hole } from './kit';
 import type { Files } from './files';
@@ -301,7 +301,7 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
     }
     case 'hangingShelf': {
       // Two shelves on steel rods that run up to the ceiling. The lowest is at the bottom.
-      const wood = option ? face : flat('hsl(34, 40%, 62%)', 0.6), rod = flat(DARK, 0.4, 0.6), gap = Math.min(16, Math.max(10, h * 0.35));
+      const wood = option ? face : flat('hsl(34, 40%, 62%)', 0.6), rod = flat(DARK, 0.4, 0.6), gap = tierGap(h);
       for (const y of [0, gap]) k.box(wood, w, 1.25, d, 0, y, d / 2);
       for (const x of [-w / 2 + 3, w / 2 - 3]) for (const z of [2.5, d - 2.5]) k.rod(rod, 0.3, [x, 0, z], [x, h, z]);
       break;

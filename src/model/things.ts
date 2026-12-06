@@ -8,6 +8,9 @@ import type { House, Lookup, Mount, Option, Room, Shape, Thing } from './types';
 export const shapeOf = (t: Pick<Thing, 'category'>): Shape => categoryDef(t.category).shape ?? 'box';
 export const mountOf = (t: Pick<Thing, 'category'>): Mount => categoryDef(t.category).mount ?? 'floor';
 
+/** How far apart the two shelves hung from the ceiling are, for a given drop to the lowest one. */
+export const tierGap = (drop: number) => Math.min(16, Math.max(10, drop * 0.35));
+
 /** Products bring their own size; anything they leave out falls back to the thing's. */
 export function thingSize(t: Thing, option?: Option): { w: number; d: number; h: number } {
   if (t.custom || !option) return t.size;

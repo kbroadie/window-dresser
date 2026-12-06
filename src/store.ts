@@ -335,7 +335,7 @@ export async function startStorage() {
     if (project && (kitchen !== now || looks)) {
       useStore.getState().replaceAll(looks ? { ...kitchen, combos: [] } : kitchen, {});
       await idbSet('project', useStore.getState().project);
-      if (kitchen !== now) useStore.getState().say('The kitchen shows the new plan now. Hold the eye to see it as it is.', true);
+      if (!now.things.some((t) => t.id === 'counter-over-wall')) useStore.getState().say('The kitchen shows the new plan now. Hold the eye to see it as it is.', true);
     }
     await idbSet('looks-gone', true);
   } catch (e) {
