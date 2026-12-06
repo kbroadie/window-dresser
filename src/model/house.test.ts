@@ -256,8 +256,8 @@ describe('starting over', () => {
     expect([back.things, back.walls, back.openings]).toEqual([fresh.things, fresh.walls, fresh.openings]);
     expect(back.rooms).toEqual(fresh.rooms.map((r) => (r.id === 'living' ? { ...r, budget: 900, notes: 'Keep the beam' } : r)));
     expect(back.catalog).toEqual(p.catalog);
-    expect(back.combos.map((c) => c.name)).toEqual(['Mine', 'Planned']);
-    expect(asItIs(back).combos).toHaveLength(2);
+    expect(back.combos.map((c) => c.name)).toEqual(['Mine']);
+    expect(asItIs(back).combos).toHaveLength(1);
   });
 });
 

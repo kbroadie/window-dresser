@@ -2,7 +2,7 @@ import { categoryDef, type CategoryGroup } from './model/categories';
 import { get as idbGet, set as idbSet } from 'idb-keyval';
 import { create } from 'zustand';
 import { EDITING } from './config';
-import { asItIs, defaultProject, KITCHEN_LOOK, withKitchen } from './data/defaultProject';
+import { asItIs, defaultProject, withKitchen } from './data/defaultProject';
 import type { Shared } from './io/share';
 import { FILE, isFile } from './io/address';
 import { hasFree } from './io/free';
@@ -330,13 +330,14 @@ export async function startStorage() {
       await idbSet('project', useStore.getState().project);
       if (useStore.getState().past.length) useStore.getState().say('The house is back to how it is now.', true);
     }
-    // A project saved before the new kitchen gets it now, once.
-    const now = useStore.getState().project;
-    if (project && !now.combos.some((c) => c.id === KITCHEN_LOOK)) {
-      useStore.getState().replaceAll(withKitchen(now), {});
+    // A project saved before the new kitchen gets it now. Saved looks were let go, once.
+    const now = useStore.getState().project, kitchen = withKitchen(now), looks = now.combos.length > 0 && !(await idbGet('looks-gone'));
+    if (project && (kitchen !== now || looks)) {
+      useStore.getState().replaceAll(looks ? { ...kitchen, combos: [] } : kitchen, {});
       await idbSet('project', useStore.getState().project);
-      useStore.getState().say('The kitchen shows the new plan now. Hold the eye to see it as it is.', true);
+      if (kitchen !== now) useStore.getState().say('The kitchen shows the new plan now. Hold the eye to see it as it is.', true);
     }
+    await idbSet('looks-gone', true);
   } catch (e) {
     console.error(e);
     blocked = true;

@@ -13,16 +13,15 @@ export const SEED_OPTIONS: Option[] = (seed as unknown as Omit<Option, 'status'>
   return { ...o, status: first ? 'chosen' : 'considering' };
 });
 
+/** The products once planned for the primary bath, as a look. Houses saved from the first measurements still have them. */
 export const plannedLook = (): Combo => structuredClone({ id: 'look-planned', name: 'Planned', savedAt: '2026-12-02T12:00:00.000Z', ...PLANNED_BATH });
-
-export const KITCHEN_LOOK = 'look-kitchen';
 
 /**
  * The kitchen reimagined, warm and mid-century: walnut slab cabinets with no handles, one counter all at one height in a dark speckled quartz,
  * small white mosaic tile behind it, oak shelves hung from the ceiling over the sink, golden timber boards and warm cream walls.
  * The half wall under the old raised bar is cut down so the counter runs straight over it, with room for stools on the family room side.
  */
-export function kitchenLook(): Combo {
+function kitchenLook(): Combo {
   const h = defaultHouse(), lookup = makeLookup([]), top = S('Countertop', 'Charcoal speckled quartz');
   const finish: Record<string, Partial<Thing>> = {
     'Base cabinets': { optionId: S('Base cabinets', 'Walnut slab cabinets, no handles'), topId: top },
@@ -43,21 +42,19 @@ export function kitchenLook(): Combo {
     ...[245, 264, 283].map((y, i) => thing('Chair', 421.5, y, 90, { id: `kitchen-stool-${i + 1}`, optionId: S('Chair', 'Walnut counter stool, black steel frame') })),
   ];
   return {
-    id: KITCHEN_LOOK, roomId: 'kitchen', name: 'New kitchen', savedAt: '2026-12-06T12:00:00.000Z', extras: [], things: [...kept, ...added], walls: { bar: 34.5, 'bar-end': 34.5 },
+    id: 'new-kitchen', roomId: 'kitchen', name: 'New kitchen', savedAt: '2026-12-06T12:00:00.000Z', extras: [], things: [...kept, ...added], walls: { bar: 34.5, 'bar-end': 34.5 },
     cover: { floor: { optionId: S('Floor', 'Golden timber boards, 5.5 x 72 in.') }, walls: { optionId: S('Wall paint', 'Warm cream') } },
   };
 }
 
-/** Puts the new kitchen in, once. Taking it back out is what "as it is now" is for. */
+/** Puts the new kitchen in, unless it is there already. "As it is now" shows the kitchen before it. */
 export function withKitchen(p: Project): Project {
-  if (p.combos.some((c) => c.id === KITCHEN_LOOK)) return p;
-  const look = kitchenLook();
-  return withCombo({ ...p, combos: [...p.combos, look] }, look);
+  return p.things.some((t) => t.id === 'counter-over-wall') ? p : withCombo(p, kitchenLook());
 }
 
 /** The house as it is now. Products, saved looks, budgets and notes stay. */
 export function asItIs(p: Project): Project {
-  const house = defaultHouse(), look = plannedLook();
+  const house = defaultHouse();
   const rooms = house.rooms.map((r) => {
     const mine = p.rooms.find((x) => x.id === r.id), next = { ...r };
     if (!mine) return next;
@@ -66,7 +63,7 @@ export function asItIs(p: Project): Project {
     if (mine.notes) next.notes = mine.notes;
     return next;
   });
-  return { ...p, ...house, rooms, plan: PLAN, combos: p.combos.some((c) => c.id === look.id) ? p.combos : [...p.combos, look], qtyOverrides: {} };
+  return { ...p, ...house, rooms, plan: PLAN, qtyOverrides: {} };
 }
 
 export const defaultProject = (): Project => ({
@@ -75,7 +72,7 @@ export const defaultProject = (): Project => ({
   ...defaultHouse(),
   catalog: structuredClone(SEED_OPTIONS),
   sets: [{ id: 'set-tiki', name: 'Tiki bath' }],
-  combos: [plannedLook()],
+  combos: [],
   settings: { taxPct: 9.25, wastePct: 10, paintCoats: 2 },
   qtyOverrides: {},
 });
