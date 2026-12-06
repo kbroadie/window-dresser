@@ -83,6 +83,8 @@ export const boxCorners = (b: { x0: number; x1: number; y0: number; y1: number }
 
 /** The room something is in, going by its middle. */
 export function roomOf(h: House, t: Thing, lookup: Lookup): string {
+  // A bar top sits on a half wall and hangs over the far side, but it belongs with the counter behind it.
+  if (shapeOf(t) === 'ledge') { const at = roomAt(h.rooms, t.x, t.y); if (at) return at.id; }
   const s = thingSize(t, lookup(t.optionId)), f = frontOf(t.rot), k = Math.max(1.5, s.d / 2);
   return roomAt(h.rooms, t.x + f.x * k, t.y + f.y * k)?.id ?? OUTSIDE;
 }

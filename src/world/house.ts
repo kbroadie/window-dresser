@@ -31,11 +31,17 @@ const CURB = 10;
 /** The block stops here. Above it the framing carries on, set back as far as it is beside the door. */
 const BLOCK_TOP = 82, SET_BACK = 3;
 
+
+/** Half walls, like the one under a bar, are short enough to see over. */
+const isLow = (w: Wall) => !!w.h && w.h < 60;
 export class HouseView {
   readonly group = new THREE.Group();
   /** Hidden when you look down from above. */
   readonly lid = new THREE.Group();
   readonly caps = new THREE.Group();
+  /** The tops of half walls, one each, so a room can keep its own. */
+  private ledges = new Map<string, THREE.Mesh>();
+  private ledgeGroup = new THREE.Group();
   private shell = new THREE.Group();
   private doors = new THREE.Group();
   private yard = new THREE.Group();
@@ -52,7 +58,7 @@ export class HouseView {
   /** Skylights, which go through the ceiling and the roof. */
   lights: Box[] = [];
 
-  constructor(private mats: Materials) { this.group.add(this.shell, this.lid, this.caps, this.doors, this.yard); this.ground(); }
+  constructor(private mats: Materials) { this.group.add(this.shell, this.lid, this.caps, this.ledgeGroup, this.doors, this.yard); this.ground(); }
 
   /** Redraws only what changed. Returns true when something did. */
   update(p: Project, lookup: Lookup, textures: Textures, optionsChanged: boolean): boolean {
@@ -76,7 +82,7 @@ export class HouseView {
   }
 
   /** Show or hide the finished surfaces, doors and windows, leaving the yard. */
-  dress(on: boolean) { for (const g of [this.shell, this.caps, this.doors, this.boards]) g.visible = on; }
+  dress(on: boolean) { for (const g of [this.shell, this.caps, this.ledgeGroup, this.doors, this.boards]) g.visible = on; }
 
   /**
    * One room on its own, seen from outside it: only its floor and the walls facing you, so no wall ever stands between
@@ -84,15 +90,19 @@ export class HouseView {
    * Returns the faces left out, so what hangs on them can go too.
    */
   isolate(room: string | null, eye: { x: number; z: number } | null, openings: { id: string; wall: string }[]): Face[] {
-    const hidden: Face[] = [], shown = new Set<string>();
+    const hidden: Face[] = [], shown = new Set<string>(), low = new Set<string>();
+    // A half wall can't block the view, so it stays, both sides of it, with its top.
+    for (const f of this.faceOf.values()) if (f.room === room && isLow(f.wall)) low.add(f.wall.id);
     for (const [key, m] of this.wallMesh) {
       const f = this.faceOf.get(key)!, mine = room !== null && f.room === room;
       const toward = !eye || ((isFlat(f.wall) ? eye.z : eye.x) - f.at) * (f.side === '+' ? 1 : -1) > 0;
-      m.visible = room === null || (mine && toward);
+      m.visible = room === null || (mine && toward) || low.has(f.wall.id);
+      if (low.has(f.wall.id)) { shown.add(f.wall.id); continue; }
       if (mine && !toward) hidden.push(f);
       if (mine && toward) shown.add(f.wall.id);
     }
-    for (const e of this.endMesh) e.mesh.visible = room === null || (e.room === room && shown.has(e.wall.id));
+    for (const e of this.endMesh) e.mesh.visible = room === null || (e.room === room && shown.has(e.wall.id)) || low.has(e.wall.id);
+    for (const [id, m] of this.ledges) m.visible = room === null || low.has(id);
     for (const [id, m] of this.floorMesh) m.visible = room === null || id === room;
     const walls = new Map(openings.map((o) => [o.id, o.wall]));
     for (const c of this.doors.children) { const t = c.userData.target as Target | undefined; c.visible = room === null || (t?.kind === 'opening' && shown.has(walls.get(t.id) ?? '')); }
@@ -111,7 +121,8 @@ export class HouseView {
   /* ---------- Walls, floors and ceilings ---------- */
 
   private build(h: House) {
-    for (const g of [this.shell, this.lid, this.caps]) { g.children.slice().forEach(discard); g.clear(); }
+    for (const g of [this.shell, this.lid, this.caps, this.ledgeGroup]) { g.children.slice().forEach(discard); g.clear(); }
+    this.ledges.clear();
     this.wallMesh.clear(); this.faceOf.clear(); this.floorMesh.clear(); this.ceilingMesh.clear(); this.endMesh = [];
     const put = (g: THREE.BufferGeometry, into: THREE.Group, target: Target | undefined, cast = true) => {
       const m = new THREE.Mesh(g, this.mats.product(NOW_WALL, {}, {}, undefined, 'plain'));
@@ -142,9 +153,10 @@ export class HouseView {
     // The tops of the walls, for looking down on the plan.
     const tops = [[], []] as number[][], flats = [[], []] as number[][];
     h.walls.forEach((w, i) => {
-      const pos = tops[w.h && w.h < 60 ? 1 : 0], uv = flats[w.h && w.h < 60 ? 1 : 0];
+      const pos: number[] = isLow(w) ? [] : tops[0], uv: number[] = isLow(w) ? [] : flats[0];
       const b = boxes[i], cuts = [b.x0, ...(w.h === undefined && b.x0 < h.roof.x && b.x1 > h.roof.x ? [h.roof.x] : []), b.x1];
       for (let j = 0; j + 1 < cuts.length; j++) { const [x0, x1] = [cuts[j], cuts[j + 1]], y = (x: number) => (w.h ?? roofAt(h.roof, x)) + 0.02; quad(pos, uv, [[x0, y(x0), b.y0], [x0, y(x0), b.y1], [x1, y(x1), b.y1], [x1, y(x1), b.y0]], [[0, 0], [0, 1], [1, 1], [1, 0]]); }
+      if (isLow(w)) { const cap = new THREE.Mesh(geometry(pos, uv), this.mats.flat('hsl(42, 16%, 88%)', 0.9)); cap.receiveShadow = true; this.ledges.set(w.id, cap); this.ledgeGroup.add(cap); }
     });
     tops.forEach((pos, i) => { if (!pos.length) return; const cap = new THREE.Mesh(geometry(pos, flats[i]), this.mats.flat(i ? 'hsl(42, 16%, 88%)' : 'hsl(168, 10%, 24%)', 0.9)); cap.receiveShadow = true; this.caps.add(cap); });
     this.roof(h);
