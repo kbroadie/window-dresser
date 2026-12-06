@@ -219,7 +219,39 @@ export function floorCells(h: House, room: Room): Box[] {
   return out;
 }
 
-export const cellsArea = (cells: Box[]) => cells.reduce((s, c) => s + (c.x1 - c.x0) * (c.y1 - c.y0), 0);
+/**
+ * The floor as it is laid: up to the face of each wall, and through each doorway to the middle of the wall, where a
+ * threshold would sit. An outside door gives its whole width of wall to the room inside.
+ */
+export function floorPieces(h: House, room: Room): Box[] {
+  const out = floorCells(h, room);
+  if (!out.length) return out;
+  for (const o of h.openings) {
+    const w = h.walls.find((q) => q.id === o.wall);
+    if (!w || !isWay(o) || o.sloped) continue;
+    const flat = isFlat(w), line = wallLine(w), t = w.t / 2, mid = o.at + o.w / 2;
+    const past = (s: number) => { const n = line + s * (t + 1); return roomAt(h.rooms, flat ? mid : n, flat ? n : mid); };
+    const near = past(-1), far = past(1);
+    for (const [s, r, other] of [[-1, near, far], [1, far, near]] as const) {
+      // A floor under the sky stops at the wall; the room inside takes the whole threshold.
+      if (r?.id !== room.id || r.sky) continue;
+      const n0 = other && other.id !== OUTSIDE && !other.sky ? line : line - s * t, n1 = line + s * t;
+      const [a, b] = [Math.min(n0, n1), Math.max(n0, n1)];
+      // Stopped at the face of any wall the doorway runs into.
+      let [c0, c1] = [o.at, o.at + o.w];
+      for (const q of h.walls) {
+        if (q === w || isFlat(q) === flat) continue;
+        const qb = wallBox(q, h.walls), [q0, q1] = flat ? [qb.x0, qb.x1] : [qb.y0, qb.y1], [m0, m1] = flat ? [qb.y0, qb.y1] : [qb.x0, qb.x1];
+        if (m1 <= a || m0 >= b || q1 <= c0 || q0 >= c1) continue;
+        if ((q0 + q1) / 2 < mid) c0 = Math.max(c0, q1); else c1 = Math.min(c1, q0);
+      }
+      out.push(flat ? { x0: c0, x1: c1, y0: a, y1: b } : { x0: a, x1: b, y0: c0, y1: c1 });
+    }
+  }
+  return out;
+}
+
+export const cellsArea =(cells: Box[]) => cells.reduce((s, c) => s + (c.x1 - c.x0) * (c.y1 - c.y0), 0);
 
 /** The biggest clear rectangle in a room, as a good place to stand or to put a label. */
 export function middleOf(h: House, room: Room): Pt {

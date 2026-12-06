@@ -1,6 +1,7 @@
 import { categoryDef, type CategoryGroup } from './model/categories';
 import { get as idbGet, set as idbSet } from 'idb-keyval';
 import { create } from 'zustand';
+import { EDITING } from './config';
 import { asItIs, defaultProject } from './data/defaultProject';
 import type { Shared } from './io/share';
 import { FILE, isFile } from './io/address';
@@ -86,6 +87,8 @@ interface State {
   speed: number;
   /** How many pixels the house is drawn with, from a half to all. */
   detail: number;
+  /** The finishes taken off, to see the studs, plates, headers, beams and roof joists. */
+  framing: boolean;
   /** Products picked for the number keys, in order. */
   favorites: string[];
   /** The build menu along the bottom is showing. */
@@ -145,14 +148,14 @@ const PREFS = 'window-dresser:view';
 /** Goes up when doors or eyes start out differently. What was saved before that only held the old start. */
 const PREFS_VERSION = 2;
 const prefs = (() => {
-  try { return JSON.parse(localStorage.getItem(PREFS) ?? '{}') as { mode?: Mode; view?: View; roomId?: string; theme?: Theme; turn?: number; doors?: boolean; shade?: boolean; sensitivity?: number; eye?: number; field?: number; speed?: number; detail?: number; favorites?: string[]; pose?: Pose; v?: number }; } catch { return {}; }
+  try { return JSON.parse(localStorage.getItem(PREFS) ?? '{}') as { mode?: Mode; view?: View; roomId?: string; theme?: Theme; turn?: number; doors?: boolean; shade?: boolean; sensitivity?: number; eye?: number; field?: number; speed?: number; detail?: number; framing?: boolean; favorites?: string[]; pose?: Pose; v?: number }; } catch { return {}; }
 })();
 if (prefs.v !== PREFS_VERSION) { delete prefs.doors; delete prefs.eye; }
 let pose = prefs.pose;
 export const lastPose = () => pose;
 const savePrefs = () => {
   const s = useStore.getState();
-  try { localStorage.setItem(PREFS, JSON.stringify({ mode: s.mode, view: s.view, roomId: s.roomId, theme: s.theme, turn: s.turn, doors: s.doors, shade: s.shade, sensitivity: s.sensitivity, eye: s.eye, field: s.field, speed: s.speed, detail: s.detail, favorites: s.favorites, pose, v: PREFS_VERSION })); } catch { /* private mode */ }
+  try { localStorage.setItem(PREFS, JSON.stringify({ mode: s.mode, view: s.view, roomId: s.roomId, theme: s.theme, turn: s.turn, doors: s.doors, shade: s.shade, sensitivity: s.sensitivity, eye: s.eye, field: s.field, speed: s.speed, detail: s.detail, framing: s.framing, favorites: s.favorites, pose, v: PREFS_VERSION })); } catch { /* private mode */ }
 };
 /** How much a change takes in, remembered for each kind of thing. */
 /** What was open along the bar before something was picked, to go back to after. */
@@ -189,7 +192,7 @@ export const useStore = create<State>()((set, get) => ({
   past: [],
   future: [],
   shared: null,
-  mode: prefs.mode === 'buy' || prefs.mode === 'showroom' ? prefs.mode : 'build',
+  mode: !EDITING ? (prefs.mode === 'docs' ? 'docs' : 'showroom') : prefs.mode === 'buy' || prefs.mode === 'showroom' || prefs.mode === 'docs' ? prefs.mode : 'build',
   view: prefs.view === 'over' ? 'over' : 'walk',
   roomId: prefs.roomId ?? 'living',
   goto: null,
@@ -202,6 +205,7 @@ export const useStore = create<State>()((set, get) => ({
   field: within(prefs.field, FIELD),
   speed: [0, 1, 2].includes(Number(prefs.speed)) ? Number(prefs.speed) : 1,
   detail: [0.5, 0.75, 1].includes(Number(prefs.detail)) ? Number(prefs.detail) : 1,
+  framing: prefs.framing === true,
   favorites: Array.isArray(prefs.favorites) ? prefs.favorites.filter((x) => typeof x === 'string').slice(0, 9) : [],
   menu: false,
   theme: prefs.theme,
@@ -245,7 +249,7 @@ export const useStore = create<State>()((set, get) => ({
   },
   saveTexture: (id, t) => set((s) => ({ textures: { ...s.textures, [id]: t } })),
 
-  setMode: (mode) => set({ mode, sel: null, tool: null, category: null, group: null, list: false, toast: null }),
+  setMode: (mode) => set({ mode: EDITING || mode === 'docs' ? mode : 'showroom', sel: null, tool: null, category: null, group: null, list: false, toast: null }),
   setView: (view) => set({ view }),
   openRoom: (roomId) => set((s) => ({ roomId, goto: { roomId, key: Date.now() }, mode: s.mode === 'buy' ? 'build' : s.mode, sel: null, dialogs: [] })),
   setTurn: (turn) => set({ turn }),
@@ -303,6 +307,11 @@ async function readSaved() {
 }
 
 export async function startStorage() {
+  useStore.subscribe((s, prev) => {
+    if (s.doors !== prev.doors || s.shade !== prev.shade || s.sensitivity !== prev.sensitivity || s.eye !== prev.eye || s.field !== prev.field || s.speed !== prev.speed || s.detail !== prev.detail || s.favorites !== prev.favorites || s.mode !== prev.mode || s.view !== prev.view || s.roomId !== prev.roomId || s.theme !== prev.theme || s.turn !== prev.turn || s.framing !== prev.framing) savePrefs();
+  });
+  // With changes switched off, the house is shown as it is and what was saved stays as it was.
+  if (!EDITING) { useStore.setState({ ready: true }); return; }
   try {
     const { project, textures: all, stale, free } = await readSaved();
     // Photos replaced or removed in earlier visits are only kept for undo, so drop them now.
@@ -343,7 +352,6 @@ export async function startStorage() {
   };
 
   useStore.subscribe((s, prev) => {
-    if (s.doors !== prev.doors || s.shade !== prev.shade || s.sensitivity !== prev.sensitivity || s.eye !== prev.eye || s.field !== prev.field || s.speed !== prev.speed || s.detail !== prev.detail || s.favorites !== prev.favorites || s.mode !== prev.mode || s.view !== prev.view || s.roomId !== prev.roomId || s.theme !== prev.theme || s.turn !== prev.turn) savePrefs();
     if ((s.project === prev.project && s.textures === prev.textures) || fromOtherTab) return;
     dirty = true;
     clearTimeout(timer);

@@ -11,6 +11,8 @@ Walk through the house in 3D, change its finishes, add furniture and fixtures at
 
 There is no menu bar. Esc, or the round button in the top corner, brings up **Options**, the way a game pauses: the four modes, full screen, graphics, camera speed, mouse sensitivity, field of view, eye height, dark mode, the controls and settings. Until you choose light or dark, the app follows your device.
 
+**Changing the house is switched off for now**, while its structure is worked out. The app opens to walking through the house as it is, and Options has only Walk through and Drawings. Build, Buy, looks, the paint mixer and texture making are still in the code; set `EDITING` in [`src/config.ts`](src/config.ts) to `true` to bring them back.
+
 Everything is saved in your browser. There is no account and no server, and the app never reads a store's website by itself.
 
 ## Run it on your computer
@@ -173,6 +175,14 @@ They are under **Doors & windows** in the bar along the bottom.
 
 Doors open as you walk up to them.
 
+## How it is built
+
+**Framing** in Options, or F, takes the finishes off and shows the house the way it was put together: the slab and its thickened edge, treated plates, 2x4 studs at 16 in., doubled top plates, headers over every opening with the studs that carry them, posts and a beam along the front windows, concrete block where block was measured, and 2x10 roof joists at 24 in. under the butterfly roof, with the lowered ceilings framed below them. Every piece is at its real size.
+
+None of it has been opened up and checked. It is built the usual way for a house of its time, from the wall thicknesses that were measured, and every guess is listed on sheet S-101 and in [`src/model/framing.ts`](src/model/framing.ts). No roof joist spans more than 16 ft between walls.
+
+Floors are laid the way they would be: up to the face of each wall, and through each doorway to the middle of the wall, where the threshold sits. Ceilings stop at the walls that reach them.
+
 ## Drawings
 
 **Drawings** in Options lays the house out on 17 x 11 in. sheets, the way an interior designer hands them over:
@@ -182,6 +192,10 @@ Doors open as you walk up to them.
 - **Finish plan**, with a code for each floor, wall and ceiling finish in every room
 - **Reflected ceiling and electrical plan**, with ceiling heights, lights, fans, switches and outlets
 - **Elevations** of every wall in every room, up to 1/4 in. = 1 ft., with doors, windows, cabinets and anything against the wall, and a key plan
+- **Foundation plan** (S-101), with the slab, the thickened edge under the outside walls, and the notes on how the house is assumed to be built
+- **Wall framing plan** (S-102), with every stud, post and block wall, the header over each opening, and each wall numbered
+- **Roof framing plan** (S-103), with the joists, rims, headers around the skylights, and the lowered ceilings
+- **Wall framing** (S-201 and after), each numbered wall with every piece in it
 - **Schedules** of finishes with their areas, doors and windows, furniture, and lighting and electrical. Prices are left out.
 
 **Print or save as PDF** prints every sheet, one to a page. Choose Save as PDF in the print window, and a 17 x 11 in. (tabloid or ledger) page. **This sheet as SVG** downloads the one you are looking at, to open in a drawing program.
@@ -229,7 +243,7 @@ Room sizes are estimates. Measure before you order.
 
 | Folder | Contents |
 | --- | --- |
-| `src/model` | The house, products, placing and turning, walls, quantities, budget and fit checks, all in inches |
+| `src/model` | The house, products, placing and turning, walls, framing, quantities, budget and fit checks, all in inches |
 | `src/world` | The 3D view, made with [three.js](https://threejs.org): the house, furniture, materials, light and camera |
 | `src/modes/build` | The tools and buttons around the 3D view |
 | `src/modes/docs` | The interior design drawings, drawn as SVG |

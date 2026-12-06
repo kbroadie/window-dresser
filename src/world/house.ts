@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { ROOFS } from '../data/house';
 import { coverFor } from '../model/budget';
-import { ceilingAt, faces, inShape, isFlat, isWay, opensHow, openingTop, OUTSIDE, roofAt, shapeBox, wallBox, wallEnds, wallLine, type Box, type Face } from '../model/structure';
+import { ceilingAt, faces, floorPieces, inShape, isFlat, isWay, opensHow, openingTop, OUTSIDE, roofAt, shapeBox, wallBox, wallEnds, wallLine, type Box, type Face } from '../model/structure';
 import { skylights } from '../model/things';
 import type { House, Lookup, Opening, Option, Project, Room, Target, Textures, Wall } from '../model/types';
 import { discard, Kit } from './kit';
@@ -73,6 +73,9 @@ export class HouseView {
     return moved;
   }
 
+  /** Show or hide the finished surfaces, doors and windows, leaving the yard. */
+  dress(on: boolean) { for (const g of [this.shell, this.caps, this.doors, this.boards]) g.visible = on; }
+
   mesh(t: Target): THREE.Mesh | undefined {
     return t.kind === 'wall' ? this.wallMesh.get(`${t.room}|${t.face}`) : t.kind === 'floor' ? this.floorMesh.get(t.room) : t.kind === 'ceiling' ? this.ceilingMesh.get(t.room) : undefined;
   }
@@ -102,12 +105,10 @@ export class HouseView {
 
     for (const r of h.rooms) {
       if (!r.shape.length) continue;
-      const s = new THREE.Shape(r.shape.map(([x, y]) => new THREE.Vector2(x, y))), g = new THREE.ShapeGeometry(s), at = g.attributes.position, uv: number[] = [];
-      for (let i = 0; i < at.count; i++) { const x = at.getX(i), y = at.getY(i); uv.push(x, -y); at.setXYZ(i, x, 0, y); }
-      // Seen from above, so the corners go the other way around.
-      const ix = g.index!; for (let i = 0; i < ix.count; i += 3) { const a = ix.getX(i); ix.setX(i, ix.getX(i + 2)); ix.setX(i + 2, a); }
-      g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals();
-      if (g.attributes.normal.getY(0) < 0) { for (let i = 0; i < ix.count; i += 3) { const a = ix.getX(i); ix.setX(i, ix.getX(i + 2)); ix.setX(i + 2, a); } g.computeVertexNormals(); }
+      // Laid up to each wall face and through each doorway to its threshold, rather than running under the walls.
+      const pos: number[] = [], uv: number[] = [];
+      for (const c of floorPieces(h, r)) quad(pos, uv, [[c.x0, 0, c.y0], [c.x0, 0, c.y1], [c.x1, 0, c.y1], [c.x1, 0, c.y0]], [[c.x0, -c.y0], [c.x0, -c.y1], [c.x1, -c.y1], [c.x1, -c.y0]]);
+      const g = geometry(pos, uv);
       this.floorMesh.set(r.id, put(g, this.shell, { kind: 'floor', room: r.id }, false));
       if (!r.sky) this.ceilingMesh.set(r.id, put(this.ceiling(h, r), this.lid, { kind: 'ceiling', room: r.id }));
     }
@@ -161,11 +162,13 @@ export class HouseView {
 
   private ceiling(h: House, r: Room): THREE.BufferGeometry {
     const b = shapeBox(r.shape), uniq = (n: number[]) => [...new Set(n)].sort((p, q) => p - q), parts = [0, 1, 2].map(() => ({ pos: [] as number[], uv: [] as number[] }));
-    const xs = uniq([...r.shape.map((p) => p[0]), h.roof.x, ...[...h.low, ...this.lights].flatMap((l) => [l.x0, l.x1])]).filter((x) => x >= b.x0 && x <= b.x1);
-    const ys = uniq([...r.shape.map((p) => p[1]), ...[...h.low, ...this.lights].flatMap((l) => [l.y0, l.y1])]).filter((y) => y >= b.y0 && y <= b.y1);
+    // The ceiling stops at the faces of the walls that reach it, like the floor.
+    const tall = h.walls.filter((w) => w.h === undefined || w.h >= (ceilingAt(h, (w.a[0] + w.b[0]) / 2, (w.a[1] + w.b[1]) / 2) ?? 0) - 1).map((w) => wallBox(w, h.walls)).filter((w) => w.x1 > b.x0 && w.x0 < b.x1 && w.y1 > b.y0 && w.y0 < b.y1);
+    const xs = uniq([...r.shape.map((p) => p[0]), h.roof.x, ...[...h.low, ...this.lights, ...tall].flatMap((l) => [l.x0, l.x1])]).filter((x) => x >= b.x0 && x <= b.x1);
+    const ys = uniq([...r.shape.map((p) => p[1]), ...[...h.low, ...this.lights, ...tall].flatMap((l) => [l.y0, l.y1])]).filter((y) => y >= b.y0 && y <= b.y1);
     for (let i = 0; i + 1 < xs.length; i++) for (let j = 0; j + 1 < ys.length; j++) {
       const [x0, x1, y0, y1] = [xs[i], xs[i + 1], ys[j], ys[j + 1]], mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
-      if (!inShape(r.shape, mx, my) || this.lights.some((l) => mx > l.x0 && mx < l.x1 && my > l.y0 && my < l.y1)) continue;
+      if (!inShape(r.shape, mx, my) || [...this.lights, ...tall].some((l) => mx > l.x0 && mx < l.x1 && my > l.y0 && my < l.y1)) continue;
       const low = h.low.some((l) => mx > l.x0 && mx < l.x1 && my > l.y0 && my < l.y1), c = ceilingAt(h, mx, my)!, z = (x: number) => (low ? c : roofAt(h.roof, x));
       const { pos, uv } = parts[r.type === 'bath' || r.type === 'laundry' ? 0 : low ? 2 : 1];
       quad(pos, uv, [[x0, z(x0), y0], [x1, z(x1), y0], [x1, z(x1), y1], [x0, z(x0), y1]], [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]);

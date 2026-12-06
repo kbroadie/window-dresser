@@ -16,6 +16,7 @@ import { newId } from './io/schema';
 import { readShareHash } from './io/share';
 import { putInRoom } from './model/apply';
 import { BuyMode } from './modes/buy/BuyMode';
+import { EDITING } from './config';
 import { useStore, type DialogState, type Mode } from './store';
 
 /** The 3D view is most of the app's size, so Buy opens without it. */
@@ -123,7 +124,7 @@ export function App() {
     let from: Mode = 'build';
     const key = (e: KeyboardEvent) => {
       const s = useStore.getState();
-      if (e.code !== 'KeyB' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || s.dialogs.length || s.shared || (e.target as HTMLElement).closest?.('input, textarea, select, [contenteditable]')) return;
+      if (!EDITING || e.code !== 'KeyB' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || s.dialogs.length || s.shared || (e.target as HTMLElement).closest?.('input, textarea, select, [contenteditable]')) return;
       if (s.mode === 'buy') s.setMode(from); else { from = s.mode; s.setMode('buy'); }
     };
     addEventListener('keydown', key);

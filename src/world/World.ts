@@ -12,6 +12,7 @@ import { moonAt } from '../model/moon';
 import { clockAt, moment, sunAt, toSun } from '../model/sun';
 import type { Lit, V3 } from '../model/bake';
 import type { Lookup, Option, Project, Target, Textures, Thing } from '../model/types';
+import { FramingView } from './framing';
 import { HouseView } from './house';
 import { Inside, rgb, type Lamp } from './inside';
 import { Stored } from './stored';
@@ -93,6 +94,9 @@ export class World {
   private mats: Materials;
   private files: Files;
   private house: HouseView;
+  private framing!: FramingView;
+  /** The finishes are off, to see how it is built. */
+  private framed = false;
   private things = new Map<string, Built>();
   private thingGroup = new THREE.Group();
   private ray = new THREE.Raycaster();
@@ -175,7 +179,8 @@ export class World {
     this.files = new Files(() => { if (this.stopped || !this.project) return; this.furnish(this.project); this.cast(); this.redraw(); this.on.view(); }, this.mats);
     addEventListener('online', this.online);
     this.house = new HouseView(this.mats);
-    this.scene.add(this.house.group, this.thingGroup);
+    this.framing = new FramingView(this.mats);
+    this.scene.add(this.house.group, this.thingGroup, this.framing.group);
     const env = new THREE.PMREMGenerator(this.renderer), room = new RoomEnvironment();
     this.scene.environment = env.fromScene(room, 0.04).texture;
     env.dispose();
@@ -237,7 +242,8 @@ export class World {
 
   /** Where the sun and moon are, and what that does to the light. */
   private light() {
-    const { sun, lit } = this, when = moment(lit.at), where = sunAt(when), moon = moonAt(when), way = (s: typeof where) => { const d = toSun(s, NORTH); return new THREE.Vector3(d.x, d.z, d.y); }, toward = way(where), toMoon = way(moon), day = lightAt(lit.shade ? where.altitude : 60);
+    // The framing is lit evenly, so every piece shows.
+    const { sun } = this, lit = { ...this.lit, shade: this.lit.shade && !this.framed }, when = moment(lit.at), where = sunAt(when), moon = moonAt(when), way = (s: typeof where) => { const d = toSun(s, NORTH); return new THREE.Vector3(d.x, d.z, d.y); }, toward = way(where), toMoon = way(moon), day = lightAt(lit.shade ? where.altitude : 60);
     this.sky.set(day, toward, toMoon, lit.shade);
     this.lens.even = !lit.shade;
     room.uEven.value = lit.shade ? 0 : 1;
@@ -376,6 +382,7 @@ export class World {
     this.project = p;
     this.textures = textures;
     const built = this.house.update(p, this.lookup, textures, changed);
+    if (this.framed) this.framing.build(p, this.house.lights);
     if (was?.things !== p.things || built || changed) { this.furnish(p); this.solids = walkSolids(p, this.lookup); }
     if (built) { this.trace(); this.light(); }
     // Wait until whatever is being moved stays put.
@@ -694,6 +701,19 @@ export class World {
   }
 
   /** Hold every door open, or let them shut behind you. */
+  /** Take the finishes, doors, windows and furniture off, and show the framing instead. */
+  setFraming(on: boolean) {
+    if (on === this.framed) return;
+    this.framed = on;
+    if (on && this.project) this.framing.build(this.project, this.house.lights);
+    this.framing.group.visible = on;
+    this.house.dress(!on);
+    this.thingGroup.visible = !on;
+    this.house.lid.visible = !on && !(this.camera.position.y > 96 && this.view === 'over');
+    this.light();
+    this.redraw();
+  }
+
   setDoors(open: boolean) { this.house.hold(open); this.redraw(); }
 
   /** Go to the best place to see a room from. */
@@ -812,8 +832,8 @@ export class World {
     camera.position.copy(want); camera.quaternion.copy(quat);
     if (camera.fov !== f) { camera.fov = f; camera.updateProjectionMatrix(); }
     const above = camera.position.y > 96 && (this.view === 'over' || !!this.fly);
-    if (this.house.lid.visible === above) {
-      this.house.lid.visible = !above;
+    if (this.house.lid.visible === (above || this.framed)) {
+      this.house.lid.visible = !above && !this.framed;
       this.light(); this.inside.cast();
     }
   }

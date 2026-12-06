@@ -2,17 +2,18 @@ import { useEffect, useState } from 'react';
 import { Dialog, Icon, IconButton, useMedia } from '../components/ui';
 import type { IconName } from '../components/icons';
 import { EYE, FIELD, SENSITIVITY } from '../model/legs';
+import { EDITING } from '../config';
 import { fullScreen } from '../modes/build/hands';
 import { useStore, type Mode } from '../store';
 
-const MODES: { mode: Mode; icon: IconName; label: string }[] = [
-  { mode: 'build', icon: 'hammer', label: 'Build' }, { mode: 'showroom', icon: 'eye', label: 'Show' }, { mode: 'buy', icon: 'receipt', label: 'Buy' }, { mode: 'docs', icon: 'plans', label: 'Drawings' },
-];
+const MODES = ([
+  { mode: 'build', icon: 'hammer', label: 'Build' }, { mode: 'showroom', icon: 'eye', label: EDITING ? 'Show' : 'Walk through' }, { mode: 'buy', icon: 'receipt', label: 'Buy' }, { mode: 'docs', icon: 'plans', label: 'Drawings' },
+] satisfies { mode: Mode; icon: IconName; label: string }[]).filter((m) => EDITING || m.mode === 'showroom' || m.mode === 'docs');
 const SPEEDS = ['Slow', 'Normal', 'Fast'], DETAILS: [number, string][] = [[0.5, 'Low'], [0.75, 'Medium'], [1, 'High']];
 
 /** What Esc brings up when nothing else is open, the way a game pauses: where to go, the screen, the picture and the camera. */
 export function OptionsDialog({ onClose }: { onClose: () => void }) {
-  const mode = useStore((s) => s.mode), shared = useStore((s) => s.shared), view = useStore((s) => s.view), doors = useStore((s) => s.doors), shade = useStore((s) => s.shade);
+  const mode = useStore((s) => s.mode), shared = useStore((s) => s.shared), view = useStore((s) => s.view), doors = useStore((s) => s.doors), shade = useStore((s) => s.shade), framing = useStore((s) => s.framing);
   const speed = useStore((s) => s.speed), detail = useStore((s) => s.detail), eye = useStore((s) => s.eye), field = useStore((s) => s.field), sensitivity = useStore((s) => s.sensitivity);
   const past = useStore((s) => s.past.length), future = useStore((s) => s.future.length), theme = useStore((s) => s.theme), roomId = useStore((s) => s.roomId);
   const s = useStore.getState(), dark = (theme ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark';
@@ -35,8 +36,9 @@ export function OptionsDialog({ onClose }: { onClose: () => void }) {
           {build && <IconButton size={22} icon="list" label="Everything in this room" onClick={then(() => useStore.setState({ list: true }))} />}
           {build && <IconButton size={22} icon="undo" label="Undo" disabled={!past} onClick={s.undo} />}
           {build && <IconButton size={22} icon="redo" label="Redo" disabled={!future} onClick={s.redo} />}
-          {!shared && <IconButton size={22} icon="sheet" label="Looks saved for this room" onClick={then(() => s.open({ kind: 'looks', roomId }))} />}
-          <IconButton size={22} icon="share" label="Share" onClick={then(() => s.open({ kind: 'share' }))} />
+          <IconButton size={22} icon="framing" label="Framing: take the finishes off to see the studs, headers, beams and roof joists (F)" pressed={framing} onClick={() => useStore.setState({ framing: !framing })} />
+          {EDITING && !shared && <IconButton size={22} icon="sheet" label="Looks saved for this room" onClick={then(() => s.open({ kind: 'looks', roomId }))} />}
+          {EDITING && <IconButton size={22} icon="share" label="Share" onClick={then(() => s.open({ kind: 'share' }))} />}
         </div>
         <h3>Light</h3>
         <div className="option-row" role="toolbar" aria-label="Light">
@@ -66,8 +68,8 @@ export function OptionsDialog({ onClose }: { onClose: () => void }) {
       <h3>More</h3>
       <div className="option-row" role="toolbar" aria-label="More">
         <IconButton size={22} icon="keys" label="Controls" onClick={() => s.open({ kind: 'keys' })} />
-        {!shared && <IconButton size={22} icon="mixer" label="Mix a paint" onClick={() => s.open({ kind: 'mixer' })} />}
-        <IconButton size={22} icon="settings" label="Settings and backup" onClick={() => s.open({ kind: 'settings' })} />
+        {EDITING && !shared && <IconButton size={22} icon="mixer" label="Mix a paint" onClick={() => s.open({ kind: 'mixer' })} />}
+        {EDITING && <IconButton size={22} icon="settings" label="Settings and backup" onClick={() => s.open({ kind: 'settings' })} />}
       </div>
     </Dialog>
   );

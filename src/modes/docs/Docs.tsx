@@ -4,10 +4,11 @@ import { NORTH } from '../../data/house';
 import { coverOf, openingCategory, openingRooms } from '../../model/apply';
 import { makeLookup } from '../../model/budget';
 import { categoryDef, RAISED_BAR, WALL_AREA } from '../../model/categories';
+import { ASSUMED, frame, JOIST, type Member, type V3 } from '../../model/framing';
 import { nameOf, OPENING_NAMES } from '../../model/place';
-import { cellsArea, ceilingAt, facesOf, floorCells, formatIn, isFlat, middleOf, openingTop, OUTSIDE, shapeBox, wallBox, wallLine, type Face } from '../../model/structure';
-import { corners, elevOf, frontOf, mountOf, roomOf, shapeOf, thingSize } from '../../model/things';
-import type { Lookup, Opening, Option, Project, Room, Thing } from '../../model/types';
+import { cellsArea, ceilingAt, facesOf, floorCells, formatIn, isFlat, middleOf, openingTop, OUTSIDE, roomAt, shapeBox, wallBox, wallLine, type Face } from '../../model/structure';
+import { corners, elevOf, frontOf, mountOf, roomOf, shapeOf, skylights, thingSize } from '../../model/things';
+import type { Lookup, Opening, Option, Project, Room, Thing, Wall } from '../../model/types';
 import { today } from '../../io/schema';
 import { useStore } from '../../store';
 
@@ -254,6 +255,172 @@ function elevationSheets(p: Project): Sheet[] {
   return out;
 }
 
+/* ---------- Structure ---------- */
+
+const WOOD = 'hsl(36, 46%, 93%)', TIMBER = 'hsl(29, 40%, 84%)', BLOCKS = 'hsl(0, 0%, 84%)', CONCRETE = 'hsl(40, 6%, 92%)';
+const fillOf = (m: Member) => (m.kind === 'cmu' || m.kind === 'lintel' ? BLOCKS : m.kind === 'slab' || m.kind === 'footing' || m.kind === 'curb' ? CONCRETE : m.kind === 'header' || m.kind === 'post' || m.kind === 'beam' || m.kind === 'trimmer' ? TIMBER : WOOD);
+
+/** Where a piece sits on the plan. */
+function footOf(m: Member): [number, number][] {
+  if (m.up) { const [x, y] = m.a, hx = m.s[0] / 2, hy = m.s[1] / 2; return [[x - hx, y - hy], [x + hx, y - hy], [x + hx, y + hy], [x - hx, y + hy]]; }
+  const [ax, ay] = m.a, [bx, by] = m.b, len = Math.hypot(bx - ax, by - ay) || 1, nx = (-(by - ay) / len) * (m.s[0] / 2), ny = ((bx - ax) / len) * (m.s[0] / 2);
+  return [[ax - nx, ay - ny], [bx - nx, by - ny], [bx + nx, by + ny], [ax + nx, ay + ny]];
+}
+const pts = (q: [number, number][]) => q.map((v) => v.join(',')).join(' ');
+
+/** The same place and size on the sheet as the floor plan, with whatever goes on it. */
+function StructPlan({ p, children }: { p: Project; children: ReactNode }) {
+  const b = bounds(p), k = Math.min(1, (AREA.x1 - AREA.x0 - 120) / (b.x1 - b.x0), (AREA.y1 - AREA.y0 - 120) / (b.y1 - b.y0));
+  const ox = (AREA.x0 + AREA.x1) / 2 - ((b.x0 + b.x1) / 2) * k, oy = (AREA.y0 + AREA.y1) / 2 - ((b.y0 + b.y1) / 2) * k;
+  return (
+    <g transform={`translate(${ox} ${oy}) scale(${k})`} fontFamily="Helvetica, Arial, sans-serif">
+      {children}
+      <Dim a={b.x0} b={b.x1} at={b.y0 - 34} flat from={b.y0 - 4} />
+      <Dim a={b.y0} b={b.y1} at={b.x0 - 34} flat={false} from={b.x0 - 4} />
+      <g transform={`translate(${b.x0 - 10} ${b.y1 + 36}) rotate(${NORTH})`}><circle r={14} fill="none" stroke={INK} strokeWidth={0.8} /><path d="M 0 -12 L 6 8 L 0 3 L -6 8 Z" fill={INK} /><text y={-17} fontSize={10} fontWeight={700} textAnchor="middle" transform={`rotate(${-NORTH} 0 -21)`}>N</text></g>
+    </g>
+  );
+}
+
+/** Walls in outline only, so what is drawn over them reads. */
+const WallLines = ({ p, faint }: { p: Project; faint?: boolean }) => <>{p.walls.map((w) => { const q = wallBox(w, p.walls); return <rect key={w.id} x={q.x0} y={q.y0} width={q.x1 - q.x0} height={q.y1 - q.y0} fill="none" stroke={faint ? FAINT : THIN} strokeWidth={0.5} />; })}</>;
+
+const wrap = (text: string, n: number) => text.split(' ').reduce<string[]>((lines, word) => { const last = lines[lines.length - 1]; if (last !== undefined && (last + ' ' + word).length <= n) lines[lines.length - 1] = `${last} ${word}`; else lines.push(word); return lines; }, []);
+function Notes({ x, y, title, notes, width = 64 }: { x: number; y: number; title: string; notes: string[]; width?: number }) {
+  let line = 0;
+  return (
+    <g transform={`translate(${x} ${y})`} fontFamily="Helvetica, Arial, sans-serif" fontSize={9} fill={INK}>
+      <text fontSize={11} fontWeight={700}>{title.toUpperCase()}</text>
+      {notes.map((n, i) => { const lines = wrap(n, width), at = line; line += lines.length + 0.5; return <g key={i}>{lines.map((l, j) => <text key={j} x={j ? 14 : 0} y={18 + (at + j) * 12}>{j ? l : `${i + 1}.  ${l}`}</text>)}</g>; })}
+    </g>
+  );
+}
+
+/** Which rooms a wall stands between, along its whole length, to name it by. */
+function wallName(p: Project, w: Wall) {
+  const flat = isFlat(w), line = wallLine(w), [a, b] = flat ? [w.a[0], w.b[0]] : [w.a[1], w.b[1]], steps = Math.max(1, Math.round(Math.abs(b - a) / 12));
+  const side = (s: number) => {
+    const n = line + s * (w.t / 2 + 2), names: string[] = [];
+    for (let i = 0; i <= steps; i++) {
+      const c = a + ((b - a) * (i + 0.5)) / (steps + 1), r = roomAt(p.rooms, flat ? c : n, flat ? n : c), name = r && r.id !== OUTSIDE ? r.name : 'Outside';
+      if (!names.includes(name)) names.push(name);
+    }
+    return names;
+  };
+  const [one, two] = [side(-1), side(1)], same = one.join() === two.join();
+  return { text: same ? (one.join() === 'Outside' ? 'Outside' : `In the ${one.join(', ')}`) : `${one.join(', ')} to ${two.join(', ')}`, inside: one.length === 1 && one[0] === 'Outside' ? 1 : -1 };
+}
+
+function structureSheets(p: Project, lookup: Lookup): Sheet[] {
+  const all = frame(p, skylights(p, lookup));
+  const walls = p.walls.filter((w) => all.some((m) => m.wall === w.id)), number = new Map(walls.map((w, i) => [w.id, `${i + 1}`]));
+  const scale = '1/8 in. = 1 ft.';
+  const draw = (list: Member[], stroke = INK, dash?: string, fill?: (m: Member) => string) => list.map((m, i) => <polygon key={i} points={pts(footOf(m))} fill={fill ? fill(m) : fillOf(m)} stroke={stroke} strokeWidth={0.4} strokeDasharray={dash} />);
+  const label = (m: Member, k = 0) => { const [x, y] = [(m.a[0] + m.b[0]) / 2, (m.a[1] + m.b[1]) / 2], along = Math.abs(m.b[0] - m.a[0]) > Math.abs(m.b[1] - m.a[1]); return <text key={`${k}-${x}-${y}`} x={x} y={y} dy={along ? -m.s[0] / 2 - 3 : 3} fontSize={7} textAnchor="middle" fill={TAG} transform={along ? undefined : `rotate(-90 ${x} ${y})`}>{m.label}</text>; };
+  const of = (...kinds: Member['kind'][]) => all.filter((m) => kinds.includes(m.kind));
+  // One label for each run of the same joists, on the middle one.
+  const runLabels = (list: Member[]) => { const groups = new Map<string, Member[]>(); for (const m of list) { const key = `${m.kind}|${m.label}|${Math.round(m.a[1])}|${Math.round(m.b[1])}|${Math.round(m.a[2])}`; groups.set(key, [...(groups.get(key) ?? []), m]); } return [...groups.values()].filter((g) => g.length > 2).map((g, i) => label(g[Math.floor(g.length / 2)], i)); };
+
+  const sheets: Sheet[] = [
+    { id: 'S-101', title: 'Foundation plan', scale, body: () => (
+      <><StructPlan p={p}>
+        {draw(of('slab'), THIN)}
+        {draw(of('footing'), INK, '6 4', () => 'none')}
+        {draw(of('curb'))}
+        <WallLines p={p} />
+      </StructPlan>
+      <Notes x={AREA.x0} y={AREA.y1 - 210} title="How it is assumed to be built" notes={ASSUMED} width={120} />
+      <g transform={`translate(${AREA.x1 - 220} ${AREA.y0 + 10})`} fontSize={9} fontFamily="Helvetica, Arial, sans-serif" fill={INK}>
+        <text fontSize={11} fontWeight={700}>LEGEND</text>
+        <rect y={12} width={24} height={12} fill={CONCRETE} stroke={THIN} strokeWidth={0.5} /><text x={32} y={22}>4 in. concrete slab</text>
+        <rect y={32} width={24} height={12} fill="none" stroke={INK} strokeWidth={0.6} strokeDasharray="6 4" /><text x={32} y={42}>12 x 12 in. thickened edge, below</text>
+        <rect y={52} width={24} height={12} fill="none" stroke={THIN} strokeWidth={0.5} /><text x={32} y={62}>Wall above</text>
+      </g></>
+    ) },
+    { id: 'S-102', title: 'Wall framing plan', scale, body: () => (
+      <><StructPlan p={p}>
+        <WallLines p={p} faint />
+        {draw(of('cmu'), THIN)}
+        {draw(all.filter((m) => m.kind === 'sill-plate' || m.kind === 'curb'), THIN)}
+        {draw(all.filter((m) => m.up && m.a[2] < 2 && m.kind !== 'cmu'))}
+        {of('header').filter((m) => m.label).map((m, i) => label(m, i))}
+        {walls.map((w) => { const q = wallBox(w, p.walls), flat = isFlat(w), { inside } = wallName(p, w), [x, y] = flat ? [(q.x0 + q.x1) / 2, wallLine(w) + inside * (w.t / 2 + 9)] : [wallLine(w) + inside * (w.t / 2 + 9), (q.y0 + q.y1) / 2]; return <Tag key={w.id} x={x} y={y} text={number.get(w.id)!} />; })}
+      </StructPlan>
+      <g transform={`translate(${AREA.x0} ${AREA.y1 - 60})`} fontSize={9} fontFamily="Helvetica, Arial, sans-serif" fill={INK}>
+        <text fontSize={11} fontWeight={700}>LEGEND</text>
+        <rect y={12} width={8} height={12} fill={WOOD} stroke={INK} strokeWidth={0.5} /><text x={16} y={22}>2x4 stud, 16 in. on center</text>
+        <rect x={170} y={12} width={12} height={12} fill={TIMBER} stroke={INK} strokeWidth={0.5} /><text x={188} y={22}>4x4 post</text>
+        <rect x={260} y={12} width={24} height={12} fill={BLOCKS} stroke={THIN} strokeWidth={0.5} /><text x={292} y={22}>8 in. concrete block</text>
+        <text x={420} y={22} fill={TAG}>(2) 2x8</text><text x={466} y={22}>Header over an opening</text>
+        <g transform="translate(610 18)"><Tag x={0} y={0} text="1" /><text x={14} y={4}>Wall, drawn on S-201 and after</text></g>
+      </g></>
+    ) },
+    { id: 'S-103', title: 'Roof framing plan', scale, body: () => (
+      <><StructPlan p={p}>
+        <WallLines p={p} />
+        {draw(of('ceiling-joist'), THIN, '3 2', () => 'none')}
+        {draw(of('joist', 'rim', 'outlooker', 'trimmer', 'header'))}
+        {runLabels(of('joist', 'ceiling-joist'))}
+        {of('rim', 'header', 'trimmer').filter((m) => m.label).map((m, i) => label(m, 100 + i))}
+        <line x1={p.roof.x} y1={bounds(p).y0 - 30} x2={p.roof.x} y2={bounds(p).y1 + 70} stroke={INK} strokeWidth={0.8} strokeDasharray="14 4 2 4" />
+        <text x={p.roof.x + 4} y={bounds(p).y1 + 66} fontSize={8} fill={INK}>Low point of the roof</text>
+      </StructPlan>
+      <Notes x={AREA.x0} y={AREA.y1 - 80} title="Notes" width={140} notes={[
+        `Roof joists ${JOIST.name} at ${JOIST.oc} in. on center, each one level. The roof falls ${(p.roof.left * 12).toFixed(2)} and ${(p.roof.right * 12).toFixed(2)} in. a foot toward the low point. No joist spans more than 16 ft between walls.`,
+        'Dashed: 2x4 ceiling joists at 16 in. under the lowered ceilings, hung from the walls around them.',
+      ]} /></>
+    ) },
+  ];
+
+  // Each wall seen from inside the house, its pieces at their real size.
+  const K = 1.5, GAP = 60, left = AREA.x0 + 10, width = AREA.x1 - left - 10;
+  const views = walls.map((w) => {
+    const mine = all.filter((m) => m.wall === w.id), flat = isFlat(w), { text, inside } = wallName(p, w), s = flat ? (inside < 0 ? -1 : 1) : inside < 0 ? 1 : -1;
+    const along = (q: V3) => s * (flat ? q[0] : q[1]);
+    const shapes = mine.map((m) => {
+      if (m.up) { const c = along(m.a), half = (flat ? m.s[0] : m.s[1]) / 2; return { m, q: [[c - half, m.a[2]], [c + half, m.a[2]], [c + half, m.b[2]], [c - half, m.b[2]]] as [number, number][] }; }
+      let [c0, c1] = [along(m.a), along(m.b)];
+      if (Math.abs(c1 - c0) < 0.01) { c0 -= m.s[0] / 2; c1 += m.s[0] / 2; }
+      return { m, q: [[c0, m.a[2]], [c1, m.b[2]], [c1, m.b[2] + m.s[1]], [c0, m.a[2] + m.s[1]]] as [number, number][] };
+    });
+    const cs = shapes.flatMap((v) => v.q.map((q) => q[0])), zs = shapes.flatMap((v) => v.q.map((q) => q[1]));
+    return { w, text, shapes, u0: Math.min(...cs), len: Math.max(...cs) - Math.min(...cs), top: Math.max(...zs), bottom: Math.min(...zs) };
+  });
+  type View = (typeof views)[number];
+  const pagesOf: View[][][] = [[[]]];
+  let x = 0, y = 0, row = 0;
+  for (const v of views) {
+    const wv = Math.max(v.len * K, 150) + GAP, hv = (v.top - v.bottom) * K + 50;
+    if (x + wv > width && x) { y += row; x = 0; row = 0; pagesOf[pagesOf.length - 1].push([]); }
+    if (y + hv > AREA.y1 - AREA.y0 - 20) { y = 0; x = 0; row = 0; pagesOf.push([[]]); }
+    const page = pagesOf[pagesOf.length - 1]; page[page.length - 1].push(v);
+    x += wv; row = Math.max(row, hv);
+  }
+  pagesOf.forEach((page, i) => sheets.push({
+    id: `S-${201 + i}`, title: pagesOf.length > 1 ? `Wall framing, ${i + 1} of ${pagesOf.length}` : 'Wall framing', scale: '3/16 in. = 1 ft.',
+    body: () => {
+      let yy = AREA.y0 + 20;
+      return <>{page.map((r, j) => {
+        let xx = left; const rowTop = yy, rowH = Math.max(0, ...r.map((v) => (v.top - v.bottom) * K + 50)); yy += rowH;
+        return <g key={j}>{r.map((v) => {
+          const at = xx; xx += Math.max(v.len * K, 150) + GAP;
+          const U = (c: number) => (c - v.u0) * K, V = (z: number) => (v.top - z) * K, len = v.len * K, ground = V(0);
+          return (
+            <g key={v.w.id} transform={`translate(${at} ${rowTop})`} fontFamily="Helvetica, Arial, sans-serif">
+              {v.shapes.map(({ m, q }, k) => <polygon key={k} points={pts(q.map(([c, z]) => [U(c), V(z)]))} fill={fillOf(m)} stroke={m.kind === 'footing' ? THIN : INK} strokeWidth={0.35} strokeDasharray={m.kind === 'footing' ? '4 3' : undefined} />)}
+              {v.shapes.filter(({ m }) => m.kind === 'header' && m.label).map(({ m, q }, k) => <text key={`h${k}`} x={U((q[0][0] + q[1][0]) / 2)} y={V(Math.max(q[2][1], q[3][1])) - 3} fontSize={7} textAnchor="middle" fill={TAG}>{m.label}</text>)}
+              <line x1={-6} y1={ground} x2={len + 6} y2={ground} stroke={INK} strokeWidth={1} />
+              <Dim a={0} b={len} at={V(v.bottom) + 14} flat from={V(v.bottom) + 2} per={K} />
+              <g transform={`translate(0 ${V(v.bottom) + 34})`}><Tag x={6} y={-3} text={number.get(v.w.id)!} /><text x={18} y={0} fontSize={9.5} fontWeight={700} fill={INK}>{v.text.toUpperCase()}</text></g>
+            </g>
+          );
+        })}</g>;
+      })}</>;
+    },
+  }));
+  return sheets;
+}
+
 /* ---------- The set ---------- */
 
 function sheetsFor(p: Project, lookup: Lookup): Sheet[] {
@@ -299,7 +466,7 @@ function sheetsFor(p: Project, lookup: Lookup): Sheet[] {
     ...schedule('Furniture schedule', fit([{ name: 'Tag', w: 32 }, { name: 'Kind', w: 86 }, { name: 'Product', w: 200 }, { name: 'W × D × H', w: 120 }, { name: 'Room', w: 0 }]), rows, tagged),
     ...schedule('Lighting and electrical schedule', fit([{ name: 'Tag', w: 32 }, { name: 'Kind', w: 90 }, { name: 'Product', w: 170 }, { name: 'Size', w: 80 }, { name: 'Height', w: 60 }, { name: 'Room', w: 0 }]), fixRows, tagged),
   ].map((s, i) => ({ ...s, id: `A-${501 + i}`, scale: 'None' }));
-  return [...list, ...elevationSheets(p), ...tables];
+  return [...list, ...elevationSheets(p), ...tables, ...structureSheets(p, lookup)];
 }
 
 /** The border and title block every sheet shares. */

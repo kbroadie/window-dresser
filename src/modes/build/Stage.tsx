@@ -5,6 +5,7 @@ import { camera, lookOf } from '../../dialogs/Looks';
 import { asTurn } from '../../render/turn';
 import { moonAt, phaseName, phasePath } from '../../model/moon';
 import { clockAt, daylight, moment, readClock, sayTime, writeClock } from '../../model/sun';
+import { EDITING } from '../../config';
 import { lastPose, savePose, useStore } from '../../store';
 import { World } from '../../world/World';
 import { Bar } from './Bar';
@@ -25,7 +26,7 @@ export default function Stage() {
   const [turned, setTurned] = useState<number>(useStore.getState().turn);
   const [locked, setLocked] = useState(false);
   const menu = useStore((s) => s.menu), sel = useStore((s) => s.sel), tool = useStore((s) => s.tool), mode = useStore((s) => s.mode), view = useStore((s) => s.view), goto = useStore((s) => s.goto), shared = useStore((s) => s.shared), list = useStore((s) => s.list);
-  const doors = useStore((s) => s.doors), shade = useStore((s) => s.shade), sun = useStore((s) => s.sun), eye = useStore((s) => s.eye), field = useStore((s) => s.field), live = useStore((s) => s.live), speed = useStore((s) => s.speed), detail = useStore((s) => s.detail);
+  const doors = useStore((s) => s.doors), shade = useStore((s) => s.shade), sun = useStore((s) => s.sun), eye = useStore((s) => s.eye), field = useStore((s) => s.field), live = useStore((s) => s.live), speed = useStore((s) => s.speed), detail = useStore((s) => s.detail), framing = useStore((s) => s.framing);
   const build = mode === 'build' && !shared, touch = !useMedia('(hover: hover) and (pointer: fine)');
 
   useEffect(() => {
@@ -56,6 +57,7 @@ export default function Stage() {
   useEffect(() => { rig?.world.setBody(eye, field); }, [rig, eye, field]);
   useEffect(() => { if (rig) rig.world.speed = speed; }, [rig, speed]);
   useEffect(() => { rig?.world.setDetail(detail); }, [rig, detail]);
+  useEffect(() => { rig?.world.setFraming(framing); }, [rig, framing]);
   useEffect(() => (rig ? pad(rig) : undefined), [rig]);
   useEffect(() => { rig?.world.setLight(sun, shade); }, [rig, sun, shade]);
   useEffect(() => {
@@ -150,7 +152,7 @@ function SharedBar() {
   return (
     <div className="hud shared-bar" role="region" aria-label="Shared house">
       <span><strong>{shared.name}</strong> Someone shared this with you. Yours hasn't changed.</span>
-      <button className="btn primary" onClick={() => {
+      {EDITING && <button className="btn primary" onClick={() => {
         const theirs = shared.project, kept: string[] = [];
         edit((p) => {
           for (const o of theirs.catalog) if (!p.catalog.some((x) => x.id === o.id)) p.catalog.push(o);
@@ -162,7 +164,7 @@ function SharedBar() {
         });
         close();
         say(kept.length ? `Saved to your looks for ${kept.length > 3 ? `${kept.length} rooms` : kept.join(', ')}.` : 'It is the same as yours.', kept.length > 0);
-      }}>Save to my looks</button>
+      }}>Save to my looks</button>}
       <IconButton icon="close" label="Back to my house" size={20} onClick={close} />
     </div>
   );
@@ -254,7 +256,8 @@ function keyboard(rig: Rig) {
     if (button && (e.code === 'Enter')) return;
     switch (e.code) {
       case 'KeyE': if (build) hands.workshop(e.shiftKey); else hands.grab(); return;
-      case 'KeyV': if (!s.shared) s.setMode(build ? 'showroom' : 'build'); return;
+      case 'KeyV': if (EDITING && !s.shared) s.setMode(build ? 'showroom' : 'build'); return;
+      case 'KeyF': if (!build) { useStore.setState({ framing: !s.framing }); return; } break;
       case 'KeyM': s.open({ kind: 'rooms' }); return;
       case 'KeyO': s.setDoors(!s.doors); return;
       case 'KeyH': s.setShade(!s.shade); return;
