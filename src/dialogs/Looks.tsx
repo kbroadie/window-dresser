@@ -137,12 +137,16 @@ export function ShareDialog({ onClose }: { onClose: () => void }) {
 }
 
 const MOVES: [string, string][] = [
-  ['Click', 'Take the mouse, then look around with it'], ['Esc', 'Give the mouse back'], ['W A S D', 'Run'], ['Shift', 'Hold to walk'], ['Ctrl', 'Crouch, and again to stand'], ['Space', 'Jump'], ['E', 'Open or shut a door or window, or press a light switch'],
-  ['Arrow keys', 'Move and turn without a mouse'], ['Page Up, Page Down', 'Look up, look down'], ['B', 'Buy, and back again'], ['V', 'Roof off, or back on your feet'], ['O', 'Hold every door open, or let them shut'], ['H', 'Shading on or off'], ['T', 'Change the date and time'],
+  ['Click', 'Take the mouse, then look around with it'], ['Esc', 'Shut what is open, put down what you hold, let go of what is picked, then Options'], ['W A S D', 'Fly, the way you look'], ['Space, Ctrl', 'Up, down'], ['Shift', 'Hold to go faster'], ['Minus, Equals', 'Slower, faster'],
+  ['E', 'Open or shut a door or window, or press a light switch, in Show'], ['V', 'Build or Show'], ['Middle click', 'Roof off, or back inside'], ['B', 'Buy, and back again'], ['M', 'Rooms'], ['O', 'Hold every door open, or let them shut'], ['H', 'Shading on or off'], ['T', 'Change the date and time'], ['Page Up, Page Down', 'Look up, look down'],
 ];
 const BUILDS: [string, string][] = [
-  ['Left click', 'Pick something, or set down what you hold'], ['Right click', 'Put it away'], ['E', 'Pick up what you are looking at'], ['Enter', 'The same as a click. Again to pick it up, even a door, window or wall'], ['1 to 7', 'The buttons along the bottom. Again for the next kind'], ['Scroll, or [ and ]', 'Next or last product'], ['Q', 'What you held before'], ['R, Shift + R', 'Turn right, turn left'], ['Shift + scroll', 'Turn it a little'],
-  ['F', 'Flip it, or lay tile another way'], ['G', 'Take it out of the house'], ['C', 'Copy it, or pick up its finish'], ['Tab', 'Hold to see everything in the room'], ['M', 'Rooms'], ['Shift + arrows', 'Move 1 in.'], ['Shift + click', 'Set it down and keep another'], ['Alt + click', 'Set it down even if something is in the way'], ['Ctrl + Z, Ctrl + Y', 'Undo, redo'],
+  ['E', 'Pick up what you are looking at, set down what you hold, or pick the wall, floor or ceiling'], ['Left click', 'The same as E. With something in hand, turn it left'], ['Right click', 'Let go. With something in hand, turn it right'], ['Scroll', 'Push what you hold away or pull it closer. With nothing in hand, the next product'],
+  ['R', 'Put it away, out of the house'], ['Tab', 'Hide or show the build menu, or back out of a group'], ['Arrow keys', 'Through the build menu: left and right for products, up and down for kinds'], ['Alt + up, down', 'The next group'], ['F', 'Add the product to favorites, or take it off'], ['1 to 9', 'Your favorites'],
+  ['Q', 'What you held before'], ['X', 'Swap left and right'], ['L', 'Lay tile another way'], ['C', 'Copy it, or pick up its finish'], ['P', 'Looks saved for this room'], ['Shift + arrows', 'Move 1 in.'], ['Shift + click', 'Set it down and keep another'], ['Alt + click', 'Set it down even if something is in the way'], ['Ctrl + Z, Ctrl + Y', 'Undo, redo'],
+];
+const PAD: [string, string][] = [
+  ['Left stick, right stick', 'Fly, look'], ['RT, LT', 'Up, down'], ['Click left stick', 'Faster'], ['A', 'The same as E'], ['B', 'Back, the same as Esc'], ['X', 'Put it away'], ['Y', 'Next product'], ['LB, RB', 'Turn what you hold, or the last and next product'], ['D-pad', 'Through the build menu'], ['View', 'Hide or show the build menu'], ['Menu', 'Options'], ['Click right stick', 'Roof off, or back inside'],
 ];
 const ABOVE: [string, string][] = [['Drag', 'Move around, or move what is picked'], ['Right-drag', 'Tilt and turn'], ['Scroll', 'Zoom']];
 
@@ -151,9 +155,10 @@ export function KeysDialog({ onClose }: { onClose: () => void }) {
   const list = (rows: [string, string][]) => <dl className="keys">{rows.map(([k, v]) => <div key={k + v}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>;
   return (
     <Dialog title="Controls" onClose={onClose}>
-      <p className="note">Mouse sensitivity, field of view and eye height are in Settings.</p>
+      <p className="note">Speed, mouse sensitivity, field of view and eye height are in Options, with Esc.</p>
       <h3>Getting around</h3>{list(MOVES)}
       {build && <><h3>Building</h3>{list(BUILDS)}</>}
+      <h3>With a controller</h3>{list(PAD)}
       <h3>With the roof off</h3>{list(ABOVE)}
     </Dialog>
   );

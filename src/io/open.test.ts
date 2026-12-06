@@ -47,7 +47,12 @@ describe('files you open', () => {
 });
 
 describe('the free textures that used to be here', () => {
-  it('leaves no made-up finishes', () => expect(SAMPLES.filter((o) => ['surface', 'trim', 'top'].includes(categoryDef(o.category).kind))).toEqual([]));
+  it('keeps the common floors and tile, each with a size to lay it by', () => {
+    const tiles = SAMPLES.filter((o) => categoryDef(o.category).kind === 'surface' && /tile|LVP|hardwood|porcelain/i.test(o.name));
+    expect(tiles.length).toBeGreaterThan(20);
+    expect(tiles.filter((o) => !o.sizeIn)).toEqual([]);
+    expect(new Set(SAMPLES.map((o) => o.id)).size).toBe(SAMPLES.length);
+  });
   it('come off a saved house, and real products and stand-ins stay', () => {
     const p = json(defaultProject()), [living, bath] = p.rooms, floor = p.catalog.find((o: Option) => o.category === 'Floor'), vanity = p.catalog.find((o: Option) => o.category === 'Vanity');
     expect(hasFree(p)).toBe(false);

@@ -4,8 +4,8 @@ import { adapt } from '../model/exposure';
 import { makeLookup } from '../model/budget';
 import { alongOf, elevOf, frontOf, middle, mountOf, roomOf, shapeOf, thingSize, thingSolid } from '../model/things';
 import { pace, paced, SIZES } from '../model/pace';
-import { CROWN, EYE, eyeOf, FIELD, standing, still, stride, turnBy, upright, type Wish } from '../model/legs';
-import { doorways, overhead, walkSolids, walkTo, type Aim, type Measure } from '../model/place';
+import { EYE, FIELD, SPEEDS, turnBy, upright } from '../model/legs';
+import { walkSolids, walkTo, type Aim, type Measure } from '../model/place';
 import { ceilingAt, faces, formatIn, inShape, isFlat, middleOf, roomAt, roofAt, shapeBox, wallBox, wallLine, type Solid } from '../model/structure';
 import { NORTH, ROOFS } from '../data/house';
 import { moonAt } from '../model/moon';
@@ -26,7 +26,7 @@ import { buildThing, type Well } from './models';
 
 /** The 3D view: what is drawn, where you are, and what you are pointing at. It knows nothing about tools or menus. */
 
-export interface Pose { x: number; y: number; yaw: number; pitch: number }
+export interface Pose { x: number; y: number; yaw: number; pitch: number; /** Eye height, in inches. Unset is the usual height. */ z?: number }
 /** What is under a point on the screen. */
 export interface Hit { target?: Target; aim: Aim }
 
@@ -102,8 +102,6 @@ export class World {
   private textures: Textures = {};
   lookup: Lookup = () => undefined;
   private solids: Solid[] = [];
-  private doorways: Solid[] = [];
-  private overhead: Solid[] = [];
 
   walk: Pose = { x: 150, y: 290, yaw: 0.9, pitch: -0.06 };
   private over = { x: 330, y: 190, dist: 900, yaw: 0, pitch: 1.12 };
@@ -117,15 +115,13 @@ export class World {
   /** Which way someone is pushing: right and forward, from -1 to 1. */
   stick = { x: 0, y: 0 };
   private glide = { x: 0, y: 0 };
-  private body = standing();
+  /** How fast you are flying, in inches a second. */
+  private vel = { x: 0, y: 0, z: 0 };
+  /** Which of the camera's speeds. */
+  speed = 1;
   private eye = EYE.start;
   private field = FIELD.start;
-  /** Down in a crouch until Ctrl is pressed again. */
-  crouching = false;
-  private justCrouched = false;
   /** Time that hasn't been walked yet. */
-  private owed = 0;
-  private jump = false;
   private aimed = false;
   /** The mouse is only for looking, so doors wait for you to open them. */
   captured = false;
@@ -221,6 +217,15 @@ export class World {
 
   /** How high your eyes are, and how much they take in. */
   setBody(eye: number, field: number) { this.eye = eye; this.field = field; this.changed(); }
+
+  /** Draw with fewer pixels for a slower computer, from a half to all of them. */
+  setDetail(k: number) {
+    const top = Math.min(devicePixelRatio, matchMedia('(pointer: coarse)').matches ? 1.75 : 2), r = Math.max(0.5, top * k);
+    if (r === this.renderer.getPixelRatio()) return;
+    this.renderer.setPixelRatio(r);
+    this.resize();
+    this.changed();
+  }
 
   /** Put the sun and moon where they are at a time in Palm Springs, or light everything evenly. */
   setLight(at: string, shade: boolean) {
@@ -371,7 +376,7 @@ export class World {
     this.project = p;
     this.textures = textures;
     const built = this.house.update(p, this.lookup, textures, changed);
-    if (was?.things !== p.things || built || changed) { this.furnish(p); this.solids = walkSolids(p, this.lookup); this.doorways = doorways(p); this.overhead = overhead(p); }
+    if (was?.things !== p.things || built || changed) { this.furnish(p); this.solids = walkSolids(p, this.lookup); }
     if (built) { this.trace(); this.light(); }
     // Wait until whatever is being moved stays put.
     this.due = performance.now() + (was ? 300 : 1);
@@ -554,13 +559,10 @@ export class World {
   /* ---------- Moving around ---------- */
 
   press(code: string, down: boolean) {
-    if (down && /^Control/.test(code) && this.view === 'walk' && !this.keys.has(code)) { this.crouching = !this.crouching; this.justCrouched = true; }
-    if (down && code === 'Space' && this.view === 'walk' && !this.keys.has(code)) this.jump = true; if (down) this.keys.add(code); else this.keys.delete(code);
+    if (down) this.keys.add(code); else this.keys.delete(code);
     this.redraw();
   }
-  /** Take back the last crouch. */
-  notCrouch() { if (this.justCrouched) this.crouching = !this.crouching; this.justCrouched = false; this.redraw(); }
-  letGo() { this.keys.clear(); this.jump = false; this.stick = { x: 0, y: 0 }; }
+  letGo() { this.keys.clear(); this.stick = { x: 0, y: 0 }; }
 
   /** Turn your head by a drag on the screen. */
   look(dx: number, dy: number, speed = 1) {
@@ -708,7 +710,7 @@ export class World {
     this.changed();
   }
 
-  private stand() { this.body = standing(); this.crouching = false; }
+  private stand() { this.vel = { x: 0, y: 0, z: 0 }; delete this.walk.z; }
 
   /** Where to stand so the most of what is in a room is in front of you. */
   private lookout(p: Project, r: Project['rooms'][number]): Pose {
@@ -751,42 +753,26 @@ export class World {
     this.settle = setTimeout(() => this.on.moved({ ...this.walk }), 400);
   }
 
-  /** How high the ceiling is above a spot, or the eaves, or the top of a doorway. */
-  private headroom(x: number, y: number): number {
-    const p = this.project!, under = (b: { x0: number; x1: number; y0: number; y1: number }) => x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1;
-    const roof = ceilingAt(p, x, y) ?? (under(ROOFS.house) || under(ROOFS.porch) ? roofAt(p.roof, x) : ROOFS.garage.some(under) ? ROOFS.garageTop : Infinity);
-    return this.overhead.reduce((h, s) => (under(s) ? Math.min(h, s.z0) : h), roof);
-  }
-
-  /** On foot with the keys, the way Counter-Strike does it: 64 short steps a second, however fast the screen draws. */
-  private onFoot(dt: number, right: number, ahead: number): boolean {
-    const k = this.keys, w = this.walk, sx = Math.sin(w.yaw), cx = Math.cos(w.yaw);
-    const wish: Wish = { x: sx * ahead + cx * right, y: -cx * ahead + sx * right, walk: k.has('ShiftLeft') || k.has('ShiftRight'), duck: this.crouching, jump: this.jump };
-    if (!this.project || still(this.body, wish)) { this.owed = 0; return false; }
-    const shut = this.captured ? this.house.closed() : undefined, walls = shut ? [...this.solids, ...this.doorways.filter((d) => shut.has(d.id))] : this.solids, tick = 1 / 64;
-    this.owed += dt;
-    while (this.owed >= tick) {
-      this.owed -= tick;
-      this.body = stride(this.body, { ...wish, jump: this.jump }, tick, this.eye, this.headroom(w.x, w.y));
-      this.jump = false;
-      const b = this.body;
-      if (!b.vx && !b.vy) continue;
-      const head = eyeOf(b, this.eye) + CROWN, to: [number, number] = [clamp(w.x + b.vx * tick, -600, 1500), clamp(w.y + b.vy * tick, -700, 1100)];
-      const [x, y] = walkTo(b.up ? [...walls, ...this.overhead.filter((s) => head > s.z0)] : walls, [w.x, w.y], to);
-      // You slide along whatever you walk into.
-      if (Math.abs(x - to[0]) > 0.001) b.vx = clamp((x - w.x) / tick, -Math.abs(b.vx), Math.abs(b.vx));
-      if (Math.abs(y - to[1]) > 0.001) b.vy = clamp((y - w.y) / tick, -Math.abs(b.vy), Math.abs(b.vy));
-      w.x = x; w.y = y;
-    }
+  /** Flying through everything, the way a building camera does: forward is wherever you look, Space goes up and Ctrl goes down. */
+  private flyFree(dt: number, right: number, ahead: number, rise: number, fast: boolean): boolean {
+    const w = this.walk, v = this.vel, sy = Math.sin(w.yaw), cy = Math.cos(w.yaw), sp = Math.sin(w.pitch), cp = Math.cos(w.pitch);
+    // Forward follows your eyes up and down too.
+    let x = sy * cp * ahead + cy * right, y = -cy * cp * ahead + sy * right, z = sp * ahead + rise;
+    const len = Math.hypot(x, y, z), top = SPEEDS[this.speed] * (fast ? 2.5 : 1);
+    if (len > 1) { x /= len; y /= len; z /= len; }
+    const k = 1 - Math.exp(-dt * (len ? 9 : 12));
+    v.x += (x * top - v.x) * k; v.y += (y * top - v.y) * k; v.z += (z * top - v.z) * k;
+    if (!len && Math.hypot(v.x, v.y, v.z) < 1) { v.x = v.y = v.z = 0; return false; }
+    w.x = clamp(w.x + v.x * dt, -600, 1500); w.y = clamp(w.y + v.y * dt, -700, 1100); w.z = clamp((w.z ?? this.eye) + v.z * dt, -24, 900);
     return true;
   }
 
   private step(dt: number): boolean {
     const k = this.keys, one = (a: string, b: string) => (k.has(a) || k.has(b) ? 1 : 0), foot = this.view === 'walk';
     const right = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0), ahead = one('KeyW', 'ArrowUp') - one('KeyS', 'ArrowDown');
-    const px = clamp((foot ? 0 : right) + this.stick.x, -1, 1), py = clamp((foot ? 0 : ahead) + this.stick.y, -1, 1);
+    const px = foot ? 0 : clamp(right + this.stick.x, -1, 1), py = foot ? 0 : clamp(ahead + this.stick.y, -1, 1), rise = one('Space', 'Space') - one('ControlLeft', 'ControlRight');
     const spin = (k.has('ArrowRight') ? 1 : 0) - (k.has('ArrowLeft') ? 1 : 0), tilt = (k.has('PageUp') ? 1 : 0) - (k.has('PageDown') ? 1 : 0), run = Math.hypot(this.stick.x, this.stick.y) > 0.96 ? 2 : 1;
-    let moved = foot && this.onFoot(dt, right, ahead);
+    let moved = foot && this.flyFree(dt, clamp(right + this.stick.x, -1, 1), clamp(ahead + this.stick.y, -1, 1), rise, one('ShiftLeft', 'ShiftRight') > 0 || run > 1);
     if (tilt) { if (foot) this.walk.pitch = clamp(this.walk.pitch + tilt * dt * 1.4, -1.55, 1.55); else this.orbit(0, -tilt * dt); moved = true; }
     if (this.turnTo !== undefined) {
       this.over.yaw += (this.turnTo - this.over.yaw) * (1 - Math.exp(-dt * 12));
@@ -799,12 +785,9 @@ export class World {
     v.x += (px / len - v.x) * soft; v.y += (py / len - v.y) * soft;
     if (!px && !py && Math.hypot(v.x, v.y) < 0.02) v.x = v.y = 0;
     if (v.x || v.y) {
-      const speed = (this.view === 'walk' ? 62 * run : this.over.dist * 0.75 * run) * dt, yaw = this.view === 'walk' ? this.walk.yaw : this.over.yaw, sx = Math.sin(yaw), cx = Math.cos(yaw);
+      const speed = this.over.dist * 0.75 * run * dt, yaw = this.over.yaw, sx = Math.sin(yaw), cx = Math.cos(yaw);
       const dx = (sx * v.y + cx * v.x) * speed, dy = (-cx * v.y + sx * v.x) * speed;
-      if (this.view === 'walk') {
-        const [x, y] = walkTo(this.solids, [this.walk.x, this.walk.y], [this.walk.x + dx, this.walk.y + dy]);
-        this.walk.x = clamp(x, -600, 1500); this.walk.y = clamp(y, -700, 1100);
-      } else { this.over.x = clamp(this.over.x + dx, -100, 1040); this.over.y = clamp(this.over.y + dy, -100, 500); }
+      this.over.x = clamp(this.over.x + dx, -100, 1040); this.over.y = clamp(this.over.y + dy, -100, 500);
       moved = true;
     }
     return moved;
@@ -813,7 +796,7 @@ export class World {
   private place(dt: number) {
     const { camera } = this, w = this.walk, o = this.over;
     const want = new THREE.Vector3(), quat = new THREE.Quaternion(), fov = this.view === 'walk' ? upright(this.field, camera.aspect) : 42;
-    if (this.view === 'walk') { want.set(w.x, eyeOf(this.body, this.eye), w.y); quat.setFromEuler(new THREE.Euler(w.pitch, -w.yaw, 0, 'YXZ')); }
+    if (this.view === 'walk') { want.set(w.x, w.z ?? this.eye, w.y); quat.setFromEuler(new THREE.Euler(w.pitch, -w.yaw, 0, 'YXZ')); }
     else {
       const flat = Math.cos(o.pitch) * o.dist;
       want.set(o.x - Math.sin(o.yaw) * flat, Math.sin(o.pitch) * o.dist, o.y + Math.cos(o.yaw) * flat);
@@ -842,7 +825,7 @@ export class World {
     this.last = now;
     const moved = this.step(dt), flying = !!this.fly;
     if (moved) this.changed();
-    const doors = this.house.swing(this.view === 'walk' && !flying ? this.walk : null, dt, !!(this.glide.x || this.glide.y || this.body.vx || this.body.vy), this.captured);
+    const doors = this.house.swing(this.view === 'walk' && !flying ? this.walk : null, dt, !!(this.glide.x || this.glide.y || this.vel.x || this.vel.y), this.captured);
     if (doors) this.cast(); else if (this.ajar) this.trace();
     this.ajar = doors;
     // A little of the light is worked out between pictures.

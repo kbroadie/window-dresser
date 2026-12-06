@@ -82,7 +82,7 @@ async function lay(option: Option, textures: Textures, { layout = 'grid', turned
 /** How shiny a finish is, from 1 for chalk to 0 for a mirror. */
 function roughOf(o: Option): number {
   if (ROUGH[o.id]) return ROUGH[o.id];
-  if (o.gen) return { terrazzo: 0.3, limestone: 0.5, marble: 0.22, checker: 0.42, wood: 0.55, palm: 0.9, cane: 0.8, grasscloth: 0.95, diamond: 0.5, plaster: 0.62, carpet: 1, block: 0.92 }[o.gen.kind];
+  if (o.gen) return { terrazzo: 0.3, limestone: 0.5, marble: 0.22, checker: 0.42, wood: 0.55, palm: 0.9, cane: 0.8, grasscloth: 0.95, diamond: 0.5, plaster: 0.62, carpet: 1, block: 0.92, grain: 0.5 }[o.gen.kind];
   if (o.look?.maps) return 0.7;
   return { 'Wall tile': 0.2, Backsplash: 0.2, 'Wall paint': 0.88, Ceiling: 0.95, Floor: 0.5, 'Accent wallpaper': 0.9, Countertop: 0.25, 'Tub surround': 0.3 }[o.category] ?? 0.55;
 }

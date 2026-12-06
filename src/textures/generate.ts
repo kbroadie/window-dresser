@@ -16,6 +16,7 @@ export const GEN_INFO: Record<GenKind, { label: string; feature: string; colors:
   plaster: { label: 'Plaster', feature: 'Trowel size', colors: ['Base', 'Shadow'], defaults: { widthIn: 36, featureIn: 7 } },
   carpet: { label: 'Carpet', feature: 'Tuft size', colors: ['Base', 'Shadow'], defaults: { widthIn: 10, featureIn: 0.18 } },
   block: { label: 'Painted block', feature: 'Course height', colors: ['Face', 'Joint'], defaults: { widthIn: 16, featureIn: 8 } },
+  grain: { label: 'Wood grain', feature: 'Board width', colors: ['Base', 'Grain'], defaults: { widthIn: 96, featureIn: 7 } },
 };
 
 function random(seed: number) {
@@ -149,6 +150,17 @@ function paint(ctx: CanvasRenderingContext2D, g: GenTexture, W: number, H: numbe
         const t = grain(u, v + tone[p]) * 0.5 + fine(u, v + tone[p] * 2) * 0.3 + tone[p] * 0.28;
         const gap = edge < 0.02 || edge > 0.98 ? 0.55 : 0;
         return mix(base, second, t * 0.95 - 0.12 + gap);
+      });
+      break;
+    }
+    case 'grain': {
+      // Long grain that runs across, for planks cut from it one board at a time.
+      const rows = whole(g.widthIn, g.featureIn), tone = Array.from({ length: rows }, () => rnd());
+      const streak = wrapNoise(3, rows * 9, rnd), fine = wrapNoise(7, rows * 34, rnd), knot = wrapNoise(9, rows * 2, rnd);
+      fillPixels(ctx, W, H, (u, v) => {
+        const r = Math.min(rows - 1, Math.floor(v * rows));
+        const t = streak(u + tone[r], v) * 0.5 + fine(u + tone[r] * 3, v) * 0.32 + tone[r] * 0.3 + Math.pow(knot(u, v), 7) * 0.9;
+        return mix(base, second, t * 0.95 - 0.16);
       });
       break;
     }

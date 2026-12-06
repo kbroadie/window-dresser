@@ -2,7 +2,7 @@ import { useBudget } from '../components/FundsBar';
 import { STATUSES } from '../components/icons';
 import { OptionThumb } from '../components/OptionThumb';
 import { priceText, sizeText } from '../components/ProductCard';
-import { Dialog, download, Icon, IconButton, NumberField, Stepper, useMedia } from '../components/ui';
+import { Dialog, download, Icon, IconButton, NumberField, Stepper } from '../components/ui';
 import { asItIs, defaultProject } from '../data/defaultProject';
 import { today } from '../io/schema';
 import { houseBudget, usd } from '../model/budget';
@@ -92,19 +92,12 @@ export function CompareProducts({ onClose }: { onClose: () => void }) {
 export function SettingsDialog({ onClose }: { onClose: () => void }) {
   const project = useStore((s) => s.project);
   const textures = useStore((s) => s.textures);
-  const eye = useStore((s) => s.eye), field = useStore((s) => s.field), sensitivity = useStore((s) => s.sensitivity), mouse = useMedia('(any-hover: hover) and (any-pointer: fine)');
-  const { open, replaceAll, say, setEye, setField, setSensitivity } = useStore.getState();
+  const { open, replaceAll, say } = useStore.getState();
   const stamp = today();
   const last = project.settings.lastBackup;
   const reset = (p: Project, text: string) => { replaceAll(p, {}); useStore.setState(plainView()); say(text, true); onClose(); };
   return (
     <Dialog title="Settings and backup" onClose={onClose}>
-      {mouse && <>
-        <label className="slide"><span className="field-label">Mouse sensitivity</span><input type="range" min={SENSITIVITY.least} max={SENSITIVITY.most} step={0.05} value={sensitivity} aria-describedby="sensitivity-note" onChange={(e) => setSensitivity(Number(e.target.value))} /><output>{sensitivity.toFixed(2)}</output></label>
-        <p className="hint" id="sensitivity-note">This is the same scale as Counter-Strike, so use your number from there.</p>
-      </>}
-      <label className="slide"><span className="field-label">Field of view</span><input type="range" min={FIELD.least} max={FIELD.most} step={1} value={field} aria-valuetext={`${field} degrees`} onChange={(e) => setField(Number(e.target.value))} /><output>{field}°</output></label>
-      <label className="slide"><span className="field-label">Eye height</span><input type="range" min={EYE.least} max={EYE.most} step={1} value={eye} aria-valuetext={`${eye} inches`} onChange={(e) => setEye(Number(e.target.value))} /><output>{eye} in.</output></label>
       <h3>Backup</h3>
       <p>Your project is saved in this browser only. A backup file holds everything, including photo textures, and can be opened on another device.</p>
       <p className="meta">{last ? `Last backup: ${new Date(last).toLocaleDateString()}` : 'No backup yet.'}</p>
@@ -123,7 +116,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
       <p id="reset-house">The house goes back to how it is now: walls, doors, finishes and everything in it. Your products and saved looks stay.</p>
       <div className="choice-row"><button className="btn" aria-describedby="reset-house" onClick={() => reset(asItIs(project), 'The house is back to how it is now.')}><Icon name="house" size={18} /> Reset the house</button></div>
       <p id="reset-all">Everything goes back to how the app started, including products, saved looks and settings.</p>
-      <div className="choice-row"><button className="btn danger" aria-describedby="reset-all" onClick={() => { useStore.setState({ theme: undefined, turn: 0, eye: EYE.start, field: FIELD.start, sensitivity: SENSITIVITY.start, full: true }); reset(defaultProject(), 'Everything is back to how it started.'); }}>Reset everything</button></div>
+      <div className="choice-row"><button className="btn danger" aria-describedby="reset-all" onClick={() => { useStore.setState({ theme: undefined, turn: 0, eye: EYE.start, field: FIELD.start, sensitivity: SENSITIVITY.start, speed: 1, favorites: [] }); reset(defaultProject(), 'Everything is back to how it started.'); }}>Reset everything</button></div>
       <p className="hint">You can undo either one until you close the app.</p>
     </Dialog>
   );

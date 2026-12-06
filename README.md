@@ -4,11 +4,12 @@ Walk through the house in 3D, change its finishes, add furniture and fixtures at
 
 **Open it: https://kbroadie.github.io/window-dresser/**
 
-- **Buy** is the catalog. Add, import, compare and sort products there, make textures for them, and watch the budget. Prices only show here.
-- **Build** is the house in 3D. Walk around, click a wall, floor or object to change it, and add things from the bar along the bottom.
+- **Build** is the house in 3D. Fly around, pick a wall, floor, door or object to change it, and add things from the menu along the bottom.
 - **Show** is the same house for looking. Nothing can be changed there, and there are no words or measurements.
+- **Buy** is the catalog. Add, import, compare and sort products there, make textures for them, and watch the budget. Prices only show here.
+- **Drawings** are the interior design drawings: plans, elevations of every wall and schedules, to print or save.
 
-The moon and sun button at the top switches between light and dark. Until you use it, the app follows your device.
+There is no menu bar. Esc, or the round button in the top corner, brings up **Options**, the way a game pauses: the four modes, full screen, graphics, camera speed, mouse sensitivity, field of view, eye height, dark mode, the controls and settings. Until you choose light or dark, the app follows your device.
 
 Everything is saved in your browser. There is no account and no server, and the app never reads a store's website by itself.
 
@@ -62,31 +63,42 @@ If a store changes its pages and the bookmark misses something, copy the Specifi
 
 ### Starting products
 
-A new project starts from [`src/data/seed.json`](src/data/seed.json) and the house in [`src/data/house.ts`](src/data/house.ts). Build also has plain furniture, fixtures and doors from [`src/data/samples.ts`](src/data/samples.ts) to hold a place until you have found the real one. Floors, paint, tile, wallpaper, countertops and trim only come from your catalog. Changing any of them doesn't affect a project already saved in a browser.
+A new project starts from [`src/data/seed.json`](src/data/seed.json) and the house in [`src/data/house.ts`](src/data/house.ts). Build also has samples from [`src/data/samples.ts`](src/data/samples.ts) to try before you have found the real product. They have no price and never show in Buy.
+
+- **Floors**: the LVP colors people choose most, from white oak and greige to hickory and walnut, plus engineered and strip hardwood, and porcelain that looks like wood, marble or concrete, travertine, slate, Saltillo, checkerboard, terrazzo, zellige and carpet
+- **Tile** for backsplashes and walls: subway, long subway, zellige, stacked and large-format
+- **Furniture**: IKEA pieces by name, like KIVIK, EKTORP, POÄNG, LACK, KALLAX, BILLY, MALM and HEMNES, and mid-century pieces in the style of the Eames lounge chair, Tulip table and Wishbone chair. Sizes are close to the makers' but worth checking before you buy.
+- **Beds**: twin, twin XL, full, queen, king and California king mattresses at their real sizes on a plain black steel platform
+- **Doors**: flush, one-, two-, three- and five-panel shaker, six-panel, louvered, 15-lite French, half-glass, plank and mid-century grooved
+
+Changing any of them doesn't affect a project already saved in a browser.
 
 ## Get around
 
-| | Mouse and keyboard | Touch |
-| --- | --- | --- |
-| Run | W A S D | The stick at the bottom left |
-| Walk, crouch, jump | Hold Shift, Ctrl (again to stand), Space | |
-| Look | Click, then move the mouse. Esc gives it back | Drag |
-| Doors and windows | E | In Show, tap one. In Build, pick it and press the door button |
-| Go to another room | The room name, or M | The room name |
-| Take the roof off | The layers button, or V | The layers button |
-| From above | Drag to move, right-drag to tilt, scroll to zoom | Drag to move, pinch to zoom, twist to turn |
+| | Mouse and keyboard | Controller | Touch |
+| --- | --- | --- | --- |
+| Fly | W A S D, the way you look | Left stick | The stick at the bottom left |
+| Up, down | Space, Ctrl | RT, LT | |
+| Faster | Hold Shift | Click the left stick | Push the stick all the way |
+| Look | Click, then move the mouse | Right stick | Drag |
+| Doors and windows | E, in Show | A, in Show | In Show, tap one |
+| Go to another room | M | Options | Options |
+| Take the roof off | Middle click | Click the right stick | Options |
+| From above | Drag to move, right-drag to tilt, scroll to zoom | | Drag to move, pinch to zoom, twist to turn |
 
-The mouse and keyboard work as they do in Counter-Strike, with the same speeds and the same sensitivity scale. The keyboard button lists every key. **Settings** has the mouse sensitivity, field of view and eye height, which starts at 53 in.
+The camera flies through walls, floors and ceilings in every direction. It has three speeds: Minus and Equals change it, and so does **Options**. Options also has the mouse sensitivity, field of view and eye height, which starts at 53 in. Every key is listed under **Options > Controls**.
 
-Clicking the house also goes to full screen, because that is the only time a browser lets a page have Ctrl + W. Chrome and Edge do. Others ask before closing. If you leave with the full screen button, clicks stay in the window until you press it again.
+Esc shuts what is open first, then puts down what you are holding, then lets go of what is picked, and only then brings up Options.
 
-Without a mouse, the arrow keys move and turn, and Page Up and Page Down look up and down.
+The app never goes to full screen by itself, and never leaves it by itself. Turn it on and off in **Options**. While it is on, Chrome and Edge let the page have Ctrl + W and Esc, so hold Esc to leave from the keyboard.
+
+Without a mouse, the arrow keys move and turn in Show, and Page Up and Page Down look up and down.
 
 The compass turns the view from above. Click it for a quarter turn, or drag the needle to where you want north. The starting plan is drawn with south at the top. For a house that faces another way, change `NORTH` in [`src/data/house.ts`](src/data/house.ts).
 
 ## Doors and light
 
-Three buttons on the left work in Build and Show, on foot and from above.
+These are in **Options** and on keys, in Build and Show, on foot and from above.
 
 - **Doors** (O) holds every door open, which is how the house starts. With it off, E opens or shuts the one in front of you. On a phone, each one opens as you walk up to it and shuts behind you. Windows only open when you ask.
 - **Shading** (H) turns off the sun, lamps, shadows and dark corners, so everything gets nearly the same light and shows its true color. Use it to compare finishes.
@@ -104,44 +116,52 @@ These settings stay on your device. They aren't part of the project, and they do
 
 ## Change finishes
 
-Click a wall, floor, ceiling, door, window or object. What it can be made of shows along the bottom, and one click changes it.
+Pick a wall, floor, ceiling, door, window or object. What it can be made of shows along the bottom, with its size. Walls, floors and ceilings also show their area in square feet. One click changes it.
 
 - **How much to change**: only this one, the whole room, or the whole house.
+- **Doors take wall paints**: pick a door and choose the paint button next to its own products. The door keeps its design.
+- **Mix a paint** in Options from a hex code like #E8DCC8 or HSL like hsl(38, 40%, 85%), or by stirring in a second color. It goes with the wall paints, for walls, ceilings and doors.
 - **Tile** can be laid straight, half-bond, diagonal or as a checkerboard, and turned.
 - **Paint brush**: choose a finish first, then click everything that should have it.
 - **Part of a wall** can have its own finish, such as an accent wall or a backsplash. It is the last button under Surfaces.
 
 ## Add and move things
 
-Choose a kind of thing along the bottom, then a product, and point at where it goes. It is outlined in green where it fits and red where it doesn't, with the reason. Click to set it down. On a phone, tap or drag, then press the check mark.
+Choose a kind of thing along the bottom, then a product, and point at where it goes. It is outlined in green where it fits and red where it doesn't, with the reason. Press E or click to set it down. On a phone, tap or drag, then press the check mark.
 
 - It snaps to every 6 in., lines up with walls and neighbors, and shows how far away they are.
 - Sofas, vanities, toilets, cabinets and appliances turn their back to a wall. Lights go on the ceiling, mirrors on walls and faucets on counters.
-- Pick something to move, turn, flip, copy, lock, resize or take it out. With a mouse, look at it and press E. On a phone, or with the roof off, drag it.
+- Look at something and press E to pick it up. On a phone, or with the roof off, drag it.
 - The tub starts out locked, so unlock it to move it.
+
+The keys work like a base-building game such as Fallout 4 and Fallout 76: the build menu sits along the bottom, the arrows go through it, and the mouse buttons turn what you hold.
 
 | Key | What it does |
 | --- | --- |
-| Left click | Pick something, or set down what you hold |
-| Right click | Put it away |
-| E | Pick up what you are looking at |
-| Enter | The same as a click. Again to pick it up, even a door, window or wall |
-| 1 to 7 | The buttons along the bottom. Again for the next kind |
-| Scroll, or [ and ] | Change the product |
-| Q | What you held before |
-| R, Shift + R | Turn right, turn left |
-| Shift + scroll | Turn it a little |
-| F | Flip it, or lay tile another way |
-| C | Copy it, or pick up its finish |
-| G | Take it out |
-| Tab | Hold to see everything in the room |
+| E | Pick up what you are looking at, set down what you hold, or pick the wall, floor or ceiling there |
+| Left click, right click | With something in hand, turn it left or right, again and again while held. Otherwise pick, or let go |
+| Scroll | Push what you hold away or pull it closer. With nothing in hand, the next product |
+| R | Put it away, out of the house |
+| Tab | Hide or show the build menu, or back out of a group |
+| Arrow keys | Left and right for products, up and down for kinds. Alt with up or down for the next group |
+| F | Add the product to favorites, or take it off |
+| 1 to 9 | Your favorites, which also sit at the end of the menu |
+| V | Build or Show |
 | B | Buy, and back again |
+| Q | What you held before |
+| X | Swap left and right |
+| L | Lay tile another way |
+| C | Copy it, or pick up its finish |
+| P | Looks saved for this room |
 | Shift + arrow keys | Move 1 in. |
 | Shift + click, Alt + click | Keep another in hand, or set it down even if something is in the way |
 | Ctrl + Z, Ctrl + Y | Undo, redo |
-| Esc | Give the mouse back, then let go |
 
-The list button shows everything in the room, for finding things you can't see. It also has the room's name, notes and saved looks.
+With a controller, A is E, B goes back like Esc, X puts it away, Y is the next product, LB and RB turn what you hold, the d-pad goes through the menu, View hides it and Menu opens Options.
+
+The keys follow those games' published control lists. They don't publish everything about how their menus behave, so that part is a close match rather than a copy.
+
+**Options > Everything in this room** lists what is in it, for finding things you can't see. It also has the room's name, notes and saved looks.
 
 ## Change walls, doors and windows
 
@@ -153,9 +173,22 @@ They are under **Doors & windows** in the bar along the bottom.
 
 Doors open as you walk up to them.
 
+## Drawings
+
+**Drawings** in Options lays the house out on 17 x 11 in. sheets, the way an interior designer hands them over:
+
+- **Floor plan** at 1/8 in. = 1 ft., with the overall size, each room's size and area, and every door and window tagged
+- **Furniture and fixture plan**, with each piece numbered
+- **Finish plan**, with a code for each floor, wall and ceiling finish in every room
+- **Reflected ceiling and electrical plan**, with ceiling heights, lights, fans, switches and outlets
+- **Elevations** of every wall in every room, up to 1/4 in. = 1 ft., with doors, windows, cabinets and anything against the wall, and a key plan
+- **Schedules** of finishes with their areas, doors and windows, furniture, and lighting and electrical. Prices are left out.
+
+**Print or save as PDF** prints every sheet, one to a page. Choose Save as PDF in the print window, and a 17 x 11 in. (tabloid or ledger) page. **This sheet as SVG** downloads the one you are looking at, to open in a drawing program.
+
 ## Looks
 
-Save how a room looks with the layers button in the list, then try something else. You can compare two looks side by side and go back to either one.
+Save how a room looks with P, or **Looks saved for this room** in Options, then try something else. You can compare two looks side by side and go back to either one.
 
 ## Textures
 
@@ -187,9 +220,9 @@ Room sizes are estimates. Measure before you order.
 
 ## Backup and sharing
 
-- **Settings > Download backup** saves everything in one file. Clearing your browser's data deletes the project, so do this now and then.
+- **Options > Settings > Download backup** saves everything in one file. Clearing your browser's data deletes the project, so do this now and then.
 - **Settings > Reset the house** puts the house back to how it is now and keeps your products and saved looks. **Reset everything** starts the whole app over.
-- **Share**, in the list in Build, copies a link to the whole house as it is now. Whoever opens it can walk through it, but can't change yours. The house is in the link itself. Prices aren't shown, but they are in the link.
+- **Share**, in Options, copies a link to the whole house as it is now. Whoever opens it can walk through it, but can't change yours. The house is in the link itself. Prices aren't shown, but they are in the link.
 - On an iPhone, use Share > Add to Home Screen. Safari can clear a website's data after a week without a visit, and an app on the Home Screen is exempt.
 
 ## How the code is laid out
@@ -199,6 +232,7 @@ Room sizes are estimates. Measure before you order.
 | `src/model` | The house, products, placing and turning, walls, quantities, budget and fit checks, all in inches |
 | `src/world` | The 3D view, made with [three.js](https://threejs.org): the house, furniture, materials, light and camera |
 | `src/modes/build` | The tools and buttons around the 3D view |
+| `src/modes/docs` | The interior design drawings, drawn as SVG |
 | `src/io` | Import, backup, share links, the bookmark, and reading files you open |
 | `src/textures` | Photo and drawn textures, and tile layouts |
 | `src/render` | Small drawings of products |

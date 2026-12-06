@@ -397,6 +397,16 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
       break;
     }
     case 'bed': {
+      if (option?.form === 'platform') {
+        // A mattress on a bare black steel frame, the mattress as big as the bed.
+        const steel = flat('hsl(220, 6%, 15%)', 0.45, 0.6), mattress = Math.min(12, h * 0.42), top = h - mattress, sheet = flat('hsl(44, 22%, 94%)', 0.9), cloth = flat(color, 0.95);
+        for (const z of [0.6, d - 0.6]) k.box(steel, w, 1.6, 1.2, 0, top - 1.6, z);
+        for (const x of [-w / 2 + 0.6, 0, w / 2 - 0.6]) k.box(steel, 1.2, 1.6, d, x, top - 1.6, d / 2);
+        for (const x of [-w / 2 + 0.6, ...(w > 50 ? [0] : []), w / 2 - 0.6]) for (const z of [0.6, d / 2, d - 0.6]) k.box(steel, 1.2, top - 1.6, 1.2, x, 0, z);
+        k.soft(sheet, w, mattress, d, 0, top, d / 2, 2.4).soft(cloth, w + 1, mattress * 0.35, d * 0.68, 0, top + mattress * 0.72, d - d * 0.34, 2.2).soft(cloth, w + 1.2, mattress * 0.78, 1.2, 0, top + 0.3, d + 0.2, 0.6);
+        for (const c of across(w - 6, 28)) k.soft(sheet, c.w - 2, 5, 15, c.x, top + mattress - 1, 10, 2.4, 0.22);
+        break;
+      }
       const y = 11, mattress = 10, sheet = flat('hsl(44, 22%, 93%)', 0.9), cloth = flat(option ? 'hsl(184, 20%, 52%)' : 'hsl(40, 14%, 80%)', 0.95);
       k.box(face, w, h, 1.8, 0, 0, 0.9).box(face, w, 6, 1.4, 0, y - 5, d - 0.7).box(face, 1.4, 6, d - 2, -w / 2 + 0.7, y - 5, d / 2).box(face, 1.4, 6, d - 2, w / 2 - 0.7, y - 5, d / 2);
       for (const x of [-w / 2 + 3, w / 2 - 3]) splayed(x, d - 5, y - 4);
@@ -406,6 +416,12 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
     }
     case 'coffeeTable': case 'diningTable': case 'desk': {
       const slab = shape === 'coffeeTable' ? 1.3 : 1.2;
+      if (option?.form === 'round') {
+        // A round top on one flared stem.
+        const r = Math.min(w, d) / 2, c = d / 2;
+        k.post(face, r, r, slab, 0, h - slab, c).post(face, 1.8, 2.6, h - slab - 1.2, 0, 1.2, c).post(face, r * 0.24, r * 0.5, 1.2, 0, 0, c);
+        break;
+      }
       k.slab(face, w, slab, d, 0, h - slab, d / 2, shape === 'desk' ? 0.6 : Math.min(4, d * 0.16));
       if (shape !== 'coffeeTable') k.box(deeper, w - 8, 2.4, d - 6, 0, h - slab - 2.4, d / 2);
       fourLegs(h - slab, Math.min(5, w * 0.1), Math.min(4, d * 0.16));

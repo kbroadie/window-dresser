@@ -29,7 +29,7 @@ export function categoriesFor(p: Project, t: Target): string[] {
     case 'floor': return ['Floor'];
     case 'ceiling': return ['Ceiling', 'Wall paint', 'Accent wallpaper'];
     case 'wall': return ['Wall paint', 'Accent wallpaper', 'Wall tile', 'Backsplash', 'Baseboard & trim'];
-    case 'opening': { const o = p.openings.find((x) => x.id === t.id), c = o && openingCategory(o); return c ? [c] : []; }
+    case 'opening': { const o = p.openings.find((x) => x.id === t.id), c = o && openingCategory(o); return c ? (o.kind === 'window' ? [c] : [c, 'Wall paint']) : []; }
     case 'thing': {
       const x = p.things.find((q) => q.id === t.id);
       if (!x) return [];
@@ -44,7 +44,7 @@ export function categoriesFor(p: Project, t: Target): string[] {
 export function chosenOn(p: Project, t: Target, category: string): string | null {
   const kind = categoryDef(category).kind;
   if (t.kind === 'thing') { const x = p.things.find((q) => q.id === t.id); return (kind === 'top' ? x?.topId : x?.optionId) ?? null; }
-  if (t.kind === 'opening') return p.openings.find((o) => o.id === t.id)?.optionId ?? null;
+  if (t.kind === 'opening') { const o = p.openings.find((x) => x.id === t.id); return (category === 'Wall paint' ? o?.paintId : o?.optionId) ?? null; }
   const room = p.rooms.find((r) => r.id === t.room);
   if (!room) return null;
   if (kind === 'trim') return room.trimId ?? null;
@@ -87,6 +87,8 @@ export function affected(p: Project, t: Target, scope: Scope, category?: string)
 const relaid = (was: Cover | undefined, option: Option | undefined, optionId: string | null): Cover => {
   const next: Cover = { optionId };
   if (was?.layout && option?.sizeIn && !(was.layout === 'checker')) next.layout = was.layout;
+  // Planks go down with their ends staggered.
+  else if (option?.gen?.kind === 'grain' && option.sizeIn) next.layout = 'half';
   if (was?.turned && option) next.turned = true;
   return next;
 };
@@ -108,7 +110,7 @@ export function put(p: Project, t: Target, scope: Scope, category: string, optio
   }
   if (t.kind === 'opening') {
     const ids = new Set(all.map((x) => (x as { id: string }).id));
-    return { ...p, openings: p.openings.map((o) => (ids.has(o.id) ? { ...o, optionId } : o)) };
+    return { ...p, openings: p.openings.map((o) => (ids.has(o.id) ? (category === 'Wall paint' ? { ...o, paintId: optionId } : { ...o, optionId }) : o)) };
   }
   if (kind === 'trim') {
     const ids = new Set(all.map((x) => (x as { room: string }).room));

@@ -18,7 +18,7 @@ export type QtyRule = number | 'floorBoxes' | 'coverage';
 export type TextureMode = 'seamless' | 'mirror' | 'single';
 
 export type GenKind =
-  | 'terrazzo' | 'limestone' | 'marble' | 'checker' | 'wood' | 'palm' | 'cane' | 'grasscloth' | 'diamond' | 'plaster' | 'carpet' | 'block';
+  | 'terrazzo' | 'limestone' | 'marble' | 'checker' | 'wood' | 'palm' | 'cane' | 'grasscloth' | 'diamond' | 'plaster' | 'carpet' | 'block' | 'grain';
 
 /** A texture drawn by code. Small enough to travel in a share link. */
 export interface GenTexture {
@@ -81,6 +81,8 @@ export interface Option {
   halfDrop?: boolean;
   gen?: GenTexture;
   look?: Look;
+  /** Which way it is made, where a kind comes in more than one: a door's panels, a bed on a bare metal platform, a round table. */
+  form?: string;
   /** True once someone has confirmed the texture's real width. */
   scaleVerified?: boolean;
   /** The product itself is printed with a checker pattern. */
@@ -153,6 +155,8 @@ export interface Opening {
   /** How a window opens: half of it slides, or two panes swing out from its ends. */
   opens?: 'fixed' | 'slide' | 'pair';
   optionId?: string | null;
+  /** A wall paint on the door itself, over the color its product comes in. */
+  paintId?: string | null;
 }
 
 /** A level ceiling lower than the roof. */

@@ -3,8 +3,10 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { FundsBar } from './components/FundsBar';
 import { RoomPanel } from './components/HouseMap';
 import { OptionThumb } from './components/OptionThumb';
-import { Dialog, IconButton, useMedia } from './components/ui';
+import { Dialog, IconButton } from './components/ui';
 import { ImportDialog } from './dialogs/ImportDialog';
+import { OptionsDialog } from './dialogs/Options';
+import { PaintMixer } from './dialogs/PaintMixer';
 import { KeysDialog, LooksDialog, ShareDialog } from './dialogs/Looks';
 import { BudgetDialog, CompareProducts, SettingsDialog } from './dialogs/MoneyDialogs';
 import { ProductEditor } from './dialogs/ProductEditor';
@@ -18,6 +20,7 @@ import { useStore, type DialogState, type Mode } from './store';
 
 /** The 3D view is most of the app's size, so Buy opens without it. */
 const Stage = lazy(() => import('./modes/build/Stage'));
+const Docs = lazy(() => import('./modes/docs/Docs'));
 
 type DropData = { type: 'room'; roomId: string } | { type: 'set'; setId: string };
 
@@ -55,6 +58,8 @@ function OpenDialog({ d }: { d: DialogState }) {
     case 'keys': return <KeysDialog onClose={close} />;
     case 'budget': return <BudgetDialog onClose={close} />;
     case 'settings': return <SettingsDialog onClose={close} />;
+    case 'options': return <OptionsDialog onClose={close} />;
+    case 'mixer': return <PaintMixer onClose={close} />;
     case 'rooms': return <Dialog title="Rooms" onClose={close}><RoomPanel sheet /></Dialog>;
   }
 }
@@ -70,13 +75,10 @@ function Toast() {
   return <div className="toast-area" role="status">{toast && <div className="toast" key={toast.key}><span>{toast.text}</span>{toast.undo && <button onClick={undo}>Undo</button>}</div>}</div>;
 }
 
-const TABS: { value: Mode; label: string; hint: string }[] = [{ value: 'buy', label: 'Buy', hint: 'Catalog' }, { value: 'build', label: 'Build', hint: 'Your house' }, { value: 'showroom', label: 'Show', hint: 'Look around' }];
-
 export function App() {
-  const { ready, mode, dialogs, saveError, shared } = useStore();
-  const { setMode, setTheme, open } = useStore.getState();
-  const theme = useStore((s) => s.theme), darkDevice = useMedia('(prefers-color-scheme: dark)');
-  const dark = theme ? theme === 'dark' : darkDevice;
+  const { ready, mode, dialogs, saveError } = useStore();
+  const { setMode, open } = useStore.getState();
+  const theme = useStore((s) => s.theme);
   const catalog = useStore((s) => s.project.catalog);
   const [dragId, setDragId] = useState<string | null>(null);
   const [badLink, setBadLink] = useState<'old' | 'broken' | null>(null);
@@ -106,6 +108,17 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    // Away from the house, Esc still brings up the menu when nothing else is open.
+    const key = (e: KeyboardEvent) => {
+      const s = useStore.getState();
+      if (e.code !== 'Escape' || s.dialogs.length || s.mode === 'build' || s.mode === 'showroom' || (e.target as HTMLElement).closest?.('input, textarea')) return;
+      e.preventDefault(); s.open({ kind: 'options' });
+    };
+    addEventListener('keydown', key);
+    return () => removeEventListener('keydown', key);
+  }, []);
+
+  useEffect(() => {
     // B opens the catalog and goes back to where you were, like a buy menu.
     let from: Mode = 'build';
     const key = (e: KeyboardEvent) => {
@@ -128,18 +141,9 @@ export function App() {
       onDragEnd={(e) => { setDragId(null); onDrop(e); }}
     >
       <div className={`app${dragId ? ' is-dragging' : ''}`}>
-        <header className="top">
-          <span className="brand"><img src="./icon.svg" alt="" width={32} height={32} /><span>Window Dresser</span></span>
-          <nav className="modes" aria-label="Mode">
-            {TABS.map((t) => <button key={t.value} aria-current={mode === t.value ? 'page' : undefined} disabled={!!shared && t.value !== 'showroom'} onClick={() => setMode(t.value)}>{t.label}<small>{t.hint}</small></button>)}
-          </nav>
-          <span className="icons">
-            <IconButton icon={dark ? 'sun' : 'moon'} label={dark ? 'Light mode' : 'Dark mode'} size={20} className="on-dark" onClick={() => setTheme(dark ? 'light' : 'dark')} />
-            <IconButton icon="settings" label="Settings and backup" size={20} className="on-dark" onClick={() => open({ kind: 'settings' })} />
-          </span>
-        </header>
         {saveError && <p className="save-error" role="alert">{saveError}</p>}
-        {mode === 'buy' ? <BuyMode /> : <Suspense fallback={<main className="world"><p className="loading">Opening the house…</p></main>}><Stage /></Suspense>}
+        {mode === 'buy' ? <BuyMode /> : mode === 'docs' ? <Suspense fallback={<p className="loading">Drawing the sheets…</p>}><Docs /></Suspense> : <Suspense fallback={<main className="world"><p className="loading">Opening the house…</p></main>}><Stage /></Suspense>}
+        {mode !== 'build' && mode !== 'showroom' && <IconButton className="hud menu-button" size={22} icon="menu" label="Options (Esc)" onClick={() => open({ kind: 'options' })} />}
         {mode === 'buy' && <FundsBar />}
       </div>
       <Toast />

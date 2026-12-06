@@ -26,7 +26,7 @@ const pos = z.number().finite().positive().max(5000);
 const bool = z.preprocess((v) => (typeof v === 'string' ? /^(true|yes|1)$/i.test(v) : (v ?? undefined)), z.boolean().optional());
 
 const UNITS = ['each', 'box', 'case', 'roll', 'gallon', 'kit', 'allowance', 'sq ft', 'linear ft', 'sheet'] as const;
-const GENS = ['terrazzo', 'limestone', 'marble', 'checker', 'wood', 'palm', 'cane', 'grasscloth', 'diamond', 'plaster', 'carpet', 'block'] as const;
+const GENS = ['terrazzo', 'limestone', 'marble', 'checker', 'wood', 'palm', 'cane', 'grasscloth', 'diamond', 'plaster', 'carpet', 'block', 'grain'] as const;
 
 const list = z.preprocess(
   (v) => (typeof v === 'string' ? v.split(/[;,|]/).map((s) => s.trim()).filter(Boolean) : (v ?? undefined)),
@@ -57,7 +57,7 @@ export const draftSchema = z.object({
     kind: z.enum(GENS), colors: z.array(z.string()).min(1).max(8).transform((c) => c.map((x) => toHsl(x))),
     widthIn: pos.min(0.5).max(240), featureIn: pos.min(0.1).max(240), seed: z.number().finite(),
   }).optional().catch(undefined),
-  look: lookSchema, sample: bool,
+  look: lookSchema, form: text, sample: bool,
   scaleVerified: bool, checker: bool, isNone: bool, needsDetails: bool,
   status: z.enum(['considering', 'chosen', 'ordered', 'installed']).optional().catch(undefined),
   tags: list, setIds: list,
@@ -112,7 +112,7 @@ const houseSchema = z.object({
   walls: z.array(z.object({ id, a: pt, b: pt, t: pos.max(40), h: pos.optional() }).refine((w) => w.a[0] === w.b[0] || w.a[1] === w.b[1])).min(1).max(300),
   openings: z.array(z.object({
     id, wall: id, kind: z.enum(['door', 'slider', 'closet', 'window', 'cased', 'garage']), at: n, w: pos, h: pos, sill: n, hinge: z.enum(['lo', 'hi']).optional(),
-    swing: z.enum(['-', '+']).optional(), sloped: z.boolean().optional(), rail: n.optional(), frosted: z.boolean().optional(), opens: z.enum(['fixed', 'slide', 'pair']).optional(), optionId: id.nullable().optional(),
+    swing: z.enum(['-', '+']).optional(), sloped: z.boolean().optional(), rail: n.optional(), frosted: z.boolean().optional(), opens: z.enum(['fixed', 'slide', 'pair']).optional(), optionId: id.nullable().optional(), paintId: id.nullable().optional(),
   })).max(300),
   rooms: z.array(roomSchema).min(1).max(100),
   low: z.array(z.object({ id, x0: n, y0: n, x1: n, y1: n, h: pos })).max(60),

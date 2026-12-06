@@ -14,7 +14,7 @@ import { clockAt } from './model/sun';
 import type { Opening, Project, StoredTexture, Target, Textures, Thing, Wall } from './model/types';
 import { asTurn, type Turn } from './render/turn';
 
-export type Mode = 'buy' | 'build' | 'showroom';
+export type Mode = 'buy' | 'build' | 'showroom' | 'docs';
 /** On your feet, or looking down with the roof off. */
 export type View = 'walk' | 'over';
 export type Theme = 'light' | 'dark';
@@ -30,7 +30,10 @@ export type DialogState =
   | { kind: 'settings' }
   | { kind: 'rooms' }
   | { kind: 'share' }
-  | { kind: 'keys' };
+  | { kind: 'keys' }
+  /** The menu Esc brings up, as a game pauses. */
+  | { kind: 'options' }
+  | { kind: 'mixer' };
 
 /** What you have in hand. */
 export type Tool =
@@ -44,7 +47,7 @@ export type Tool =
   | { kind: 'brush'; category: string; optionId: string | null };
 
 /** Where you are standing, kept between visits. */
-export interface Pose { x: number; y: number; yaw: number; pitch: number }
+export interface Pose { x: number; y: number; yaw: number; pitch: number; /** Eye height, in inches. Unset is the usual height. */ z?: number }
 
 interface State {
   ready: boolean;
@@ -79,8 +82,14 @@ interface State {
   eye: number;
   /** How much you see across the longer side of the screen, in degrees. */
   field: number;
-  /** Taking the mouse also takes the whole screen. */
-  full: boolean;
+  /** Which of the camera's speeds, slow to fast. */
+  speed: number;
+  /** How many pixels the house is drawn with, from a half to all. */
+  detail: number;
+  /** Products picked for the number keys, in order. */
+  favorites: string[];
+  /** The build menu along the bottom is showing. */
+  menu: boolean;
   /** Unset follows the device. */
   theme?: Theme;
   sel: Target | null;
@@ -114,7 +123,9 @@ interface State {
   setSensitivity: (n: number) => void;
   setEye: (inches: number) => void;
   setField: (degrees: number) => void;
-  setFull: (on: boolean) => void;
+  setSpeed: (n: number) => void;
+  /** Add a product to the number keys, or take it off. */
+  favor: (id: string) => void;
   setTheme: (t: Theme) => void;
   select: (t: Target | null) => void;
   hold: (t: Tool | null) => void;
@@ -134,14 +145,14 @@ const PREFS = 'window-dresser:view';
 /** Goes up when doors or eyes start out differently. What was saved before that only held the old start. */
 const PREFS_VERSION = 2;
 const prefs = (() => {
-  try { return JSON.parse(localStorage.getItem(PREFS) ?? '{}') as { mode?: Mode; view?: View; roomId?: string; theme?: Theme; turn?: number; doors?: boolean; shade?: boolean; sensitivity?: number; eye?: number; field?: number; full?: boolean; pose?: Pose; v?: number }; } catch { return {}; }
+  try { return JSON.parse(localStorage.getItem(PREFS) ?? '{}') as { mode?: Mode; view?: View; roomId?: string; theme?: Theme; turn?: number; doors?: boolean; shade?: boolean; sensitivity?: number; eye?: number; field?: number; speed?: number; detail?: number; favorites?: string[]; pose?: Pose; v?: number }; } catch { return {}; }
 })();
 if (prefs.v !== PREFS_VERSION) { delete prefs.doors; delete prefs.eye; }
 let pose = prefs.pose;
 export const lastPose = () => pose;
 const savePrefs = () => {
   const s = useStore.getState();
-  try { localStorage.setItem(PREFS, JSON.stringify({ mode: s.mode, view: s.view, roomId: s.roomId, theme: s.theme, turn: s.turn, doors: s.doors, shade: s.shade, sensitivity: s.sensitivity, eye: s.eye, field: s.field, full: s.full, pose, v: PREFS_VERSION })); } catch { /* private mode */ }
+  try { localStorage.setItem(PREFS, JSON.stringify({ mode: s.mode, view: s.view, roomId: s.roomId, theme: s.theme, turn: s.turn, doors: s.doors, shade: s.shade, sensitivity: s.sensitivity, eye: s.eye, field: s.field, speed: s.speed, detail: s.detail, favorites: s.favorites, pose, v: PREFS_VERSION })); } catch { /* private mode */ }
 };
 /** How much a change takes in, remembered for each kind of thing. */
 /** What was open along the bar before something was picked, to go back to after. */
@@ -189,7 +200,10 @@ export const useStore = create<State>()((set, get) => ({
   sensitivity: within(prefs.sensitivity, SENSITIVITY),
   eye: within(prefs.eye, EYE),
   field: within(prefs.field, FIELD),
-  full: prefs.full !== false,
+  speed: [0, 1, 2].includes(Number(prefs.speed)) ? Number(prefs.speed) : 1,
+  detail: [0.5, 0.75, 1].includes(Number(prefs.detail)) ? Number(prefs.detail) : 1,
+  favorites: Array.isArray(prefs.favorites) ? prefs.favorites.filter((x) => typeof x === 'string').slice(0, 9) : [],
+  menu: true,
   theme: prefs.theme,
   sel: null,
   tool: null,
@@ -243,7 +257,8 @@ export const useStore = create<State>()((set, get) => ({
   setSensitivity: (sensitivity) => set({ sensitivity }),
   setEye: (eye) => set({ eye }),
   setField: (field) => set({ field }),
-  setFull: (full) => set({ full }),
+  setSpeed: (speed) => set({ speed: Math.max(0, Math.min(2, speed)) }),
+  favor: (id) => set((s) => ({ favorites: s.favorites.includes(id) ? s.favorites.filter((x) => x !== id) : [...s.favorites, id].slice(-9) })),
   setTheme: (theme) => set({ theme }),
   select: (sel) => {
     const s = get();
@@ -328,7 +343,7 @@ export async function startStorage() {
   };
 
   useStore.subscribe((s, prev) => {
-    if (s.doors !== prev.doors || s.shade !== prev.shade || s.sensitivity !== prev.sensitivity || s.eye !== prev.eye || s.field !== prev.field || s.full !== prev.full || s.mode !== prev.mode || s.view !== prev.view || s.roomId !== prev.roomId || s.theme !== prev.theme || s.turn !== prev.turn) savePrefs();
+    if (s.doors !== prev.doors || s.shade !== prev.shade || s.sensitivity !== prev.sensitivity || s.eye !== prev.eye || s.field !== prev.field || s.speed !== prev.speed || s.detail !== prev.detail || s.favorites !== prev.favorites || s.mode !== prev.mode || s.view !== prev.view || s.roomId !== prev.roomId || s.theme !== prev.theme || s.turn !== prev.turn) savePrefs();
     if ((s.project === prev.project && s.textures === prev.textures) || fromOtherTab) return;
     dirty = true;
     clearTimeout(timer);

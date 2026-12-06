@@ -35,12 +35,15 @@ const nextWay = (o: Opening) => {
 };
 
 /** Keys a browser keeps for itself, like Ctrl + W, unless the page has the whole screen. */
-const OURS = ['Escape', 'Tab', 'ControlLeft', 'ControlRight', 'Space', ...'WASDERFGQBCVMTOHZYN'.split('').map((k) => `Key${k}`), ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `Digit${n}`)];
-/** Take the whole screen, and those keys with it where the browser allows that. */
-export async function fillScreen() {
+const OURS = ['Escape', 'Tab', 'ControlLeft', 'ControlRight', 'Space', ...'WASDERFGQBCVMTOHZYNXLP'.split('').map((k) => `Key${k}`), ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `Digit${n}`)];
+type Keyboard = { lock?: (codes: string[]) => Promise<void>; unlock?: () => void };
+/** Take the whole screen, and those keys with it where the browser allows that, or give it back. Only ever when you ask. */
+export async function fullScreen(on: boolean) {
+  const k = (navigator as Navigator & { keyboard?: Keyboard }).keyboard;
+  if (!on) { k?.unlock?.(); if (document.fullscreenElement) await document.exitFullscreen(); return; }
   if (!document.fullscreenEnabled) return;
   if (!document.fullscreenElement) await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
-  await (navigator as Navigator & { keyboard?: { lock?: (codes: string[]) => Promise<void> } }).keyboard?.lock?.(OURS);
+  await k?.lock?.(OURS);
 }
 const optionOf = (t: Tool | null) => (t?.kind === 'thing' ? t.thing.category + t.thing.optionId : t?.kind === 'brush' ? t.category + t.optionId : t?.kind === 'opening' ? t.opening.kind : undefined);
 
@@ -74,7 +77,7 @@ export class Hands {
     const lock = () => {
       this.locked = world.captured = document.pointerLockElement === c;
       this.hover = undefined;
-      if (this.locked) { this.refused = -1; this.back = false; this.aim = this.center(); (document.activeElement as HTMLElement | null)?.blur?.(); } else world.letGo();
+      if (this.locked) { this.refused = -1; this.back = false; this.aim = this.center(); (document.activeElement as HTMLElement | null)?.blur?.(); } else { world.letGo(); if (!this.back && !this.leaving) this.escaped?.(); }
       this.viewed();
       this.lockChanged?.(this.locked);
     };
@@ -93,8 +96,11 @@ export class Hands {
     this.see();
   }
   lockChanged?: (on: boolean) => void;
+  /** The browser gave the mouse back without being asked, which is what Esc does. */
+  escaped?: () => void;
+  private leaving = false;
 
-  stop() { this.off.forEach((f) => f()); if (this.locked) document.exitPointerLock(); }
+  stop() { this.leaving = true; this.off.forEach((f) => f()); if (this.locked) document.exitPointerLock(); }
 
   private get live() { const s = S(); return s.mode === 'build' && !s.shared; }
   private center() { const r = this.world.canvas.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height * (S().tool && !this.locked ? 0.56 : 0.5) }; }
@@ -301,7 +307,7 @@ export class Hands {
   /** Aim with the middle of the screen, so the mouse only looks around. Straight from the mouse, without the speeding up Windows does. */
   lock() {
     if (this.locked || !this.takes) return;
-    const c = this.world.canvas, ask = async (o?: PointerLockOptions) => { await c.requestPointerLock(o); if (S().full) await fillScreen(); };
+    const c = this.world.canvas, ask = async (o?: PointerLockOptions) => { await c.requestPointerLock(o); };
     void ask({ unadjustedMovement: true }).catch((e: DOMException) => (e.name === 'NotSupportedError' ? ask() : undefined)).catch(() => {});
   }
 
@@ -318,6 +324,74 @@ export class Hands {
   /** A switch in a room with lamps. */
   works(id: string) { return this.world.works(id); }
   work(id: string) { this.world.use(id); }
+
+  private spinning?: ReturnType<typeof setInterval>;
+  /** Turn what is in hand now, and again and again while the button is held. */
+  private spin(by: number) { this.stopSpin(); this.turn(by); this.spinning = setInterval(() => this.turn(by), 140); }
+  private stopSpin() { clearInterval(this.spinning); this.spinning = undefined; }
+
+  /** E in Build: set down what you hold, or pick up what you are looking at, or pick the wall, floor or ceiling there. */
+  workshop() {
+    const s = S();
+    if (!this.live) { this.grab(); return; }
+    if (s.tool) { this.commit(); return; }
+    const m = this.center(), t = this.world.at(m.x, m.y)?.target;
+    if (!t) { s.select(null); return; }
+    if (t.kind === 'thing' || t.kind === 'opening') { if (JSON.stringify(t) !== JSON.stringify(s.sel)) this.choose(t); this.pickUp(m); return; }
+    this.choose(t);
+  }
+
+  /** R in Build: put away what you hold or are looking at. */
+  store() {
+    const s = S();
+    if (!this.live) return;
+    if (s.tool) { if ('from' in s.tool && s.tool.from) this.remove(); else this.cancel(); return; }
+    const m = this.center(), t = this.world.at(m.x, m.y)?.target;
+    if (t && (t.kind === 'thing' || t.kind === 'opening')) { s.select(t); this.remove(); return; }
+    if (s.sel) this.remove();
+  }
+
+  /** The product in hand, or on what is picked, or under the middle of the screen. */
+  current(): { category: string; id: string } | undefined {
+    const s = S(), t = s.tool;
+    if (t?.kind === 'thing' && t.thing.optionId) return { category: t.thing.category, id: t.thing.optionId };
+    if (t?.kind === 'brush' && t.optionId) return { category: t.category, id: t.optionId };
+    const sel = s.sel, cat = s.category;
+    if (sel && cat) { const id = chosenOn(s.project, sel, cat); if (id) return { category: cat, id }; }
+    if (sel?.kind === 'thing') { const x = s.project.things.find((q) => q.id === sel.id); if (x?.optionId) return { category: x.category, id: x.optionId }; }
+    return undefined;
+  }
+
+  /** F: add what you hold to the number keys, or take it off. */
+  favor() {
+    const s = S(), c = this.current();
+    if (!c) { s.say('Hold or pick a product first.'); return; }
+    const had = s.favorites.includes(c.id), o = Hands.options(s.project, c.category).find((x) => x?.id === c.id);
+    s.favor(c.id);
+    s.say(had ? `Took ${o?.name ?? 'it'} off the number keys.` : `${o?.name ?? 'It'} is on ${Math.min(9, S().favorites.length)} now.`);
+  }
+
+  /** A number key: take that favorite in hand, or put it on what is picked. */
+  favorite(n: number) {
+    const s = S(), id = s.favorites[n];
+    if (!this.live || !id) return;
+    const o = [...s.project.catalog, ...SAMPLES].find((x) => x.id === id);
+    if (!o) return;
+    s.setGroup(categoryDef(o.category).group); s.setCategory(o.category);
+    this.use(o.category, o);
+  }
+
+  /** Up and down through the kinds of thing in the open group, or through the groups. */
+  kind(by: number, groups = false) {
+    const s = S();
+    if (!this.live) return;
+    if (groups) { const i = s.group ? MENU.indexOf(s.group) : -1; s.setGroup(MENU[(i + by + MENU.length) % MENU.length]); s.setCategory(null); return; }
+    if (!s.group) { s.setGroup(MENU[by > 0 ? 0 : MENU.length - 1]); return; }
+    const all = kindsIn(s.project, s.group);
+    if (!all.length) return;
+    const next = all[(all.indexOf(s.category ?? '') + by + all.length) % all.length];
+    s.setCategory(next);
+  }
 
   /** Back to what was in your hand before. */
   swap() {
@@ -452,7 +526,14 @@ export class Hands {
   private down = (e: PointerEvent) => {
     const c = this.world.canvas, s = S();
     (document.activeElement as HTMLElement | null)?.blur?.();
-    if (this.locked && e.pointerType === 'mouse') { if (e.button === 0) { const m = this.center(); this.tap(m.x, m.y, { shiftKey: e.shiftKey, altKey: e.altKey, touch: false }); } else if (e.button === 2) this.cancel(); return; }
+    if (this.locked && e.pointerType === 'mouse') {
+      // The middle button looks down from above, the way it changes the view in a game.
+      if (e.button === 1) { e.preventDefault(); s.setView(s.view === 'walk' ? 'over' : 'walk'); return; }
+      // With something in hand, the two buttons turn it for as long as they are held.
+      if (this.live && s.tool && (e.button === 0 || e.button === 2) && (s.tool.kind === 'thing' || s.tool.kind === 'wall' || s.tool.kind === 'opening')) { this.spin(e.button === 0 ? -15 : 15); return; }
+      if (e.button === 0) { const m = this.center(); this.tap(m.x, m.y, { shiftKey: e.shiftKey, altKey: e.altKey, touch: false }); } else if (e.button === 2) this.cancel();
+      return;
+    }
     if (e.pointerType === 'mouse' && this.takes) { this.lock(); return; }
     c.setPointerCapture(e.pointerId);
     const over = this.world.view === 'over', p: Press = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, moved: false, what: over ? (e.button === 2 ? 'orbit' : 'pan') : 'look' };
@@ -514,6 +595,7 @@ export class Hands {
   };
 
   private up = (e: PointerEvent) => {
+    if (e.pointerType === 'mouse') this.stopSpin();
     const p = this.presses.get(e.pointerId);
     if (!p) return;
     this.presses.delete(e.pointerId);
@@ -531,6 +613,8 @@ export class Hands {
     // With Shift, some browsers scroll sideways.
     const s = S(), d = Math.sign(e.deltaY || e.deltaX);
     if (e.shiftKey && s.tool && s.tool.kind !== 'brush' && s.tool.kind !== 'slide') { if (Date.now() - this.wheelled > 50) { this.wheelled = Date.now(); this.turn(d * 15); } return; }
+    // What you hold goes farther away or comes closer.
+    if (this.live && s.tool?.kind === 'thing' && this.world.view === 'walk') { if (Date.now() - this.wheelled > 40) { this.wheelled = Date.now(); this.nudge(0, -d * 6); } return; }
     if (this.world.view === 'over') { this.world.zoom(Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.0022), e.clientX, e.clientY); return; }
     if (this.live && Date.now() - this.wheelled > 110) { this.wheelled = Date.now(); this.cycle(d); }
   };

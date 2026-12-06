@@ -6,12 +6,13 @@ import { affected, categoriesFor, chosenOn, cover, coverOf, type Scope } from '.
 import { makeLookup } from '../../model/budget';
 import { categoryDef, RAISED_BAR, WALL_AREA, type CategoryGroup } from '../../model/categories';
 import { canFlip, canTurn, nameOf, OPENING_NAMES } from '../../model/place';
-import { formatIn } from '../../model/structure';
+import { cellsArea, facesOf, floorCells, formatIn, shapeArea, shapeBox } from '../../model/structure';
 import { thingSize } from '../../model/things';
-import type { Cover, Layout, Option, Project, Target } from '../../model/types';
+import type { Cover, Layout, Option, Project, Room, Target } from '../../model/types';
 import { layoutChoices } from '../../textures/pattern';
 import { useStore, type Tool } from '../../store';
 import { Details } from './Details';
+import { SAMPLES } from '../../data/samples';
 import { ADDS, Hands, kindsIn, MENU } from './hands';
 import { useRig } from './rig';
 
@@ -38,13 +39,19 @@ function MenuRow() {
   const { hands } = useRig();
   const category = useStore((s) => s.category), group = useStore((s) => s.group), project = useStore((s) => s.project);
   const { setCategory, setGroup } = useStore.getState();
-  const narrow = useNarrow(), inside = kindsIn(project, group);
+  const narrow = useNarrow(), inside = kindsIn(project, group), favorites = useStore((s) => s.favorites), all = [...project.catalog, ...SAMPLES];
   const pickGroup = (g: CategoryGroup | null) => { setGroup(g); if (g === 'Other' && kindsIn(project, g).length < 2) setCategory('Other'); };
   return (
     <div className="bar-row">
       {!(narrow && group) && <div className="bar-set groups" role="group" aria-label="Kinds of thing">
         {MENU.map((g) => <IconButton key={g} size={24} icon={GROUP_ICONS[g]} label={g} pressed={group === g} onClick={() => pickGroup(group === g ? null : g)} />)}
       </div>}
+      {!group && favorites.length > 0 && <>
+        <span className="bar-rule" />
+        <div className="bar-set favorites" role="group" aria-label="Favorites, on the number keys">
+          {favorites.map((id, i) => { const o = all.find((x) => x.id === id); return o && <button key={id} className="fav" title={`${i + 1}: ${o.name}`} aria-label={`Favorite ${i + 1}: ${o.name}`} onClick={() => hands.favorite(i)}><OptionThumb option={o} /><kbd>{i + 1}</kbd></button>; })}
+        </div>
+      </>}
       {group && <>
         {narrow ? <IconButton size={24} icon="left" label="Back" onClick={() => pickGroup(null)} /> : <span className="bar-rule" />}
         <div className="bar-set" role="group" aria-label={group}>
@@ -67,8 +74,21 @@ function describe(p: Project, t: Target): { name: string; note?: string } {
   switch (t.kind) {
     case 'thing': { const x = p.things.find((q) => q.id === t.id); if (!x) return { name: '' }; const z = thingSize(x, lookup(x.optionId)); return { name: nameOf(x, lookup), note: `${formatIn(z.w)} wide, ${formatIn(z.d)} deep, ${formatIn(z.h)} ${x.category === 'Skylight' ? 'up to the dome' : 'high'}` }; }
     case 'opening': { const o = p.openings.find((q) => q.id === t.id); return o ? { name: lookup(o.optionId)?.name ?? OPENING_NAMES[o.kind], note: `${formatIn(o.w)} wide, ${formatIn(o.h)} high` } : { name: '' }; }
-    default: { const c = room && coverOf(room, t), at = t.kind === 'wall' ? 'Wall' : t.kind === 'floor' ? 'Floor' : 'Ceiling'; return { name: lookup(c?.optionId)?.name ?? `${at} as it is now`, note: `${at}, ${room?.name}` }; }
+    default: { const c = room && coverOf(room, t), at = t.kind === 'wall' ? 'Wall' : t.kind === 'floor' ? 'Floor' : 'Ceiling'; return { name: lookup(c?.optionId)?.name ?? `${at} as it is now`, note: room ? `${at}, ${planeSize(p, t, room)}` : at }; }
   }
+}
+
+const sqFt = (sqIn: number) => `${Math.round(sqIn / 144).toLocaleString()} sq ft`;
+/** How big a wall, floor or ceiling is, and its area. A wall's leaves out its doors and windows. */
+function planeSize(p: Project, t: Target, room: Room): string {
+  if (t.kind === 'wall') {
+    const f = facesOf(p, room.id).find((x) => x.id === t.face);
+    if (!f) return '';
+    const long = Math.max(...f.strips.map((s) => s.c1)) - Math.min(...f.strips.map((s) => s.c0)), high = Math.max(...f.strips.flatMap((s) => [s.t0, s.t1])) - Math.min(...f.strips.flatMap((s) => [s.b0, s.b1]));
+    return `${formatIn(long)} long, ${formatIn(high)} high, ${sqFt(f.area)}`;
+  }
+  const cells = floorCells(p, room), b = cells.length ? { x0: Math.min(...cells.map((c) => c.x0)), x1: Math.max(...cells.map((c) => c.x1)), y0: Math.min(...cells.map((c) => c.y0)), y1: Math.max(...cells.map((c) => c.y1)) } : shapeBox(room.shape);
+  return `${formatIn(b.x1 - b.x0)} by ${formatIn(b.y1 - b.y0)}, ${sqFt(cells.length ? cellsArea(cells) : shapeArea(room.shape))}`;
 }
 
 const SCOPES: Record<Target['kind'], Partial<Record<Scope, [string, IconName]>>> = {

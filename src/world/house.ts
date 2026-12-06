@@ -328,10 +328,12 @@ export class HouseView {
       }
       for (const l of this.leaves) if (l.node.userData.id === o.id) l.window = true;
     }
-    const leafM = option ? mats.product(option, textures, {}, undefined, 'plain', 0.45) : undefined, swing = o.swing === '+' ? 1 : -1;
+    // A wall paint on the door goes over the color its product comes in, and keeps its design.
+    const paint = lookup(o.paintId), leafM = paint ? mats.product(paint, textures, {}, undefined, 'plain', 0.6) : option ? mats.product(option, textures, {}, undefined, 'plain', 0.45) : undefined, swing = o.swing === '+' ? 1 : -1;
     if (o.kind === 'door') {
       const front = o.id === 'front-door', lw = o.w - 0.25, lh = tall - 0.65, m = leafM ?? trim, d = new Kit(), knob = brown ? mats.flat('hsl(34, 16%, 34%)', 0.35, 0.9) : mats.flat('hsl(41, 45%, 55%)', 0.25, 0.95);
-      if ((front || brown) && !option) {
+      if (option?.form) leafOf(d, option.form, m, seam, o.frosted ? mats.frosted() : mats.glass(), lw / 2, 0.5, lw, lh, 1.4);
+      else if ((front || brown) && !option) {
         // Both have six panels. The front door is hinged on the right, so its back is to the street: brown with pale panels there, and painted like the walls inside.
         const out = brown ? 0 : o.hinge === 'hi' ? -1 : 1;
         for (const s of [-1, 1]) {
@@ -358,6 +360,7 @@ export class HouseView {
       for (const s of [-1, 1]) {
         const d = new Kit();
         if (glass) d.box(m, 2, lh, 1.2, -pw / 2 + 1, 0.6, 0).box(m, 2, lh, 1.2, pw / 2 - 1, 0.6, 0).box(m, pw, 2, 1.2, 0, 0.6, 0).box(m, pw, 2, 1.2, 0, lh - 1.4, 0).add(mats.glass(), new THREE.PlaneGeometry(pw - 3, lh - 3).translate(0, 2 + (lh - 3) / 2, 0));
+        else if (option?.form) leafOf(d, option.form, m, seam, mats.glass(), 0, 0.6, pw, lh, 1).box(seam, 0.22, lh, 1.04, -s * (pw / 2 - 0.1), 0.6, 0).rod(mats.flat('hsl(41, 45%, 55%)', 0.3, 0.9), 1, [s * (pw / 2 - 3), 36, -0.55], [s * (pw / 2 - 3), 36, 0.55]);
         else d.box(m, pw, lh, 1, 0, 0.6, 0).box(seam, 0.22, lh, 1.04, -s * (pw / 2 - 0.1), 0.6, 0).rod(mats.flat('hsl(41, 45%, 55%)', 0.3, 0.9), 1, [s * (pw / 2 - 3), 36, -0.55], [s * (pw / 2 - 3), 36, 0.55]);
         const leaf = d.build(), home = s * (o.w / 4 - 0.35), z = s * 0.75;
         if (!flat) leaf.rotation.y = -Math.PI / 2;
@@ -452,6 +455,9 @@ export class HouseView {
     }
     // The garage and laundry roof has the same cap, and so does the wall in front of the patio.
     const top = ROOFS.garageTop + 0.4, thick = ROOFS.garageThick;
+    // Where the laundry roof runs in under the end of the house roof, stucco fills the space between them out to the roof's edge.
+    const end = h.walls.find((w) => w.id === 'patio-side');
+    if (end) { const x = wallLine(end) + end.t / 2 - 0.05; slab(x, R.x1 - 0.3, ROOFS.garage[0].y0, ROOFS.garage[0].y1, () => top - 2, roof(R.x1) - top + 2.2, this.mats.product(NOW_STUCCO, {}, {}, undefined, 'roof')); }
     for (const g of ROOFS.garage) slab(g.x0, g.x1, g.y0, g.y1, () => top, thick - 0.1, white);
     const [laundry, garage] = ROOFS.garage, trim = (x0: number, x1: number, y0: number, y1: number) => slab(x0, x1, y0, y1, () => top - 0.2, thick + 0.2, cap);
     trim(laundry.x0, garage.x1 + 0.8, garage.y0 - 0.8, garage.y0); trim(garage.x1, garage.x1 + 0.8, garage.y0, garage.y1); trim(garage.x0 - 0.8, garage.x1 + 0.8, garage.y1, garage.y1 + 0.8);
@@ -483,4 +489,66 @@ export class HouseView {
     for (const [x, z, r] of [[40, 404, 17], [72, 398, 13], [352, 370, 11], [392, 370, 12], [473, 370, 12], [618, 370, 13], [-70, 120, 24], [160, -90, 22], [700, -110, 30], [520, -150, 26]] as const) for (let i = 0; i < 3; i++) k.ball(mats.flat(['hsl(96, 18%, 36%)', 'hsl(104, 20%, 30%)', 'hsl(88, 20%, 40%)'][i], 1), r * 0.8, r * 0.7, r * 0.8, x + (i - 1) * r * 0.6, r * 0.5 - 4 + i * 2, z + ((i * 7) % 3) * 4);
     this.yard.add(k.build());
   }
+}
+
+/** One door leaf, centered on x and standing on y, as thick as t. Rails and stiles stand proud of recessed panels, glass sits in a frame, louvers slant. Forms: flush, shaker1, shaker2, shaker3, shaker5, panel6, louver, french, halfglass, barn, grooved. */
+function leafOf(k: Kit, form: string, m: THREE.Material, seam: THREE.Material, glass: THREE.Material, x: number, y: number, w: number, h: number, t: number): Kit {
+  const x0 = x - w / 2, core = t * 0.62, stile = Math.min(4.5, w * 0.16), top = 4.5, bottom = Math.min(9, h * 0.11);
+  /** The frame around openings given as [from, to] up the door, from 0 at the bottom to 1 at the top, and split into columns. */
+  const frame = (rows: [number, number][], cols = 1, fill?: (cx: number, cw: number, y0: number, y1: number) => void) => {
+    k.box(m, stile, h, t, x0 + stile / 2, y, 0).box(m, stile, h, t, x0 + w - stile / 2, y, 0);
+    const iw = w - stile * 2, cw = (iw - (cols - 1) * stile) / cols;
+    for (let c = 1; c < cols; c++) k.box(m, stile, h, t, x0 + stile + c * cw + (c - 0.5) * stile, y, 0);
+    let last = 0;
+    const ih = h - top - bottom;
+    rows.forEach(([a, b], i) => {
+      const y0 = y + bottom + a * ih, y1 = y + bottom + b * ih;
+      const under = i === 0 ? y : y + bottom + last * ih;
+      if (y0 - under > 0.01) k.box(m, iw, y0 - under, t, x, under, 0);
+      last = b;
+      for (let c = 0; c < cols; c++) {
+        const cx = x0 + stile + c * (cw + stile) + cw / 2;
+        if (fill) fill(cx, cw, y0, y1);
+        else k.box(m, cw, y1 - y0, core, cx, y0, 0).box(seam, cw, 0.3, core + 0.04, cx, y1 - 0.3, 0);
+      }
+    });
+    k.box(m, iw, y + h - (y + bottom + last * ih), t, x, y + bottom + last * ih, 0);
+  };
+  /** Rows of equal panels with a rail between them. */
+  const even = (n: number): [number, number][] => { const r = 4.5 / (h - top - bottom); return Array.from({ length: n }, (_, i) => [i / n + (i ? r / 2 : 0), (i + 1) / n - (i < n - 1 ? r / 2 : 0)]); };
+  const lites = (cols: number, rows: number) => (cx: number, cw: number, y0: number, y1: number) => {
+    k.box(glass, cw, y1 - y0, 0.2, cx, y0, 0);
+    for (let c = 1; c < cols; c++) k.box(m, 0.75, y1 - y0, 0.9, cx - cw / 2 + (c * cw) / cols, y0, 0);
+    for (let r = 1; r < rows; r++) k.box(m, cw, 0.75, 0.9, cx, y0 + (r * (y1 - y0)) / rows - 0.37, 0);
+  };
+  switch (form) {
+    case 'shaker1': frame(even(1)); break;
+    case 'shaker2': frame(even(2)); break;
+    case 'shaker3': frame(even(3)); break;
+    case 'shaker5': frame(even(5)); break;
+    case 'panel6': frame([[0, 0.3], [0.36, 0.72], [0.78, 1]], 2); break;
+    case 'french': frame([[0, 1]], 1, lites(3, 5)); break;
+    case 'halfglass': frame([[0, 0.42], [0.5, 1]], 1, (cx, cw, y0, y1) => (y0 > y + h * 0.4 ? lites(2, 3)(cx, cw, y0, y1) : k.box(m, cw, y1 - y0, core, cx, y0, 0))); break;
+    case 'louver': frame([[0, 1]], 1, (cx, cw, y0, y1) => { for (let q = y0 + 1; q < y1 - 1; q += 1.6) k.add(m, new THREE.BoxGeometry(cw, 1.9, 0.18).rotateX(0.75).translate(cx, q, 0)); }); break;
+    case 'barn': {
+      // Boards down the face, with a Z of braces across one side.
+      k.box(m, w, h, core, x, y, 0);
+      const n = Math.max(3, Math.round(w / 6));
+      for (let i = 1; i < n; i++) for (const s of [-1, 1]) k.box(seam, 0.25, h, 0.06, x0 + (i * w) / n, y, s * (core / 2 + 0.02));
+      for (const s of [-1, 1]) {
+        k.box(m, w, 5, t - core, x, y + 4, s * (t / 2 - (t - core) / 4)).box(m, w, 5, t - core, x, y + h - 9, s * (t / 2 - (t - core) / 4));
+        const len = Math.hypot(w - 2, h - 18), g = new THREE.BoxGeometry(len, 4.5, (t - core) / 2).rotateZ(Math.atan2(h - 18, w - 2) * (s > 0 ? 1 : -1)).translate(x, y + h / 2, s * (t / 2 - (t - core) / 4));
+        k.add(m, g);
+      }
+      break;
+    }
+    case 'grooved': {
+      // Mid-century: a plain slab with grooves across it.
+      k.box(m, w, h, t, x, y, 0);
+      for (let q = 0.18; q < 0.95; q += 0.11) for (const s of [-1, 1]) k.box(seam, w - 0.2, 0.3, 0.06, x, y + q * h, s * (t / 2 + 0.01));
+      break;
+    }
+    default: k.box(m, w, h, t, x, y, 0);
+  }
+  return k;
 }

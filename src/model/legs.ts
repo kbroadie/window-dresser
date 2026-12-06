@@ -11,6 +11,8 @@ const RUN = 250 * UNIT, WALK = 0.52, DUCK = 0.34, ACCELERATE = 5.5, FRICTION = 5
 const AIR = 12, AIR_MOST = 30 * UNIT, JUMP = 301.99 * UNIT, GRAVITY = 800 * UNIT, DUCK_SECS = 0.2;
 /** How far the top of your head is above your eyes. */
 export const CROWN = 5;
+/** How fast the building camera flies at each of its speeds, in inches a second. Shift goes two and a half times as fast. */
+export const SPEEDS = [48, 120, 264];
 /** Degrees for each count from the mouse, at a sensitivity of 1. */
 const YAW = 0.022;
 export const SENSITIVITY = { start: 2.5, least: 0.1, most: 8 };

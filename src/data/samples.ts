@@ -1,7 +1,7 @@
 import { categoryDef } from '../model/categories';
 import type { GenTexture, Option } from '../model/types';
 
-/** Plain furniture, fixtures and doors to hold a place until you have found a real product. They are always in Build, never in the catalog, and have no price. Finishes only ever come from your catalog. */
+/** Furniture, fixtures, doors and the floors and tile most people are choosing, to try before you have found a real product. They are always in Build, never in the catalog, and have no price. */
 
 const sample = (category: string, name: string, swatch: string, more: Partial<Option> = {}): Option => ({
   id: `sample-${category}-${name}`.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
@@ -53,4 +53,79 @@ export const SAMPLES: Option[] = [
   sized('Skylight', 'White skylight', WHITE, 22.5, 4, 22.5), sized('Skylight', 'Bronze skylight', 'hsl(28, 18%, 26%)', 14.5, 4, 22.5),
   sample('Window', 'White frame', 'hsl(0, 0%, 96%)'), sample('Window', 'Black frame', BLACK), sample('Window', 'Wood frame', TEAK), sample('Window', 'Bronze frame', 'hsl(28, 18%, 26%)'),
   sized('Other', 'Box', 'hsl(34, 36%, 62%)', 18, 18, 18),
+
+  // Floors people are choosing most now. Planks are laid with their ends staggered.
+  plank('White oak LVP', 'hsl(36, 30%, 72%)', 'hsl(32, 28%, 56%)'), plank('Natural oak LVP', 'hsl(34, 42%, 62%)', 'hsl(28, 40%, 45%)'), plank('Blonde Scandinavian oak LVP', 'hsl(40, 30%, 80%)', 'hsl(36, 24%, 66%)'),
+  plank('Greige oak LVP', 'hsl(35, 12%, 62%)', 'hsl(30, 10%, 48%)'), plank('Gray wash LVP', 'hsl(30, 5%, 62%)', 'hsl(25, 5%, 46%)'), plank('Whitewashed oak LVP', 'hsl(40, 14%, 84%)', 'hsl(36, 12%, 70%)'),
+  plank('Honey oak LVP', 'hsl(32, 55%, 52%)', 'hsl(26, 52%, 36%)'), plank('Rustic hickory LVP', 'hsl(28, 40%, 52%)', 'hsl(22, 46%, 30%)'), plank('Walnut LVP', 'hsl(24, 36%, 34%)', 'hsl(20, 40%, 20%)'), plank('Espresso LVP', 'hsl(20, 24%, 20%)', 'hsl(18, 24%, 12%)'),
+  plank('Wide European oak LVP', 'hsl(35, 34%, 66%)', 'hsl(30, 32%, 50%)', 9, 60), plank('White oak engineered hardwood', 'hsl(36, 32%, 70%)', 'hsl(31, 30%, 52%)', 7.5, 72), plank('Red oak hardwood strip', 'hsl(22, 44%, 54%)', 'hsl(18, 44%, 38%)', 3.25, 48),
+  plank('Wood-look porcelain tile, warm brown', 'hsl(28, 30%, 46%)', 'hsl(24, 32%, 32%)', 8, 48),
+  tile('Marble-look porcelain, Carrara, 24 x 24 in.', 'hsl(40, 8%, 93%)', 24, 24, gen('marble', 48, 14, 'hsl(40, 8%, 94%)', 'hsl(210, 6%, 60%)')),
+  tile('Marble-look porcelain, Calacatta gold, 12 x 24 in.', 'hsl(42, 16%, 94%)', 24, 12, gen('marble', 48, 18, 'hsl(42, 16%, 95%)', 'hsl(36, 34%, 56%)')),
+  tile('Concrete-look porcelain, gray, 12 x 24 in.', 'hsl(30, 3%, 62%)', 24, 12, gen('limestone', 48, 6, 'hsl(30, 3%, 64%)', 'hsl(30, 3%, 50%)')),
+  tile('Concrete-look porcelain, light, 24 x 48 in.', 'hsl(40, 6%, 77%)', 48, 24, gen('limestone', 96, 10, 'hsl(40, 6%, 78%)', 'hsl(36, 6%, 66%)')),
+  tile('Travertine, 18 x 18 in.', 'hsl(38, 32%, 78%)', 18, 18, gen('limestone', 36, 5, 'hsl(38, 32%, 80%)', 'hsl(34, 30%, 64%)')),
+  tile('Slate, 12 x 24 in.', 'hsl(200, 6%, 30%)', 24, 12, gen('plaster', 48, 6, 'hsl(200, 6%, 32%)', 'hsl(205, 8%, 22%)')),
+  tile('Saltillo terracotta, 12 x 12 in.', 'hsl(18, 50%, 52%)', 12, 12, gen('plaster', 24, 5, 'hsl(18, 50%, 54%)', 'hsl(14, 46%, 40%)')),
+  tile('Black and white checkerboard, 12 x 12 in.', 'hsl(0, 0%, 50%)', 24, 24, gen('checker', 24, 12, 'hsl(220, 6%, 12%)', 'hsl(45, 12%, 94%)')),
+  tile('Terrazzo tile, white, 24 x 24 in.', 'hsl(40, 14%, 90%)', 24, 24, gen('terrazzo', 24, 0.7, 'hsl(40, 14%, 91%)', 'hsl(30, 8%, 60%)', 'hsl(20, 30%, 70%)', 'hsl(210, 6%, 40%)')),
+  tile('Zellige-look tile, white, 4 x 4 in.', 'hsl(45, 18%, 92%)', 4, 4, gen('plaster', 8, 2, 'hsl(45, 18%, 94%)', 'hsl(40, 16%, 80%)')),
+  tile('Cement-look tile, sage, 8 x 8 in.', 'hsl(110, 12%, 60%)', 8, 8, gen('plaster', 16, 4, 'hsl(110, 12%, 62%)', 'hsl(110, 10%, 52%)')),
+  sample('Floor', 'Berber carpet, oatmeal', 'hsl(38, 22%, 72%)', { gen: gen('carpet', 10, 0.3, 'hsl(38, 22%, 74%)', 'hsl(34, 18%, 58%)') }), sample('Floor', 'Plush carpet, gray', 'hsl(30, 4%, 58%)', { gen: gen('carpet', 10, 0.15, 'hsl(30, 4%, 60%)', 'hsl(30, 4%, 46%)') }),
+
+  tile('White subway tile, 3 x 6 in.', 'hsl(45, 12%, 95%)', 6, 3, undefined, 'Backsplash'), tile('Long subway tile, sage, 3 x 12 in.', 'hsl(110, 14%, 62%)', 12, 3, undefined, 'Backsplash'),
+  tile('Zellige tile, white, 4 x 4 in.', 'hsl(45, 18%, 92%)', 4, 4, gen('plaster', 8, 2, 'hsl(45, 18%, 94%)', 'hsl(40, 16%, 80%)'), 'Backsplash'), tile('Zellige tile, green, 4 x 4 in.', 'hsl(155, 30%, 40%)', 4, 4, gen('plaster', 8, 2, 'hsl(155, 30%, 42%)', 'hsl(158, 34%, 28%)'), 'Backsplash'),
+  tile('Vertical stack tile, white, 2 x 8 in.', 'hsl(45, 10%, 96%)', 2, 8, undefined, 'Backsplash'),
+  tile('White subway tile, 3 x 6 in.', 'hsl(45, 12%, 95%)', 6, 3, undefined, 'Wall tile'), tile('Matte black tile, 4 x 12 in.', 'hsl(220, 6%, 16%)', 12, 4, undefined, 'Wall tile'), tile('Zellige tile, white, 4 x 4 in.', 'hsl(45, 18%, 92%)', 4, 4, gen('plaster', 8, 2, 'hsl(45, 18%, 94%)', 'hsl(40, 16%, 80%)'), 'Wall tile'),
+  tile('Large marble-look tile, 24 x 48 in.', 'hsl(40, 8%, 93%)', 24, 48, gen('marble', 96, 20, 'hsl(40, 8%, 94%)', 'hsl(210, 6%, 62%)'), 'Wall tile'), tile('Pink square tile, 4 x 4 in.', 'hsl(350, 40%, 84%)', 4, 4, undefined, 'Wall tile'),
+
+  // Mid-century and IKEA pieces most homes pick from. Sizes are close to the makers' and worth checking before you buy.
+  sized('Sofa', 'IKEA KIVIK sofa, gray', 'hsl(210, 4%, 54%)', 90.5, 37.5, 32.75), sized('Sofa', 'IKEA EKTORP sofa, white', 'hsl(44, 18%, 92%)', 85.5, 34.75, 34.75), sized('Sofa', 'IKEA SÖDERHAMN sofa, beige', 'hsl(38, 22%, 74%)', 78.75, 39, 32.75),
+  sized('Sofa', 'IKEA LANDSKRONA sofa, green', 'hsl(150, 22%, 32%)', 80.75, 35, 30.75), sized('Sofa', 'Mid-century tufted sofa, walnut legs', 'hsl(196, 30%, 34%)', 80, 34, 32), sized('Sofa', 'Danish teak-frame sofa', 'hsl(36, 20%, 70%)', 78, 31, 30),
+  sized('Sofa', 'Mid-century sofa, cognac leather', 'hsl(24, 54%, 38%)', 84, 35, 31), sized('Sofa', 'Bouclé curved sofa', 'hsl(40, 24%, 90%)', 88, 38, 29),
+  sized('Armchair', 'IKEA POÄNG armchair, birch', 'hsl(36, 26%, 76%)', 26.75, 32.25, 39.5, oak), sized('Armchair', 'IKEA STRANDMON wing chair', 'hsl(160, 18%, 36%)', 32.25, 37.75, 39.75), sized('Armchair', 'Eames-style lounge chair', 'hsl(20, 30%, 14%)', 32.75, 32.75, 33.5),
+  sized('Armchair', 'Womb-style chair', 'hsl(12, 52%, 46%)', 40, 34, 36), sized('Armchair', 'Barcelona-style chair', 'hsl(30, 8%, 10%)', 29.5, 29.5, 30), sized('Armchair', 'Bouclé accent chair', 'hsl(40, 24%, 90%)', 30, 31, 30), sized('Armchair', 'Cane lounge chair', OAK, 27, 30, 30, { gen: gen('cane', 4, 1, 'hsl(36, 52%, 68%)', 'hsl(33, 42%, 46%)') }),
+  sized('Coffee table', 'IKEA LACK coffee table, black', BLACK, 35.5, 21.75, 17.75), sized('Coffee table', 'IKEA LACK side table, white', WHITE, 21.75, 21.75, 17.75), sized('Coffee table', 'IKEA LISABO coffee table, ash', OAK, 46.5, 19.75, 19, oak),
+  sized('Coffee table', 'Noguchi-style coffee table', 'hsl(24, 30%, 18%)', 50, 36, 15.75), sized('Coffee table', 'Round walnut coffee table', WALNUT, 36, 36, 16, { ...walnut, form: 'round' }), sized('Coffee table', 'Teak surfboard coffee table', TEAK, 60, 20, 15, teak),
+  sized('Dining table', 'Tulip-style round table, white, 54 in.', WHITE, 54, 54, 28.25, { form: 'round' }), sized('Dining table', 'Tulip-style round table, walnut, 42 in.', WALNUT, 42, 42, 28.25, { ...walnut, form: 'round' }),
+  sized('Dining table', 'IKEA EKEDALEN table, oak', OAK, 47.25, 31.5, 29.5, oak), sized('Dining table', 'IKEA LISABO table, ash', OAK, 55.25, 30.75, 29.25, oak), sized('Dining table', 'IKEA MELLTORP table, white', WHITE, 49.25, 29.5, 29.5), sized('Dining table', 'Danish teak extending table', TEAK, 63, 35.5, 29, teak),
+  sized('Chair', 'Wishbone-style chair, oak', OAK, 21.75, 20, 29.5, oak), sized('Chair', 'Eames-style molded side chair, white', WHITE, 18.5, 21, 31.5), sized('Chair', 'Cesca-style cane chair', BLACK, 18.5, 22, 31.5),
+  sized('Chair', 'IKEA TOBIAS chair, clear', 'hsl(190, 10%, 86%)', 21.25, 21.25, 32.25), sized('Chair', 'IKEA INGOLF chair, white', WHITE, 16.5, 20.5, 35.5), sized('Chair', 'IKEA ADDE chair, black', BLACK, 15.25, 18.5, 30.25), sized('Chair', 'IKEA STEFAN chair, brown-black', 'hsl(20, 18%, 16%)', 16.5, 19.75, 35.5),
+  sized('Nightstand', 'IKEA MALM nightstand, white', WHITE, 15.75, 18.75, 21.75), sized('Nightstand', 'IKEA HEMNES nightstand, white', WHITE, 18.25, 13.75, 27.5), sized('Nightstand', 'Mid-century walnut nightstand', WALNUT, 22, 16, 24, walnut),
+  sized('Dresser', 'IKEA MALM 6-drawer dresser, white', WHITE, 63, 18.5, 30.75), sized('Dresser', 'IKEA MALM 3-drawer chest, oak', OAK, 31.5, 18.5, 30.75, oak), sized('Dresser', 'IKEA HEMNES 8-drawer dresser, white', WHITE, 63, 19.75, 37.75),
+  sized('Dresser', 'IKEA HEMNES 6-drawer dresser, black-brown', 'hsl(20, 18%, 16%)', 42.5, 19.75, 51.5), sized('Dresser', 'Mid-century walnut lowboy dresser', WALNUT, 66, 18, 30, walnut), sized('Dresser', 'Teak sideboard', TEAK, 70, 18, 30, teak),
+  sized('Bookcase', 'IKEA BILLY bookcase, white', WHITE, 31.5, 11, 79.5), sized('Bookcase', 'IKEA BILLY narrow bookcase, white', WHITE, 15.75, 11, 79.5), sized('Bookcase', 'IKEA KALLAX 4 x 4 shelf, white', WHITE, 57.75, 15.25, 57.75),
+  sized('Bookcase', 'IKEA KALLAX 2 x 4 shelf, oak', OAK, 30.25, 15.25, 57.75, oak), sized('Bookcase', 'IKEA KALLAX 2 x 2 shelf, black', BLACK, 30.25, 15.25, 30.25), sized('Bookcase', 'IKEA IVAR shelf, pine', 'hsl(38, 44%, 72%)', 35, 11.75, 70.5),
+  sized('Bookcase', 'Mid-century wall unit, teak', TEAK, 80, 16, 72, teak),
+  sized('Desk', 'IKEA MICKE desk, white', WHITE, 41.25, 19.75, 29.5), sized('Desk', 'IKEA LINNMON and ALEX desk, white', WHITE, 59, 29.5, 28.75), sized('Desk', 'IKEA MALM desk, oak', OAK, 55.25, 25.5, 28.75, oak), sized('Desk', 'Mid-century walnut writing desk', WALNUT, 50, 22, 30, walnut),
+  sized('TV', '75 in. TV', BLACK, 66, 3, 38), sized('TV', '85 in. TV', BLACK, 75, 3, 43),
+  sample('Rug', 'IKEA STOCKHOLM rug, 8 x 5 ft', 'hsl(40, 16%, 82%)', { sizeIn: { w: 96, h: 0.5 }, depthIn: 60, gen: gen('checker', 16, 8, 'hsl(40, 16%, 84%)', 'hsl(38, 14%, 74%)') }),
+  sample('Rug', 'Moroccan-style rug, 10 x 8 ft', 'hsl(40, 30%, 90%)', { sizeIn: { w: 120, h: 0.6 }, depthIn: 96, gen: gen('diamond', 24, 24, 'hsl(40, 30%, 91%)', 'hsl(20, 12%, 22%)') }),
+  sample('Rug', 'Jute rug, 9 x 6 ft', 'hsl(36, 38%, 64%)', { sizeIn: { w: 108, h: 0.5 }, depthIn: 72, gen: gen('grasscloth', 18, 0.3, 'hsl(36, 38%, 66%)', 'hsl(32, 34%, 50%)') }),
+  sized('Floor lamp', 'IKEA HEKTAR floor lamp', 'hsl(30, 6%, 24%)', 12, 12, 71), sized('Floor lamp', 'Arc floor lamp', STEEL, 16, 16, 80), sized('Table lamp', 'Mushroom table lamp', 'hsl(40, 30%, 90%)', 12, 12, 13),
+  sized('Ceiling light', 'Sputnik chandelier', BRASS, 30, 30, 24), sized('Ceiling light', 'Bubble-style pendant', 'hsl(40, 20%, 96%)', 24, 24, 18), sized('Ceiling light', 'Globe cluster chandelier', BRASS, 28, 28, 26),
+  sized('Plant', 'Fiddle leaf fig', 'hsl(118, 34%, 30%)', 26, 26, 72), sized('Plant', 'Bird of paradise', 'hsl(130, 30%, 34%)', 30, 30, 60),
+
+  // Mattresses at their own sizes on a plain black steel platform, the bedding in the color shown.
+  bed('Twin', 38, 75), bed('Twin XL', 38, 80), bed('Full', 54, 75), bed('Queen', 60, 80), bed('King', 76, 80), bed('California king', 72, 84),
+  bed('Queen', 60, 80, 'oat', 'hsl(38, 24%, 80%)'), bed('King', 76, 80, 'sage', 'hsl(110, 14%, 62%)'), bed('Queen', 60, 80, 'rust', 'hsl(16, 50%, 48%)'),
+
+  // Doors, by how they are made. Any of them takes a wall paint as well.
+  door('Flush door', 'flush'), door('One-panel shaker door', 'shaker1'), door('Two-panel shaker door', 'shaker2'), door('Three-panel shaker door', 'shaker3'), door('Five-panel shaker door', 'shaker5'),
+  door('Six-panel door', 'panel6'), door('Louvered door', 'louver'), door('French door, 15 lites', 'french'), door('Half-glass door', 'halfglass'),
+  door('Plank barn-style door, oak', 'barn', OAK, oak), door('Mid-century grooved door, walnut', 'grooved', WALNUT, walnut), door('Black shaker door', 'shaker1', BLACK), door('Walnut slab door', 'flush', WALNUT, walnut),
+  sample('Closet door', 'Louvered closet doors', 'hsl(45, 16%, 95%)', { form: 'louver' }), sample('Closet door', 'Shaker closet doors', 'hsl(45, 16%, 95%)', { form: 'shaker1' }), sample('Closet door', 'Five-panel closet doors', 'hsl(45, 16%, 95%)', { form: 'shaker5' }), sample('Closet door', 'Grooved walnut closet doors', WALNUT, { ...walnut, form: 'grooved' }),
 ];
+
+function plank(name: string, base: string, grain: string, wide = 7, long = 48): Option {
+  return sample('Floor', `${name}, ${wide} x ${long} in.`, base, { sizeIn: { w: long, h: wide }, gen: gen('grain', Math.max(96, long * 2), wide, base, grain) });
+}
+function tile(name: string, swatch: string, w: number, h: number, g?: GenTexture, category = 'Floor'): Option {
+  return sample(category, name, swatch, { sizeIn: { w, h }, ...(g ? { gen: g } : {}) });
+}
+function bed(size: string, w: number, d: number, bedding = 'white', swatch = 'hsl(44, 18%, 95%)'): Option {
+  return sized('Bed', `${size} mattress on a metal platform, ${bedding} bedding`, swatch, w, d, 24, { form: 'platform' });
+}
+function door(name: string, form: string, swatch = 'hsl(45, 16%, 95%)', more: Partial<Option> = {}): Option {
+  return sample('Interior door', name, swatch, { ...more, form });
+}
