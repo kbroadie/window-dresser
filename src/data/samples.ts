@@ -91,6 +91,11 @@ export const SAMPLES: Option[] = [
   tile('Cement-look tile, sage, 8 x 8 in.', 'hsl(110, 12%, 60%)', 8, 8, gen('plaster', 16, 4, 'hsl(110, 12%, 62%)', 'hsl(110, 10%, 52%)')),
   sample('Floor', 'Berber carpet, oatmeal', 'hsl(38, 22%, 72%)', { gen: gen('carpet', 10, 0.3, 'hsl(38, 22%, 74%)', 'hsl(34, 18%, 58%)') }), sample('Floor', 'Plush carpet, gray', 'hsl(30, 4%, 58%)', { gen: gen('carpet', 10, 0.15, 'hsl(30, 4%, 60%)', 'hsl(30, 4%, 46%)') }),
 
+  // Tile panels photographed in a store and flattened to their real size, for showers, walls and backsplashes.
+  shot('Sage stick tile, 8 in. wide', 'tile-sage-sticks', 'hsl(42, 7%, 73%)', { w: 8, h: 8 }, 15.88, 23.16, true),
+  shot('Terracotta fluted tile, 8 x 24 in.', 'tile-terracotta-flutes', 'hsl(32, 22%, 65%)', { w: 24, h: 8 }, 23.6, 23.64, true),
+  shot('Sage leaf print tile, 24 x 48 in.', 'tile-leaf-print', 'hsl(54, 7%, 72%)', { w: 24, h: 48 }, 23.6, 47.25),
+
   tile('White subway tile, 3 x 6 in.', 'hsl(45, 12%, 95%)', 6, 3, undefined, 'Backsplash'), tile('Long subway tile, sage, 3 x 12 in.', 'hsl(110, 14%, 62%)', 12, 3, undefined, 'Backsplash'),
   tile('Zellige tile, white, 4 x 4 in.', 'hsl(45, 18%, 92%)', 4, 4, gen('plaster', 8, 2, 'hsl(45, 18%, 94%)', 'hsl(40, 16%, 80%)'), 'Backsplash'), tile('Zellige tile, green, 4 x 4 in.', 'hsl(155, 30%, 40%)', 4, 4, gen('plaster', 8, 2, 'hsl(155, 30%, 42%)', 'hsl(158, 34%, 28%)'), 'Backsplash'),
   tile('Vertical stack tile, white, 2 x 8 in.', 'hsl(45, 10%, 96%)', 2, 8, undefined, 'Backsplash'),
@@ -160,6 +165,10 @@ function plank(name: string, base: string, grain: string, wide = 7, long = 48): 
 }
 function tile(name: string, swatch: string, w: number, h: number, g?: GenTexture, category = 'Floor'): Option {
   return sample(category, name, swatch, { sizeIn: { w, h }, ...(g ? { gen: g } : {}) });
+}
+/** A wall tile from a photo of it. `w` and `h` are the inches one picture covers. As a backsplash it can go on any wall or shower too. */
+function shot(name: string, file: string, swatch: string, sizeIn: { w: number; h: number }, w: number, h: number, bumps = false): Option {
+  return sample('Backsplash', name, swatch, { sizeIn, look: { maps: { color: `surfaces/${file}.webp`, w, h, ...(bumps && { normal: `surfaces/${file}-bumps.webp` }) } } });
 }
 function bed(size: string, w: number, d: number, bedding = 'white', swatch = 'hsl(44, 18%, 95%)'): Option {
   return sized('Bed', `${size} mattress on a metal platform, ${bedding} bedding`, swatch, w, d, 24, { form: 'platform' });

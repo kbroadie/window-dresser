@@ -777,6 +777,10 @@ export class World {
     const low = this.iso ? faces(p).filter((f) => f.room === this.iso && f.wall.h && f.wall.h < 60).map((f) => f.wall) : [];
     const byLow = (x: number, y: number) => low.some((w) => { const [ax, ay] = w.a, dx = w.b[0] - ax, dy = w.b[1] - ay, q = clamp(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1), 0, 1); return Math.hypot(x - ax - q * dx, y - ay - q * dy) < 30; });
     for (const b of this.things.values()) {
+      // A shower's back panel goes with the wall behind it, and its ends stay to be seen and tapped.
+      const backs: THREE.Object3D[] = [];
+      if (shapeOf(b.thing) === 'surround') b.node.traverse((o) => { if (o.userData.back) backs.push(o); });
+      for (const o of backs) o.visible = true;
       if (!this.iso) { b.node.visible = true; continue; }
       const t = b.thing, host = t.on ? p.things.find((q) => q.id === t.on) : undefined, base = host ?? t;
       let room = roomOfIt.get(base.id);
@@ -784,7 +788,8 @@ export class World {
       const hung = mountOf(t) === 'wall' || mountOf(base) === 'wall';
       const onHidden = hung && hidden.some((f) => { const along = isFlat(f.wall) ? t.x : t.y, across = isFlat(f.wall) ? t.y : t.x; return Math.abs(across - f.at) < 16 && f.strips.some((q) => along >= q.c0 - 2 && along <= q.c1 + 2); });
       // What hangs from the ceiling is left out, so it doesn't block the view down, except shelves that hang low enough to matter.
-      b.node.visible = (room === this.iso || (mountOf(t) === 'floor' && byLow(t.x, t.y))) && (mountOf(t) !== 'ceiling' || shapeOf(t) === 'hangingShelf') && !onHidden;
+      b.node.visible = (room === this.iso || (mountOf(t) === 'floor' && byLow(t.x, t.y))) && (mountOf(t) !== 'ceiling' || shapeOf(t) === 'hangingShelf') && (!onHidden || backs.length > 0);
+      if (onHidden) for (const o of backs) o.visible = false;
     }
   }
 

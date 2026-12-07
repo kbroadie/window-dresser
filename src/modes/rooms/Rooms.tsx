@@ -23,6 +23,7 @@ import './rooms.css';
 
 const CABINETS = new Set(['cabinetBase', 'cabinetUpper', 'cabinetTall']);
 const TOPPED = new Set(['cabinetBase', 'vanity', 'ledge']);
+const WALL_TILE = new Set(['Wall tile', 'Backsplash']);
 
 /** What can be tried on something, the likeliest first. */
 function kindsFor(p: Project, t: Target, high: boolean): string[] {
@@ -69,7 +70,10 @@ const nameOf = (p: Project, t: Target) => {
 /** Samples you collected come first, newest first, then the built-in ones to start with. */
 export function samplesFor(catalog: Option[], category: string) {
   const mine = catalog.filter((o) => !o.isNone && !o.sample && pickableAs(o, category)).reverse();
-  return { mine, more: SAMPLES.filter((o) => !o.isNone && pickableAs(o, category)) };
+  // Tile made for walls comes before floor tile, and a tile that is both a backsplash and a wall tile shows once.
+  const rank = (o: Option) => (WALL_TILE.has(o.category) ? 0 : 1), seen = new Set<string>();
+  const more = SAMPLES.filter((o) => !o.isNone && pickableAs(o, category)).sort((a, b) => rank(a) - rank(b)).filter((o) => !seen.has(o.name) && !!seen.add(o.name));
+  return { mine, more };
 }
 
 export default function Rooms() {
@@ -160,9 +164,13 @@ export default function Rooms() {
     if (!world || before) return;
     const p = useStore.getState().project, hit = world.at(x, y);
     let t = hit?.target;
-    // A door or window picks the wall it is in, and a faucet the vanity it sits on.
+    // A door or window picks the wall it is in, a faucet the vanity it sits on, and a tub the shower walls around it.
     if (t?.kind === 'opening') t = hit?.aim.face ? { kind: 'wall', room: hit.aim.face.room, face: hit.aim.face.id } : undefined;
-    if (t?.kind === 'thing') { const x = p.things.find((q) => q.id === (t as { id: string }).id); if (x?.on) t = { kind: 'thing', id: x.on }; }
+    if (t?.kind === 'thing') {
+      const x = p.things.find((q) => q.id === (t as { id: string }).id), around = x && p.things.find((q) => q.on === x.id && shapeOf(q) === 'surround');
+      if (around) t = { kind: 'thing', id: around.id };
+      else if (x?.on && shapeOf(x) !== 'surround') t = { kind: 'thing', id: x.on };
+    }
     const kinds = t ? kindsFor(p, t, (hit?.aim.z ?? 0) > 30) : [];
     if (!t || !kinds.length || (sel && JSON.stringify(sel.target) === JSON.stringify(t))) { setSel(null); return; }
     setSel({ target: t, kinds });
@@ -223,7 +231,7 @@ export default function Rooms() {
         <Tray key={JSON.stringify(sel.target)} target={sel.target} kinds={sel.kinds} sheet={sheet} setSheet={setSheet} onChoose={choose} onClose={() => setSel(null)} onAdd={(category) => setAdding({ category })} />
       ) : (
         <div className="rooms-dock">
-          <p className="rooms-hint">Tap a floor, wall, counter, vanity or cabinet to try samples on it.</p>
+          <p className="rooms-hint">Tap a floor, wall, shower, counter, vanity or cabinet to try samples on it.</p>
           <div className="rooms-dock-row">
             <button className="rooms-pill" onClick={() => setLibrary(true)}><Icon name="swatch" size={20} /> Samples</button>
             <button className="rooms-pill primary" onClick={() => setAdding({})}><Icon name="camera" size={20} /> Add a sample</button>

@@ -65,6 +65,7 @@ export function buildThing(t: Thing, size: { w: number; d: number; h: number }, 
 
 function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mats, textures, option, top, holes, bays, well, gap, outer }: Stuff): THREE.Group {
   const k = new Kit(), shape = shapeOf(t), color = option?.swatch ?? t.now ?? TODAY[shape] ?? PORCELAIN;
+  let back: THREE.Group | undefined;
   if (option?.isNone) return new THREE.Group();
   const flat = (c: string, rough = 0.55, metal = 0) => mats.flat(c, rough, metal), both = { side: THREE.DoubleSide };
   const white = mats.flat(shape === 'toilet' || shape === 'tub' ? color : PORCELAIN, 0.14, 0, both), chrome = flat(CHROME, 0.16, 1), steel = flat(STEEL, 0.34, 0.9), dark = flat(DARK, 0.35), brass = flat(BRASS, 0.26, 0.95), black = flat(DARK, 0.08);
@@ -126,7 +127,9 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
       // Tile, when it has some, is laid to its real size over the kit.
       const m = top ? mats.product(top, textures) : option ? mats.product(option, textures) : flat(color, 0.3);
       const end = Math.max(0.35, gap);
-      k.box(m, w, h, 0.35, 0, 0, 0.18);
+      // The back is its own mesh, so a room seen from above can leave it out while the ends stay.
+      back = new Kit().box(m, w, h, 0.35, 0, 0, 0.18).build();
+      back.userData.back = true;
       for (const s of [-1, 1]) {
         k.box(m, end, h, d, s * (w / 2 - end / 2), 0, d / 2);
         // The wall beside a short tub comes forward as well.
@@ -527,7 +530,9 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
     }
     default: k.box(face, w, h, d, 0, 0, d / 2);
   }
-  return k.build(shape !== 'panel' && shape !== 'rug');
+  const out = k.build(shape !== 'panel' && shape !== 'rug');
+  if (back) out.add(back);
+  return out;
 }
 
 const roundAt = (x: number, y: number, w: number, h: number) => { const s = new THREE.Shape(); s.moveTo(x - w / 2, y - h / 2); s.lineTo(x + w / 2, y - h / 2); s.lineTo(x + w / 2, y + h / 2); s.lineTo(x - w / 2, y + h / 2); return s; };

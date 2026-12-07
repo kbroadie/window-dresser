@@ -4,7 +4,7 @@ Walk through the house in 3D, change its finishes, add furniture and fixtures at
 
 **Open it: https://kbroadie.github.io/window-dresser/**
 
-- **Rooms** shows one room at a time, from above, with the walls nearest you cut away so they never block the view. Tap a floor, wall, counter, vanity or cabinets and try samples on it. It is where the app opens on a phone.
+- **Rooms** shows one room at a time, from above, with the walls nearest you cut away so they never block the view. Tap a floor, wall, shower, counter, vanity or cabinets and try samples on it. It is where the app opens on a phone.
 - **Build** is the house in 3D. Fly around, pick a wall, floor, door or object to change it, and add things from the build menu (Tab).
 - **Show** is the same house for looking. Nothing can be changed there, and there are no words or measurements.
 - **Buy** is the catalog. Add, import, compare and sort products there, make textures for them, and watch the budget. Prices only show here.
