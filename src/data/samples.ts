@@ -89,6 +89,8 @@ export const SAMPLES: Option[] = [
   tile('Terrazzo tile, white, 24 x 24 in.', 'hsl(40, 14%, 90%)', 24, 24, gen('terrazzo', 24, 0.7, 'hsl(40, 14%, 91%)', 'hsl(30, 8%, 60%)', 'hsl(20, 30%, 70%)', 'hsl(210, 6%, 40%)')),
   tile('Zellige-look tile, white, 4 x 4 in.', 'hsl(45, 18%, 92%)', 4, 4, gen('plaster', 8, 2, 'hsl(45, 18%, 94%)', 'hsl(40, 16%, 80%)')),
   tile('Cement-look tile, sage, 8 x 8 in.', 'hsl(110, 12%, 60%)', 8, 8, gen('plaster', 16, 4, 'hsl(110, 12%, 62%)', 'hsl(110, 10%, 52%)')),
+  // The slab itself, with the carpet and tile taken up, patched and given two coats of penetrating sealer.
+  sample('Floor', 'Sealed concrete slab', 'hsl(40, 7%, 53%)', { look: { maps: { color: 'surfaces/concrete-sealed.webp', w: 96, h: 96 } } }),
   sample('Floor', 'Berber carpet, oatmeal', 'hsl(38, 22%, 72%)', { gen: gen('carpet', 10, 0.3, 'hsl(38, 22%, 74%)', 'hsl(34, 18%, 58%)') }), sample('Floor', 'Plush carpet, gray', 'hsl(30, 4%, 58%)', { gen: gen('carpet', 10, 0.15, 'hsl(30, 4%, 60%)', 'hsl(30, 4%, 46%)') }),
 
   // Tile panels photographed in a store and flattened to their real size, for showers, walls and backsplashes.

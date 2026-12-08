@@ -1,4 +1,5 @@
 import { affected, categoriesFor, chosenOn, cover, coverOf, newThing, put } from '../../model/apply';
+import { originalOf } from '../../data/defaultProject';
 import { SAMPLES } from '../../data/samples';
 import { newId } from '../../io/schema';
 import { CATEGORIES, categoryDef, categoryRank, fits, pickableAs, RAISED_BAR, type CategoryGroup } from '../../model/categories';
@@ -112,7 +113,7 @@ export class Hands {
       if (busy(s) !== busy(was)) settle();
       if (s.tool !== was.tool) this.took(was.tool);
       if (s.mode !== was.mode) this.hover = undefined;
-      if (s.project !== was.project || s.textures !== was.textures || s.tool !== was.tool || s.sel !== was.sel || s.scope !== was.scope || s.category !== was.category || s.mode !== was.mode || s.shared !== was.shared) this.see();
+      if (s.project !== was.project || s.textures !== was.textures || s.tool !== was.tool || s.sel !== was.sel || s.scope !== was.scope || s.category !== was.category || s.mode !== was.mode || s.shared !== was.shared || s.original !== was.original) this.see();
     }));
     this.see();
   }
@@ -150,7 +151,7 @@ export class Hands {
   see = () => {
     const s = S();
     this.pending = this.live ? this.plan(s.tool, s.project) : undefined;
-    const shown = s.shared?.project ?? this.pending?.project ?? s.project;
+    const shown = s.shared?.project ?? (s.original ? originalOf(s.project) : this.pending?.project ?? s.project);
     this.world.show(shown, s.textures);
     this.remark();
     const t = s.tool, held = t?.kind === 'thing' && this.pending?.project.things.find((x) => x.id === t.thing.id);

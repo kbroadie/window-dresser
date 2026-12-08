@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { asItIs, defaultProject, plannedLook, SEED_OPTIONS } from '../data/defaultProject';
+import { asItIs, defaultProject, originalOf, plannedLook, SEED_OPTIONS, SLAB, withRemodel } from '../data/defaultProject';
 import { SAMPLES } from '../data/samples';
 import { lookOf } from '../dialogs/Looks';
 import { sheetCell, tileCell } from '../textures/pattern';
@@ -258,6 +258,22 @@ describe('starting over', () => {
     expect(back.catalog).toEqual(p.catalog);
     expect(back.combos.map((c) => c.name)).toEqual(['Mine']);
     expect(asItIs(back).combos).toHaveLength(1);
+  });
+});
+
+describe('the remodel', () => {
+  it('seals the slab in every room inside, keeps the patio, and still shows the house as it is now', () => {
+    const fresh = defaultProject(), p = withRemodel(fresh), slab = SAMPLES.find((o) => o.id === SLAB);
+    expect(slab?.look?.maps?.color).toBe('surfaces/concrete-sealed.webp');
+    const inside = p.rooms.filter((r) => r.shape.length && !r.sky);
+    expect(inside.length).toBeGreaterThan(10);
+    expect(inside.every((r) => r.cover.floor?.optionId === SLAB)).toBe(true);
+    expect(p.rooms.find((r) => r.id === 'patio')?.cover.floor).toBeUndefined();
+    expect(withRemodel(p)).toBe(p);
+    const before = originalOf(p);
+    expect(originalOf(p)).toBe(before);
+    expect(before.rooms.map((r) => r.cover)).toEqual(fresh.rooms.map((r) => r.cover));
+    expect(before.things).toEqual(fresh.things);
   });
 });
 

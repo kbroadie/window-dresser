@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import { Compass } from '../../components/Compass';
-import { IconButton, useMedia } from '../../components/ui';
+import { Icon, IconButton, useMedia } from '../../components/ui';
 import { camera, lookOf } from '../../dialogs/Looks';
 import { asTurn } from '../../render/turn';
 import { moonAt, phaseName, phasePath } from '../../model/moon';
@@ -79,6 +79,7 @@ export default function Stage() {
           {shared && <SharedBar />}
           <MenuButton />
           {build && <RoomName />}
+          <Original />
           {!build && <LookTools />}
           <SunTools />
           {view === 'over' && <Compass turn={turned} letter={build} onTurn={(d) => rig.world.turn(d)} />}
@@ -94,6 +95,12 @@ export default function Stage() {
 
 /** The one button always on screen: what Esc brings up, for a mouse, a finger or a keyboard. */
 const MenuButton = () => <IconButton className="hud menu-button" size={22} icon="menu" label="Options (Esc)" onClick={() => useStore.getState().open({ kind: 'options' })} />;
+
+/** Says so while the house is shown as it is now, before the remodel. Tapping it goes back to the remodel. */
+function Original() {
+  const on = useStore((s) => s.original);
+  return on ? <button className="hud original-flag" aria-label="As it is now. Back to the remodel (N)" onClick={() => useStore.setState({ original: false })}><Icon name="house" size={18} /> As it is now</button> : null;
+}
 
 /** The room you are in, for a moment after you walk into it. */
 function RoomName() {
@@ -258,6 +265,7 @@ function keyboard(rig: Rig) {
       case 'KeyE': if (build) hands.workshop(e.shiftKey); else hands.grab(); return;
       case 'KeyV': if (EDITING && !s.shared) s.setMode(build ? 'showroom' : 'build'); return;
       case 'KeyF': if (!build) { useStore.setState({ framing: !s.framing }); return; } break;
+      case 'KeyN': useStore.setState({ original: !s.original }); return;
       case 'KeyM': s.open({ kind: 'rooms' }); return;
       case 'KeyO': s.setDoors(!s.doors); return;
       case 'KeyH': s.setShade(!s.shade); return;

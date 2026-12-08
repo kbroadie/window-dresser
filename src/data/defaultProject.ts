@@ -46,9 +46,19 @@ function kitchenLook(): Combo {
   ];
   return {
     id: 'new-kitchen', roomId: 'kitchen', name: 'New kitchen', savedAt: '2026-12-06T12:00:00.000Z', extras: [], things: [...kept, ...added], walls: { bar: 34.5, 'bar-end': 34.5 },
-    cover: { floor: { optionId: S('Floor', 'Golden timber boards, 5.5 x 72 in.') }, walls: { optionId: S('Wall paint', 'Warm cream') } },
+    cover: { floor: { optionId: SLAB }, walls: { optionId: S('Wall paint', 'Warm cream') } },
   };
 }
+
+/** The remodel's floors: every carpet and tile taken up, and the slab under them patched and sealed. */
+export const SLAB = S('Floor', 'Sealed concrete slab');
+
+/** Every room inside gets the sealed slab. The patio stays as it is. */
+export function withSlab(p: Project): Project {
+  if (p.rooms.every((r) => !inside(r) || r.cover.floor?.optionId === SLAB)) return p;
+  return { ...p, rooms: p.rooms.map((r) => (inside(r) && r.cover.floor?.optionId !== SLAB ? { ...r, cover: { ...r.cover, floor: { optionId: SLAB } } } : r)) };
+}
+const inside = (r: Project['rooms'][number]) => r.shape.length > 0 && !r.sky;
 
 const SHELVES = new Set(['kitchen-hanging-shelf', 'kitchen-shelf-1', 'kitchen-shelf-2']);
 
@@ -60,6 +70,17 @@ export function withKitchen(p: Project): Project {
   let moved = false;
   const things = p.things.map((t) => { const q = plan.get(t.id); if (!q || JSON.stringify(q) === JSON.stringify(t)) return t; moved = true; return q; });
   return moved ? { ...p, things } : p;
+}
+
+/** The remodel as it is planned so far: the new kitchen and sealed floors. */
+export const withRemodel = (p: Project) => withSlab(withKitchen(p));
+
+const before = new WeakMap<Project, Project>();
+/** The house as it is now, for the same project every time it is asked, so it is only worked out once. */
+export function originalOf(p: Project): Project {
+  let q = before.get(p);
+  if (!q) before.set(p, (q = asItIs(p)));
+  return q;
 }
 
 /** The house as it is now. Products, saved looks, budgets and notes stay. */

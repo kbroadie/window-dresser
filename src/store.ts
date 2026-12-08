@@ -2,7 +2,7 @@ import { categoryDef, type CategoryGroup } from './model/categories';
 import { get as idbGet, set as idbSet } from 'idb-keyval';
 import { create } from 'zustand';
 import { EDITING } from './config';
-import { asItIs, defaultProject, withKitchen } from './data/defaultProject';
+import { asItIs, defaultProject, withKitchen, withSlab } from './data/defaultProject';
 import type { Shared } from './io/share';
 import { FILE, isFile } from './io/address';
 import { hasFree } from './io/free';
@@ -94,6 +94,8 @@ interface State {
   detail: number;
   /** The finishes taken off, to see the studs, plates, headers, beams and roof joists. */
   framing: boolean;
+  /** The house shown as it is now, before the remodel. Nothing in it changes. */
+  original: boolean;
   /** Products picked for the number keys, in order. */
   favorites: string[];
   /** The build menu along the bottom is showing. */
@@ -192,7 +194,7 @@ const within = (n: unknown, r: { start: number; least: number; most: number }) =
 
 export const useStore = create<State>()((set, get) => ({
   ready: false,
-  project: withKitchen(defaultProject()),
+  project: withSlab(withKitchen(defaultProject())),
   textures: {},
   past: [],
   future: [],
@@ -211,6 +213,7 @@ export const useStore = create<State>()((set, get) => ({
   speed: [0, 1, 2].includes(Number(prefs.speed)) ? Number(prefs.speed) : 1,
   detail: [0.5, 0.75, 1].includes(Number(prefs.detail)) ? Number(prefs.detail) : 1,
   framing: prefs.framing === true,
+  original: false,
   favorites: Array.isArray(prefs.favorites) ? prefs.favorites.filter((x) => typeof x === 'string').slice(0, 9) : [],
   menu: false,
   theme: prefs.theme,
@@ -330,14 +333,16 @@ export async function startStorage() {
       await idbSet('project', useStore.getState().project);
       if (useStore.getState().past.length) useStore.getState().say('The house is back to how it is now.', true);
     }
-    // A project saved before the new kitchen gets it now. Saved looks were let go, once.
-    const now = useStore.getState().project, kitchen = withKitchen(now), looks = now.combos.length > 0 && !(await idbGet('looks-gone'));
+    // A project saved before the new kitchen gets it now, and one saved before the sealed floors gets those, once. Saved looks were let go, once.
+    const now = useStore.getState().project, slab = !!back || !(await idbGet('slab-floors')), kitchen = slab ? withSlab(withKitchen(now)) : withKitchen(now), looks = now.combos.length > 0 && !(await idbGet('looks-gone'));
     if (project && (kitchen !== now || looks)) {
       useStore.getState().replaceAll(looks ? { ...kitchen, combos: [] } : kitchen, {});
       await idbSet('project', useStore.getState().project);
       if (!now.things.some((t) => t.id === 'counter-over-wall')) useStore.getState().say('The kitchen shows the new plan now. Hold the eye to see it as it is.', true);
+      else if (withSlab(now) !== now && slab) useStore.getState().say('Every floor in the remodel is sealed concrete now.', true);
     }
     await idbSet('looks-gone', true);
+    await idbSet('slab-floors', true);
   } catch (e) {
     console.error(e);
     blocked = true;

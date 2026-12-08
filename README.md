@@ -25,7 +25,8 @@ Rooms is made for a phone in a store.
 - **Before and after:** hold the eye button to see the room as it is now.
 - **Add a sample:** take a photo straight down at the sample in even light, with a tape measure in the picture, and say about how wide the middle square is. That square becomes the texture, at that size. Add a name, the store, the item number, the price and what it is priced by, and the tile or plank size. It goes straight onto whatever you had picked. **Samples** lists everything you have added, to change or remove.
 - Prices are kept with each sample but only show in Buy.
-- **The kitchen is planned new:** walnut slab cabinets with no handles, one counter at one height in a charcoal speckled quartz, small white mosaic tile, oak shelves hung from the ceiling over the sink, golden timber boards and warm cream walls. The half wall under the old raised bar is cut down to 34.5 in. so the counter runs straight over it, with stools on the family room side. Hold the eye button to see the kitchen as it is now. A project saved before it gets it too.
+- **The kitchen is planned new:** walnut slab cabinets with no handles, one counter at one height in a charcoal speckled quartz, small white mosaic tile, oak shelves hung from the ceiling over the sink and warm cream walls. The half wall under the old raised bar is cut down to 34.5 in. so the counter runs straight over it, with stools on the family room side. Hold the eye button to see the kitchen as it is now. A project saved before it gets it too.
+- **The floors are sealed concrete:** every room inside has its carpet and tile taken up and the slab under it patched and sealed. The patio stays as it is. A project saved before it gets it too.
 
 ## Run it on your computer
 
@@ -188,6 +189,8 @@ They are under **Doors & windows** in the bar along the bottom.
 Doors open as you walk up to them.
 
 ## How it is built
+
+**As it is now** in Options, or N, shows the house before the remodel while you walk through it, and again goes back to the remodel. A label at the top says so; tap it to go back.
 
 **Framing** in Options, or F, takes the finishes off and shows the house the way it was put together: the slab and its thickened edge, treated plates, 2x4 studs at 16 in., doubled top plates, headers over every opening with the studs that carry them, posts and a beam along the front windows, concrete block where block was measured, and 2x10 roof joists at 24 in. under the butterfly roof, with the lowered ceilings framed below them. Every piece is at its real size.
 

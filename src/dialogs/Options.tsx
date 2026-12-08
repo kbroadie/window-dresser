@@ -13,7 +13,7 @@ const SPEEDS = ['Slow', 'Normal', 'Fast'], DETAILS: [number, string][] = [[0.5, 
 
 /** What Esc brings up when nothing else is open, the way a game pauses: where to go, the screen, the picture and the camera. */
 export function OptionsDialog({ onClose }: { onClose: () => void }) {
-  const mode = useStore((s) => s.mode), shared = useStore((s) => s.shared), view = useStore((s) => s.view), doors = useStore((s) => s.doors), shade = useStore((s) => s.shade), framing = useStore((s) => s.framing);
+  const mode = useStore((s) => s.mode), shared = useStore((s) => s.shared), view = useStore((s) => s.view), doors = useStore((s) => s.doors), shade = useStore((s) => s.shade), framing = useStore((s) => s.framing), original = useStore((s) => s.original);
   const speed = useStore((s) => s.speed), detail = useStore((s) => s.detail), eye = useStore((s) => s.eye), field = useStore((s) => s.field), sensitivity = useStore((s) => s.sensitivity);
   const past = useStore((s) => s.past.length), future = useStore((s) => s.future.length), theme = useStore((s) => s.theme), roomId = useStore((s) => s.roomId);
   const s = useStore.getState(), dark = (theme ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark';
@@ -36,6 +36,7 @@ export function OptionsDialog({ onClose }: { onClose: () => void }) {
           {build && <IconButton size={22} icon="list" label="Everything in this room" onClick={then(() => useStore.setState({ list: true }))} />}
           {build && <IconButton size={22} icon="undo" label="Undo" disabled={!past} onClick={s.undo} />}
           {build && <IconButton size={22} icon="redo" label="Redo" disabled={!future} onClick={s.redo} />}
+          <IconButton size={22} icon="house" label="As it is now: the house before the remodel, or the remodel again (N)" pressed={original} onClick={() => useStore.setState({ original: !original })} />
           <IconButton size={22} icon="framing" label="Framing: take the finishes off to see the studs, headers, beams and roof joists (F)" pressed={framing} onClick={() => useStore.setState({ framing: !framing })} />
           {EDITING && !shared && <IconButton size={22} icon="sheet" label="Looks saved for this room" onClick={then(() => s.open({ kind: 'looks', roomId }))} />}
           {EDITING && <IconButton size={22} icon="share" label="Share" onClick={then(() => s.open({ kind: 'share' }))} />}
