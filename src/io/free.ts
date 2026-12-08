@@ -1,4 +1,5 @@
 import { SAMPLES } from '../data/samples';
+import { ownSurface } from './address';
 import { forget } from '../model/apply';
 import type { Project } from '../model/types';
 
@@ -9,4 +10,5 @@ const gone = (p: unknown) => [...new Set(JSON.stringify(p).match(/"(?:lib|sample
 
 export const withoutFree = (p: Project): Project => gone(p).reduce(forget, p);
 /** True for a saved project that still has some. */
-export const hasFree = (raw: unknown) => gone(raw).length > 0 || ((raw as { catalog?: { look?: { maps?: unknown; model?: string } }[] }).catalog ?? []).some((o) => o.look?.maps || (o.look?.model && !o.look.model.startsWith('file:')));
+export const hasFree = (raw: unknown) => gone(raw).length > 0 || ((raw as { catalog?: { look?: { maps?: { color?: unknown }; model?: string } }[] }).catalog ?? [])
+  .some((o) => (o.look?.maps && !(typeof o.look.maps.color === 'string' && ownSurface(o.look.maps.color))) || (o.look?.model && !o.look.model.startsWith('file:')));

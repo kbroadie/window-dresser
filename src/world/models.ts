@@ -40,6 +40,12 @@ const TODAY: Partial<Record<Shape, string>> = {
 const METAL = new Set<Shape>(['faucet', 'trim', 'sconce', 'towelBar', 'paperHolder', 'floorLamp', 'ceilingLight']);
 
 /** Doors or drawers across a width, each close to a target size. */
+/** The stock boxes of a run of cabinets, left to right, each with whether it is a filler. A run without them, or resized since, is one box. */
+const boxesOf = (t: Thing, w: number) => {
+  const list = t.boxes && Math.abs(t.boxes.reduce((a, b) => a + b, 0) - w) < 0.5 ? t.boxes : [w];
+  let at = -w / 2;
+  return list.map((bw) => { const a = at; at += bw; return { a, b: at, filler: bw < 6 }; });
+};
 const across = (w: number, target: number) => { const n = Math.max(1, Math.round(w / target)), each = w / n; return Array.from({ length: n }, (_, i) => ({ x: -w / 2 + each * (i + 0.5), w: each, i, n })); };
 
 /** A run of cabinets longer than the model is made of several side by side, instead of one that's stretched. */
@@ -281,18 +287,24 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
       break;
     }
     case 'cabinetBase': {
-      const kick = 4, slab = 1.5, ch = h - kick - slab, cd = d - 1;
-      const drawer = Math.min(6.5, ch * 0.25), ends = [-w / 2, ...bays.flat(), w / 2];
+      // The boxes sit back an inch from the front of the counter, and reach the wall unless they are shallower than it.
+      const kick = 4, slab = 1.5, ch = h - kick - slab, cd = d - 1, deep = Math.min(t.deep ?? cd, cd), z0 = cd - deep;
+      const drawer = Math.min(6.5, ch * 0.25), ends = [-w / 2, ...bays.flat(), w / 2], boxes = boxesOf(t, w);
       for (let i = 0; i < ends.length; i += 2) {
         const [a, b] = [ends[i], ends[i + 1]];
         if (b - a < 1) continue;
-        k.box(dark, b - a, kick, cd - 3, (a + b) / 2, 0, (cd - 3) / 2);
-        carcass(b - a, ch, cd - 0.8, kick, 0, body, (a + b) / 2);
-        // Nothing opens behind the cabinets around the corner.
-        const [a2, b2] = [t.corner && t.flip && i === 0 ? a + d : a, t.corner && !t.flip && i + 2 === ends.length ? b - d : b], mid = (a2 + b2) / 2;
-        if (b2 - a2 >= 6) for (const c of across(b2 - a2, 18)) {
-          front(mid + c.x, h - slab - drawer, c.w, drawer, cd - 0.8); pull(mid + c.x, h - slab - drawer / 2, cd - 0.8, false);
-          front(mid + c.x, kick + 0.2, c.w, ch - drawer - 0.2, cd - 0.8); pull(mid + c.x + (c.n === 1 || c.i % 2 === 0 ? 1 : -1) * (c.w / 2 - 1.8), h - slab - drawer - 4, cd - 0.8);
+        k.box(dark, b - a, kick, deep - 3, (a + b) / 2, 0, z0 + (deep - 3) / 2);
+        carcass(b - a, ch, deep - 0.8, kick, z0, body, (a + b) / 2);
+        // Nothing opens behind the cabinets around the corner. A filler is one plain panel.
+        const [a2, b2] = [t.corner && t.flip && i === 0 ? a + d : a, t.corner && !t.flip && i + 2 === ends.length ? b - d : b];
+        for (const o of boxes) {
+          const [p, q] = [Math.max(o.a, a2), Math.min(o.b, b2)], mid = (p + q) / 2;
+          if (q - p < (o.filler ? 0.5 : 6)) continue;
+          if (o.filler) { front(mid, kick + 0.2, q - p, ch - 0.2, cd - 0.8); continue; }
+          for (const c of across(q - p, 18)) {
+            front(mid + c.x, h - slab - drawer, c.w, drawer, cd - 0.8); pull(mid + c.x, h - slab - drawer / 2, cd - 0.8, false);
+            front(mid + c.x, kick + 0.2, c.w, ch - drawer - 0.2, cd - 0.8); pull(mid + c.x + (c.n === 1 || c.i % 2 === 0 ? 1 : -1) * (c.w / 2 - 1.8), h - slab - drawer - 4, cd - 0.8);
+          }
         }
       }
       const m = counter ?? flat('hsl(38, 18%, 84%)', 0.35);
@@ -335,7 +347,11 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
         break;
       }
       k.box(body, w, h, d - 0.8, 0, 0, (d - 0.8) / 2);
-      for (const c of across(w, 16)) { front(c.x, 0, c.w, h, d - 0.8); pull(c.x + (c.n === 1 || c.i % 2 === 0 ? 1 : -1) * (c.w / 2 - 1.8), h > 16 ? 4 : h / 2, d - 0.8); }
+      for (const o of boxesOf(t, w)) {
+        const mid = (o.a + o.b) / 2;
+        if (o.filler) { front(mid, 0, o.b - o.a, h, d - 0.8); continue; }
+        for (const c of across(o.b - o.a, 16)) { front(mid + c.x, 0, c.w, h, d - 0.8); pull(mid + c.x + (c.n === 1 || c.i % 2 === 0 ? 1 : -1) * (c.w / 2 - 1.8), h > 16 ? 4 : h / 2, d - 0.8); }
+      }
       break;
     }
     case 'cabinetTall': {

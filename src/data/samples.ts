@@ -186,7 +186,8 @@ export const PHOTO_TILES: Option[] = [
   shot('Sage stick tile, 8 in. wide', 'tile-sage-sticks', 'hsl(42, 7%, 73%)', { w: 8, h: 8 }, 15.88, 23.16, true),
   shot('Terracotta fluted tile, 8 x 24 in.', 'tile-terracotta-flutes', 'hsl(32, 22%, 65%)', { w: 24, h: 8 }, 23.6, 23.64, true),
   shot('Sage leaf print tile, 24 x 48 in.', 'tile-leaf-print', 'hsl(54, 7%, 72%)', { w: 24, h: 48 }, 23.6, 47.25),
-].map((o) => ({ ...o, sample: false, store: '', notes: 'From your photo of a panel in a store.' }));
+// Yours, not samples, so their names don't start like the samples' that are gone.
+].map((o) => ({ ...o, id: o.id.replace(/^sample-/, 'mine-'), sample: false, store: '', notes: 'From your photo of a panel in a store.' }));
 
 function bed(size: string, w: number, d: number, bedding = 'white', swatch = 'hsl(44, 18%, 95%)'): Option {
   return sized('Bed', `${size} mattress on a metal platform, ${bedding} bedding`, swatch, w, d, 24, { form: 'platform' });

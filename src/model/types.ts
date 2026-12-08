@@ -198,6 +198,10 @@ export interface Thing {
   leg?: { w: number; d: number };
   /** The counter carries on past the back, so it has no lip standing up there. */
   through?: boolean;
+  /** The stock cabinet boxes a run is made of, left to right as you face it. Any under 6 in. wide is a filler. Used when they add up to the width. */
+  boxes?: number[];
+  /** How deep the cabinet boxes are, when the counter on them is deeper than a box and its usual inch past the front. */
+  deep?: number;
   /** Countertop product, or the tile on the walls of a tub surround. */
   topId?: string;
   /** Units to buy for it, when it isn't the product's own number. */

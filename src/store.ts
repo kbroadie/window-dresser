@@ -343,7 +343,7 @@ export async function startStorage() {
       useStore.getState().replaceAll(looks ? { ...kitchen, combos: [] } : kitchen, {});
       await idbSet('project', useStore.getState().project);
       if (!now.things.some((t) => t.id === 'kitchen-hood')) useStore.getState().say('The kitchen has its new shelves, taller cabinets and steel appliances. The entry cabinet is kept with your products.', true);
-      else if (oldKitchen(now)) useStore.getState().say('The kitchen has its latest plan: simpler steel appliances, a gas range as deep as the counter with a black cooktop, a counter lip in the corner, and veneer on the end of the half wall. The tile panels from your photos are with your products.', true);
+      else if (oldKitchen(now)) useStore.getState().say('The kitchen has its latest plan: every cabinet is now a stock size with fillers where needed, the wall cabinets are 12 in. deep, the one over the range is 18 in. tall with the hood in its bottom, and wall cabinets take the place of the middle shelf. The tile panels from your photos are with your products.', true);
       else if (withSlab(now) !== now && slab) useStore.getState().say('Every floor in the remodel is sealed concrete now.', true);
     }
     await idbSet('looks-gone', true);
