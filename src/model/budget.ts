@@ -3,6 +3,7 @@ import { categoryDef, WALL_AREA } from './categories';
 import { cellsArea, ceilingAt, faces, floorCells, isFlat, OUTSIDE, roomAt, wallLine, type Face } from './structure';
 import { alongOf, floorSqFt, frontOf, roomOf, shapeOf, thingSize } from './things';
 import type { Combo, Cover, House, Lookup, Option, Project, Room, Thing } from './types';
+import { areaIn } from './wallArea';
 
 export interface BudgetLine {
   option: Option;
@@ -132,13 +133,19 @@ export function computeBudget(project: Project, only?: string): Budget {
       const left = wallSqFt(project, room, lookup, things);
       // The same finish on several walls is one amount, so it isn't counted once per wall.
       const same = new Map<string, { c: Cover; area: number }>();
+      const count = (c: Cover | undefined, sqFt: number) => {
+        const key = c && JSON.stringify({ ...c, area: undefined });
+        if (!c || !key) return;
+        const s = same.get(key) ?? { c, area: 0 };
+        s.area += sqFt;
+        same.set(key, s);
+      };
       for (const f of faces(project)) {
         if (f.room !== room.id) continue;
-        const c = coverFor(room, f), key = c && JSON.stringify(c);
-        if (!c || !key) continue;
-        const s = same.get(key) ?? { c, area: 0 };
-        s.area += left.get(f.id) ?? 0;
-        same.set(key, s);
+        // A finish on part of a wall covers only that part, and the paint the rest.
+        const own = room.cover[f.id], all = left.get(f.id) ?? 0;
+        if (own?.area) { const part = Math.min(all, areaIn(f, own.area) / 144); count(own, part); count(room.cover.walls, all - part); }
+        else count(coverFor(room, f), all);
       }
       for (const s of same.values()) cover(s.c, room.id, s.area);
     }

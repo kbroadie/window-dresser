@@ -3,13 +3,14 @@ import { originalOf } from '../../data/defaultProject';
 import { SAMPLES } from '../../data/samples';
 import { newId } from '../../io/schema';
 import { CATEGORIES, categoryDef, categoryRank, fits, pickableAs, RAISED_BAR, WALL_AREA, type CategoryGroup } from '../../model/categories';
-import { blockedBy, canFlip, canTurn, flipThing, measures, measuresIn, movedTo, moveWall, nameOf, OPENING_NAMES, OPENING_SIZE, placeAt, placeOpening, placeWall, removeWall, sizesOf, turnThing, type Measure } from '../../model/place';
-import { gripAt, gripsOf, isCabinet, stretch, type Grip } from '../../model/stock';
+import { blockedBy, canFlip, canTurn, flipThing, measures, measuresIn, movedTo, moveWall, nameOf, OPENING_NAMES, OPENING_SIZE, placeAt, placeOpening, placeWall, removeWall, roomMeasures, sizesOf, turnThing, type Measure } from '../../model/place';
+import { gripAt, gripsOf, isCabinet, isStocked, stretch, type Grip } from '../../model/stock';
 import { isOn } from '../../model/libraries';
 import { faces, isFlat, opensHow, roomAt, wallLine } from '../../model/structure';
 import { layoutChoices } from '../../textures/pattern';
-import { alongOf, family, middle, mountOf, roomOf, shapeOf, thingSize, thingSolid } from '../../model/things';
-import type { Cover, Opening, OpeningKind, Option, Project, Target, Thing } from '../../model/types';
+import { alongOf, elevOf, family, middle, mountOf, roomOf, shapeOf, thingSize, thingSolid } from '../../model/things';
+import type { Area, Cover, Opening, OpeningKind, Option, Project, Target, Thing } from '../../model/types';
+import { areaCover, edgesOf, faceOf, pullArea, type Edge } from '../../model/wallArea';
 import { useStore, type Tool } from '../../store';
 import type { World } from '../../world/World';
 
@@ -21,10 +22,17 @@ const S = useStore.getState;
 interface Pending { project: Project; problem?: string; on?: Target }
 
 /** Something the pointer is doing while it is down. */
-interface Press { id: number; x0: number; y0: number; x: number; y: number; moved: boolean; what: 'look' | 'carry' | 'pan' | 'orbit' | 'size'; drop?: boolean; target?: Target; pull?: Pull }
+interface Press { id: number; x0: number; y0: number; x: number; y: number; moved: boolean; what: 'look' | 'carry' | 'pan' | 'orbit' | 'size'; drop?: boolean; target?: Target; pull?: Pull; edge?: EdgePull }
+
+/** An edge of a finish on part of a wall being dragged: the wall, the part as it was, and how many pixels on the screen an inch takes. */
+interface EdgePull { edge: Edge; room: string; face: string; area: Area; px: { x: number; y: number }; stamp: number }
 
 /** A handle on a cabinet being dragged: the cabinet as it was, and how many pixels on the screen an inch of pulling takes. */
 interface Pull { grip: Grip; thing: Thing; size: { w: number; d: number; h: number }; px: { x: number; y: number }; stamp: number }
+
+/** What can be added in the walk through: its kind, and whether it goes in a corner. */
+export const ADDING = { cabinet: ['Cabinets', false], cornerCabinet: ['Cabinets', true], tall: ['Tall cabinet', false], cupboard: ['Cupboards', false], cornerCupboard: ['Cupboards', true] } as const;
+export type Adding = keyof typeof ADDING;
 
 /** What a right click lands on: a wall or something standing up, a floor, or a counter. */
 export type Part = 'wall' | 'floor' | 'top';
@@ -87,6 +95,10 @@ export class Hands {
   private sizing = false;
   /** A cabinet being pulled to a new size, whose sizes show meanwhile. */
   private pulling?: string;
+  /** The handle being dragged, so the others are out of the way. */
+  private pulled?: Grip;
+  /** What stopped the last pull, said once. */
+  private stopped?: string;
 
   constructor(private world: World, private problem: (text: string | undefined) => void) {
     const c = world.canvas, on = <K extends keyof HTMLElementEventMap>(t: K, f: (e: HTMLElementEventMap[K]) => void, o?: AddEventListenerOptions) => { c.addEventListener(t, f, o); this.off.push(() => c.removeEventListener(t, f)); };
@@ -110,10 +122,11 @@ export class Hands {
   private get walkEdits() { const s = S(); return s.mode === 'showroom' && !s.shared && !s.original; }
   private cabinetInPlay() {
     const s = S(), t = s.tool, sel = s.sel;
-    if (t) return t.kind === 'thing' && !!t.from && isCabinet(t.thing);
+    if (t) return t.kind === 'thing' && isStocked(t.thing);
     return sel?.kind === 'thing' && this.isCabinetId(sel.id);
   }
-  private isCabinetId(id: string) { const t = S().project.things.find((x) => x.id === id); return !!t && isCabinet(t); }
+  /** Cabinets and the appliances that come in set sizes can be picked, moved and pulled in the walk through. */
+  private isCabinetId(id: string) { const t = S().project.things.find((x) => x.id === id); return !!t && isStocked(t); }
   private center() { const r = this.world.canvas.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height * (S().tool ? 0.56 : 0.5) }; }
 
   /* ---------- What you see ---------- */
@@ -148,22 +161,30 @@ export class Hands {
   /** Shift held or let go: show how big everything around you is, and how high off the floor, or stop. */
   sizes(on: boolean) { if (on !== this.sizing) { this.sizing = on; this.see(); } }
 
-  /** The sizes of everything on the screen: in the room you are in when walking, or all of the house from above. Patches of wall finish aren't things to measure. */
+  /**
+   * The sizes of everything on the screen: in the room you are in when walking, or all of the house from above. Patches of wall finish aren't things to measure.
+   * Walking, the room's own walls along the floor and its ceiling at each corner are measured too.
+   */
   private allSizes(p: Project): Measure[] {
     const w = this.world, lookup = w.lookup, eye = w.standing(), walk = w.view === 'walk', here = walk ? roomAt(p.rooms, eye.x, eye.y)?.id : undefined;
-    return p.things.filter((t) => t.category !== WALL_AREA).flatMap((t) => {
+    const room = here ? roomMeasures(p, here) : [];
+    return room.concat(p.things.filter((t) => t.category !== WALL_AREA).flatMap((t) => {
       const s = thingSolid(p, t, lookup), x = (s.x0 + s.x1) / 2, y = (s.y0 + s.y1) / 2;
       if (!w.onScreen(x, y, (s.z0 + s.z1) / 2) || (here && roomOf(p, t, lookup) !== here)) return [];
       return sizesOf(p, t, lookup, eye);
-    });
+    }));
   }
 
-  /** Handles on a picked cabinet, to pull it to another stock size. */
+  /** Handles on a picked cabinet, appliance, fixture or shelf, to pull it to another real size. */
   private gripsOn(p: Project): { key: string; at: [number, number, number] }[] {
-    const s = S(), sel = s.sel, t = this.live && !s.tool && !s.original && sel?.kind === 'thing' ? p.things.find((x) => x.id === sel.id) : undefined;
-    if (!t || t.locked || !isCabinet(t)) return [];
+    const s = S(), sel = s.sel;
+    const face = (this.live || this.walkEdits) && !s.tool && !s.original && sel?.kind === 'wall' ? this.areaOn(p, sel) : undefined;
+    if (face) return edgesOf(face.f, face.area).filter((g) => !this.pulled || g.key === this.pulled).map((g) => ({ key: g.key, at: g.at }));
+    const t = this.live && !s.tool && !s.original && sel?.kind === 'thing' ? p.things.find((x) => x.id === sel.id) : undefined;
+    if (!t || t.locked || !isStocked(t)) return [];
     const size = thingSize(t, this.world.lookup(t.optionId));
-    return gripsOf(t).map((g) => ({ key: g, at: gripAt(t, size, g).at }));
+    // While one is dragged, only that one shows.
+    return gripsOf(t).filter((g) => !this.pulled || g === this.pulled).map((g) => ({ key: g, at: gripAt(t, size, g, elevOf(p, t, size)).at }));
   }
 
   private wallIn(t: Tool | null) { return this.pending && (t?.kind === 'wall' ? t.wall.id : t?.kind === 'slide' ? t.wall : undefined); }
@@ -361,9 +382,22 @@ export class Hands {
     this.choose(t);
   }
 
+  /** Delete in the walk through: take out what is picked, with anything picked along with it, or the finish picked on a wall. Something new in hand is let go. */
+  takeOut() {
+    const s = S(), sel = s.sel;
+    if (s.tool) { if (s.tool.kind === 'thing' && !s.tool.from) s.hold(null); return; }
+    if (sel?.kind === 'wall') { this.remove(); return; }
+    if (sel?.kind !== 'thing' || !this.isCabinetId(sel.id)) return;
+    const ids = [sel.id, ...s.also];
+    s.select(null);
+    for (const id of ids) this.drop(id);
+  }
+
   /** R in Build: put away what you hold or are looking at. */
   store() {
     const s = S();
+    // In the walk through, a picked finish on a wall comes off.
+    if (!this.live && this.walkEdits && s.sel?.kind === 'wall' && !s.tool) { this.remove(); return; }
     if (!this.live) return;
     if (s.tool) { if ('from' in s.tool && s.tool.from) this.remove(); else this.cancel(); return; }
     const m = this.aim ?? this.center(), t = this.world.at(m.x, m.y)?.target;
@@ -481,6 +515,13 @@ export class Hands {
     if (!sel) return;
     if (sel.kind === 'thing') this.drop(sel.id);
     else if (sel.kind === 'opening') { const o = s.project.openings.find((x) => x.id === sel.id)!; s.edit((p) => ({ ...p, openings: p.openings.filter((x) => x.id !== sel.id) })); s.say(`Took out the ${OPENING_NAMES[o.kind].toLowerCase()}.`, true); }
+    else if (sel.kind === 'wall' && s.mode !== 'build') {
+      // In the walk through, the finish comes off, and the paint shows again.
+      if (!areaCover(s.project.rooms.find((r) => r.id === sel.room), sel.face)) return;
+      s.select(null);
+      s.edit((p) => { const r = p.rooms.find((q) => q.id === sel.room); if (r) delete r.cover[sel.face]; });
+      s.say('Took the finish off the wall.', true);
+    }
     else if (sel.kind === 'wall') {
       const id = sel.face.slice(0, -1);
       s.select(null);
@@ -498,6 +539,12 @@ export class Hands {
     s.say(`Took out ${nameOf(t, this.world.lookup)}${gone.size > 1 ? ' and what was on it' : ''}.`, true);
   }
 
+  /** The wall a picked finish is on, and how much of it it covers, if it covers only part. */
+  private areaOn(p: Project, sel: { room: string; face: string }) {
+    const c = areaCover(p.rooms.find((r) => r.id === sel.room), sel.face), f = c && faceOf(p, sel.room, sel.face);
+    return f ? { f, area: c.area! } : undefined;
+  }
+
   /** Click in the open: pick something, set down what you hold, or use the brush. */
   private tap(x: number, y: number, e: { shiftKey: boolean; altKey: boolean; ctrlKey: boolean; touch: boolean }) {
     const s = S();
@@ -505,6 +552,8 @@ export class Hands {
     if (this.walkEdits && !s.tool) {
       const hit = this.world.at(x, y), t = hit?.target;
       if (t?.kind === 'thing' && this.isCabinetId(t.id)) { if (e.ctrlKey) s.pickToo(t.id); else this.choose(t); this.see(); return; }
+      // A finish on part of a wall is picked, to pull its edges.
+      if (t?.kind === 'wall' && !e.ctrlKey && areaCover(s.project.rooms.find((r) => r.id === t.room), t.face)) { this.choose(t); this.see(); return; }
       if (e.ctrlKey) return;
       if (s.sel) s.select(null);
       const door = this.world.door(hit);
@@ -546,7 +595,7 @@ export class Hands {
     if (e.pointerType === 'mouse' && (s.menu || s.list || s.patterns)) useStore.setState({ menu: false, list: false, patterns: null });
     c.setPointerCapture(e.pointerId);
     const over = this.world.view === 'over', p: Press = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, moved: false, what: over ? (e.button === 2 ? 'orbit' : 'pan') : 'look' };
-    if (this.live && e.button === 0 && !this.presses.size) {
+    if ((this.live || (this.walkEdits && s.sel?.kind === 'wall')) && e.button === 0 && !this.presses.size) {
       const at = this.world.at(e.clientX, e.clientY)?.target, t = s.tool;
       p.target = at;
       // Take hold of what you are already holding, or of what is selected.
@@ -555,11 +604,17 @@ export class Hands {
       else if (!t && s.sel && at && JSON.stringify(at) === JSON.stringify(s.sel) && (at.kind === 'thing' || at.kind === 'opening') && !e.ctrlKey) { p.what = 'carry'; p.drop = true; }
       // Any of the things picked together can be dragged, and the rest come along.
       else if (!t && at?.kind === 'thing' && s.also.includes(at.id) && s.sel?.kind === 'thing' && !e.ctrlKey) { useStore.setState({ sel: at, also: [...s.also.filter((id) => id !== at.id), s.sel.id] }); p.what = 'carry'; p.drop = true; }
+      // A handle on a finish on part of a wall moves that edge.
+      const area = !t && s.sel?.kind === 'wall' ? this.areaOn(s.project, s.sel) : undefined, edge = area && (this.world.gripAt(e.clientX, e.clientY, e.pointerType === 'mouse' ? 16 : 26) as Edge | undefined);
+      if (area && edge && s.sel?.kind === 'wall') {
+        const g = edgesOf(area.f, area.area).find((q) => q.key === edge)!, a = this.world.screen(...g.at), b = this.world.screen(g.at[0] + g.way[0] * 12, g.at[1] + g.way[1] * 12, g.at[2] + g.way[2] * 12);
+        if (a && b) { p.what = 'size'; p.drop = false; p.edge = { edge, room: s.sel.room, face: s.sel.face, area: area.area, px: { x: (b.x - a.x) / 12, y: (b.y - a.y) / 12 }, stamp: Date.now() }; this.pulled = edge; this.see(); }
+      }
       // A handle on a picked cabinet pulls it to another stock size.
       const grip = !t && s.sel?.kind === 'thing' ? (this.world.gripAt(e.clientX, e.clientY, e.pointerType === 'mouse' ? 16 : 26) as Grip | undefined) : undefined, held = grip && s.project.things.find((x) => x.id === (s.sel as { id: string }).id);
       if (grip && held) {
-        const size = thingSize(held, this.world.lookup(held.optionId)), g = gripAt(held, size, grip), a = this.world.screen(...g.at), b = this.world.screen(g.at[0] + g.way[0] * 12, g.at[1] + g.way[1] * 12, g.at[2] + g.way[2] * 12);
-        if (a && b) { p.what = 'size'; p.drop = false; p.pull = { grip, thing: held, size, px: { x: (b.x - a.x) / 12, y: (b.y - a.y) / 12 }, stamp: Date.now() }; }
+        const size = thingSize(held, this.world.lookup(held.optionId)), g = gripAt(held, size, grip, elevOf(s.project, held, size)), a = this.world.screen(...g.at), b = this.world.screen(g.at[0] + g.way[0] * 12, g.at[1] + g.way[1] * 12, g.at[2] + g.way[2] * 12);
+        if (a && b) { p.what = 'size'; p.drop = false; p.pull = { grip, thing: held, size, px: { x: (b.x - a.x) / 12, y: (b.y - a.y) / 12 }, stamp: Date.now() }; this.pulled = grip; this.see(); }
       }
     }
     this.presses.set(e.pointerId, p);
@@ -616,20 +671,35 @@ export class Hands {
     this.presses.delete(e.pointerId);
     if (this.presses.size < 2) this.pinch = undefined;
     this.world.canvas.style.cursor = 'default';
-    if (p.what === 'size') { this.pulling = undefined; this.see(); return; }
+    if (p.what === 'size') { this.pulling = undefined; this.pulled = undefined; this.stopped = undefined; this.see(); return; }
     if (e.type === 'pointercancel') { if (p.drop && S().tool) S().hold(null); return; }
     if (!p.moved) { if (e.button === 2) this.right(p.x, p.y); else this.tap(p.x, p.y, { shiftKey: e.shiftKey, altKey: e.altKey, ctrlKey: e.ctrlKey || e.metaKey, touch: e.pointerType !== 'mouse' }); return; }
     // Let go of something you dragged: it stays if it fits and goes back if it doesn't.
     if (p.drop && S().tool && !this.commit(false, e.altKey)) { const sel: Target | null = p.target ?? null; S().hold(null); this.choose(sel, true); }
   };
 
+  /** Pull the edge of a finish on part of a wall a whole inch at a time, keeping it on the wall. */
+  private pullEdge(p: Press, g: EdgePull) {
+    const len = g.px.x ** 2 + g.px.y ** 2, s = S(), f = faceOf(s.project, g.room, g.face);
+    if (len < 1e-4 || !f) return;
+    const by = ((p.x - p.x0) * g.px.x + (p.y - p.y0) * g.px.y) / len, next = pullArea(f, g.area, g.edge, by), was = s.project.rooms.find((r) => r.id === g.room)?.cover[g.face];
+    if (was && JSON.stringify(was.area) !== JSON.stringify(next)) s.edit((q) => { const c = q.rooms.find((r) => r.id === g.room)?.cover[g.face]; if (c) c.area = next; }, `edge-${g.face}-${g.stamp}`);
+    this.see();
+  }
+
   /** Pull a cabinet's handle as far as the pointer has gone along it, to the nearest stock size. What sits on it stays where it is. */
   private pull(p: Press) {
+    if (p.edge) { this.pullEdge(p, p.edge); return; }
     const g = p.pull!, len = g.px.x ** 2 + g.px.y ** 2;
     if (len < 1e-4) return;
-    const by = ((p.x - p.x0) * g.px.x + (p.y - p.y0) * g.px.y) / len, next = stretch(g.thing, g.size, g.grip, by);
-    this.pulling = g.thing.id;
-    S().edit((q) => ({ ...q, things: q.things.map((x) => (x.id === next.id ? next : x)) }), `pull-${next.id}-${g.stamp}`);
+    const by = ((p.x - p.x0) * g.px.x + (p.y - p.y0) * g.px.y) / len, next = stretch(g.thing, g.size, g.grip, by), s = S();
+    this.pulling = g.thing.id; this.pulled = g.grip;
+    // A size that would run into something isn't taken: it stays at the last one that fit.
+    const was = s.project.things.find((x) => x.id === next.id), trial = { ...s.project, things: s.project.things.map((x) => (x.id === next.id ? next : x)) };
+    const hit = blockedBy(trial, next, this.world.lookup);
+    if (hit) { if (this.stopped !== hit) { this.stopped = hit; s.say(hit); } this.see(); return; }
+    this.stopped = undefined;
+    if (was && JSON.stringify(was) !== JSON.stringify(next)) s.edit(() => trial, `pull-${next.id}-${g.stamp}`);
     this.see();
   }
 
@@ -657,6 +727,19 @@ export class Hands {
   }
 
   /** Use a product: on the selection if it fits there, or else take it in hand. */
+  /**
+   * Take a new cabinet or cupboard in hand, to set down with a click, finished like the others of its kind already in the house:
+   * a cabinet stands on the floor, a cupboard hangs on the wall, and the corner ones are made to go in a corner.
+   */
+  addCabinet(what: Adding) {
+    const s = S(), [category, corner] = ADDING[what], like = s.project.things.find((t) => t.category === category && t.optionId);
+    const d = categoryDef(category), size = corner ? (category === 'Cabinets' ? { w: 36, d: 24, h: 36 } : { w: 24, d: 24, h: 30 }) : { ...d.size! };
+    const thing: Thing = { ...newThing(category, like?.optionId ?? null, newId('t')), size, custom: true, ...(corner ? { corner: true } : {}), ...(like?.topId ? { topId: like.topId } : {}) };
+    this.grip = { x: 0, y: 0, z: 0 };
+    s.select(null);
+    s.hold({ kind: 'thing', thing });
+  }
+
   use(category: string, option: Option | null) {
     const s = S(), kind = categoryDef(category).kind;
     if (kind === 'item') {

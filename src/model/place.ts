@@ -459,3 +459,33 @@ export const walkSolids = (h: House, lookup: Lookup): Solid[] => [
   ...h.things.filter((t) => mountOf(t) === 'floor' && shapeOf(t) !== 'rug').map((t) => thingSolid(h, t, lookup)).filter((s) => s.z0 < 60 && s.z1 - s.z0 > 1 && s.z1 > 9),
 ];
 
+
+/**
+ * The lengths of a room's walls along the floor, from corner to corner, and how high the ceiling is at each corner.
+ * A doorway doesn't break a wall: its length runs on past it.
+ */
+export function roomMeasures(h: House, roomId: string): Measure[] {
+  const out: Measure[] = [], seen = new Set<string>();
+  for (const f of faces(h).filter((q) => q.room === roomId)) {
+    const flat = isFlat(f.wall), s = f.side === '+' ? 1 : -1, at = (c: number, n = 0): [number, number] => (flat ? [c, f.at + s * n] : [f.at + s * n, c]);
+    const strips = [...f.strips].sort((a, b) => a.c0 - b.c0), runs: { c0: number; c1: number }[] = [];
+    for (const st of strips) {
+      const last = runs[runs.length - 1];
+      if (last && st.c0 <= last.c1 + 0.01) last.c1 = Math.max(last.c1, st.c1);
+      else runs.push({ c0: st.c0, c1: st.c1 });
+    }
+    for (const r of runs) {
+      if (r.c1 - r.c0 < 1) continue;
+      const [ax, ay] = at(r.c0, 1), [bx, by] = at(r.c1, 1);
+      out.push({ from: [ax, ay, 0], to: [bx, by, 0], length: r.c1 - r.c0 });
+      // The ceiling just inside the corner: a half wall's own top isn't the ceiling.
+      for (const [c, inward] of [[r.c0, 1], [r.c1, -1]]) {
+        const [x, y] = at(c), key = `${Math.round(x)},${Math.round(y)}`, top = ceilingAt(h, ...at(c + inward, 1)) ?? 0;
+        if (seen.has(key) || !Number.isFinite(top) || top <= 0) continue;
+        seen.add(key);
+        out.push({ from: [x, y, 0], to: [x, y, top], length: top });
+      }
+    }
+  }
+  return out;
+}

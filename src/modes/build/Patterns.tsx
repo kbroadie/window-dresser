@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { categoryIcon } from '../../components/icons';
+import { categoryIcon, type IconName } from '../../components/icons';
 import { OptionThumb } from '../../components/OptionThumb';
 import { Icon } from '../../components/ui';
 import { SAMPLES } from '../../data/samples';
@@ -8,9 +8,11 @@ import { makeLookup } from '../../model/budget';
 import { WALL_AREA } from '../../model/categories';
 import { isOn } from '../../model/libraries';
 import { roomOf } from '../../model/things';
+import { areaCover, faceOf, spanOf } from '../../model/wallArea';
 import type { Option, Project, Target } from '../../model/types';
 import { useStore } from '../../store';
-import type { Part } from './hands';
+import type { Adding, Part } from './hands';
+import { useRig } from './rig';
 
 /** Wood looks, which are veneers on a cabinet. The rest of the cabinet finishes are paint. */
 const WOOD = /veneer|walnut|oak|teak|wood|pine|maple|cherry|birch|hickory|timber|bamboo/i;
@@ -55,16 +57,22 @@ function groupsFor(p: Project, target: Target, part: Part): Group[] {
   return [
     { label: 'Paint', icon: categoryIcon('Wall paint'), picks: finishes(p, ['Wall paint']) },
     { label: 'Wallpaper', icon: categoryIcon('Accent wallpaper'), picks: finishes(p, ['Accent wallpaper']) },
-    ...(thing ? [{ label: 'Veneers', icon: categoryIcon('Base cabinets'), picks: named(finishes(p, ['Base cabinets']), WOOD) }] : []),
+    ...(thing ? [{ label: 'Veneers', icon: categoryIcon('Cabinets'), picks: named(finishes(p, ['Cabinets']), WOOD) }] : []),
     { label: 'Tiles', icon: categoryIcon('Wall tile'), picks: finishes(p, ['Wall tile', 'Backsplash']) },
   ];
 }
 
 const close = () => useStore.setState({ patterns: null });
 
+const ADDS: { what: Adding; label: string; icon: IconName }[] = [
+  { what: 'cabinet', label: 'Add a cabinet', icon: 'baseCabinet' }, { what: 'cornerCabinet', label: 'Add a blind corner cabinet', icon: 'cornerCabinet' },
+  { what: 'tall', label: 'Add a tall cabinet', icon: 'tallCabinet' }, { what: 'cupboard', label: 'Add a cupboard', icon: 'upperCabinet' },
+  { what: 'cornerCupboard', label: 'Add a corner cupboard', icon: 'cornerCupboard' },
+];
+
 /** Finishes for whatever was right-clicked, where it was clicked. */
 export function Patterns() {
-  const at = useStore((s) => s.patterns), project = useStore((s) => s.project);
+  const at = useStore((s) => s.patterns), project = useStore((s) => s.project), rig = useRig();
   useStore((s) => s.off);
   const box = useRef<HTMLDivElement>(null), [spot, setSpot] = useState<{ left: number; top: number }>();
   const target = at?.target, thing = target?.kind === 'thing' ? project.things.find((t) => t.id === target.id) : undefined;
@@ -96,13 +104,29 @@ export function Patterns() {
       // Paint goes on every wall in the room, and the rest on the one wall. Cabinets and counters change all through the room, to match.
       const scope: Scope = target.kind === 'wall' ? (x.category === 'Wall paint' ? 'room' : 'one') : target.kind === 'thing' ? 'room' : 'one';
       const next = put(project, target, scope, x.category, x.option.id);
+      // Wallpaper and tile lie over the paint, on as much of the wall as they had, or all of it, and can be pulled smaller from their edges.
+      if (next && target.kind === 'wall' && x.category !== 'Wall paint') {
+        const room = next.rooms.find((r) => r.id === target.room), c = room?.cover[target.face], f = faceOf(next, target.room, target.face);
+        if (room && c?.optionId && f) room.cover[target.face] = { ...c, area: areaCover(project.rooms.find((r) => r.id === target.room), target.face)?.area ?? spanOf(f) };
+        useStore.getState().select(target);
+      }
       if (next) edit(() => next);
     }
     close();
   };
+  // On a wall or a floor, cabinets and cupboards can be added, to set down where you click.
+  const adds = !thing && (part === 'wall' || part === 'floor') && (target.kind === 'wall' || target.kind === 'floor');
   const name = part === 'floor' ? 'the floor' : part === 'top' ? 'the counter' : thing ? (thing.name ?? thing.category).toLowerCase() : 'the wall';
   return (
     <div className="hud patterns" ref={box} role="dialog" aria-label={`Finish for ${name}`} style={spot ?? { left: at.x, top: at.y, visibility: 'hidden' }} onContextMenu={(e) => e.preventDefault()}>
+      {adds && (
+        <section aria-label="Add">
+          <h3 title="Add"><Icon name="plus" size={18} /></h3>
+          <div className="patterns-grid">
+            {ADDS.map((a) => <button key={a.what} type="button" className="patterns-add" title={a.label} aria-label={a.label} onClick={() => { close(); rig?.hands.addCabinet(a.what); }}><Icon name={a.icon} size={26} /></button>)}
+          </div>
+        </section>
+      )}
       {groups.length ? groups.map((g) => (
         <section key={g.label} aria-label={g.label}>
           <h3 title={g.label}><Icon name={g.icon} size={18} /></h3>

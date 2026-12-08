@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import { lightness, shade } from '../model/color';
 import { shapeOf, tierGap } from '../model/things';
-import { boxesIn, FILLER } from '../model/stock';
+import { boxesIn } from '../model/stock';
+
+/** A box narrower than any cabinet, in a project from before fillers were taken out, is drawn as a plain panel. */
+const FILLER = 6;
 import type { Lookup, Option, Shape, Textures, Thing } from '../model/types';
 import { Kit, type Hole } from './kit';
 import type { Files } from './files';
@@ -409,11 +412,31 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
       break;
     }
     case 'hood': {
-      const m = option ? metal() : flat(color, 0.4);
-      // Built into a cabinet, only a plain panel shows, with the filters under it.
-      if (h < 12) k.box(m, w, h, d, 0, 0, d / 2);
-      else k.box(m, w, 2, d, 0, 0, d / 2).box(m, Math.min(12, w * 0.4), h - 2, Math.min(11, d * 0.6), 0, 2, Math.min(11, d * 0.6) / 2).box(m, w * 0.7, 2.4, d * 0.78, 0, 2, d * 0.39).box(m, w * 0.52, 2, d * 0.66, 0, 4.4, d * 0.33);
-      k.box(dark, w - 3, 0.1, d - 3, 0, -0.05, d / 2);
+      const m = option ? metal() : flat(color, 0.4), mesh = flat('hsl(210, 4%, 62%)', 0.55, 0.3), lamp = mats.glow();
+      if (h < 12) {
+        // Under a cupboard: a low lip along the front with its push buttons, and a visor that slopes back up to the cupboard.
+        const lip = Math.min(1.8, h * 0.3), back = Math.min(2.2, d * 0.12), side = new THREE.Shape([[0, 0], [d, 0], [d, lip], [d - back, h], [0, h]].map(([a, b]) => new THREE.Vector2(a, b)));
+        k.add(m, new THREE.ExtrudeGeometry(side, { depth: w, bevelEnabled: false }).rotateY(-Math.PI / 2).translate(w / 2, 0, 0));
+        for (let i = 0; i < 4; i++) k.box(dark, 0.8, 0.55, 0.12, w / 2 - 3 - i * 1.4, lip / 2 - 0.27, d + 0.05);
+        k.box(dark, 0.5, 0.18, 0.1, w / 2 - 9, lip / 2 - 0.09, d + 0.04);
+      } else {
+        // On the wall: a band along the bottom, a canopy that narrows up to the flue, and the flue up to the top, all against the wall.
+        const band = 2.5, cw = Math.min(12, w * 0.4), cd = Math.min(10, d * 0.55), rise = Math.min(9, Math.max(3, h - band - 6)), y0 = band, y1 = band + rise;
+        k.box(m, w, band, d, 0, 0, d / 2);
+        const at = [[-w / 2, y0, 0], [w / 2, y0, 0], [w / 2, y0, d], [-w / 2, y0, d], [-cw / 2, y1, 0], [cw / 2, y1, 0], [cw / 2, y1, cd], [-cw / 2, y1, cd]];
+        const quads = [[3, 2, 6, 7], [1, 5, 6, 2], [0, 3, 7, 4], [4, 7, 6, 5]], pos: number[] = [];
+        for (const [a, b, c, e] of quads) for (const i of [a, b, c, a, c, e]) pos.push(...at[i]);
+        const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        g.computeVertexNormals();
+        k.add(m, g).box(m, cw, h - y1, cd, 0, y1, cd / 2);
+        for (let i = 0; i < 4; i++) k.box(dark, 0.8, 0.55, 0.12, w / 2 - 3 - i * 1.4, band / 2 - 0.27, d + 0.05);
+      }
+      // Two steel mesh filters underneath with a seam between, and a light at each end of the front.
+      const fw = (w - 5) / 2, fd = Math.max(2, d - 6);
+      for (const s of [-1, 1]) {
+        k.box(mesh, fw, 0.12, fd, s * (fw / 2 + 0.5), -0.1, 2.5 + fd / 2);
+        k.add(lamp, new THREE.CylinderGeometry(1.1, 1.1, 0.12, 20).translate(s * (w / 2 - 4), -0.08, d - 2));
+      }
       break;
     }
     case 'dishwasher': {

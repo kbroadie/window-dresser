@@ -12,6 +12,7 @@ import { blockedBy, fitIssues, flipThing, measures, measuresIn, movedTo, moveWal
 import { ceilingAt, faces, facesOf, isFlat, middleOf, opensHow, roomAt, shapeArea, wallEnds, wallLine } from './structure';
 import { middle, roomOf, skylights, thingSize, thingSolid } from './things';
 import type { Project } from './types';
+import { isCabinet, isReal, isStocked } from './stock';
 
 /** The house with what is planned for the primary bath in it. */
 const start = () => { const p = withCombo(defaultProject(), plannedLook()); return { p, lookup: makeLookup(p.catalog), at: (id: string, q: Project = p) => q.things.find((t) => t.id === id)!, room: (id: string, q: Project = p) => q.rooms.find((r) => r.id === id)! }; };
@@ -277,22 +278,23 @@ describe('the remodel', () => {
     expect(before.things).toEqual(fresh.things);
   });
 
-  it('opens up the kitchen corner, builds the hood into a taller cabinet, and keeps the entry cabinet for later', () => {
+  it('opens up the kitchen corner, hangs the hood under a short cabinet, and keeps the entry cabinet for later', () => {
     const p = withRemodel(defaultProject()), at = (id: string) => p.things.find((t) => t.id === id);
     for (const id of ['microwave', 'upper-corner', 'entry-cabinet', 'kitchen-stool-1']) expect(at(id)).toBeUndefined();
-    // The wall cabinets start 18 in. over the counter, on a shelf that runs on to the corner. Over the gas range the hood is 30 in. up, built into the cabinet's bottom. The tile comes up to them.
-    expect([at('upper-1')!.elev, at('upper-2')!.elev, at('upper-1')!.elev + at('upper-1')!.size.h, at('upper-2')!.elev + at('upper-2')!.size.h]).toEqual([66, 54, 84, 84]);
+    // The wall cabinets start 18 in. over the counter, on a shelf that runs on to the corner. Over the gas range the hood is 30 in. up, under a 12 in. cabinet. The tile comes up to them.
+    expect([at('upper-1')!.elev, at('upper-2')!.elev, at('upper-1')!.elev + at('upper-1')!.size.h, at('upper-2')!.elev + at('upper-2')!.size.h]).toEqual([72, 54, 84, 84]);
     const low = at('kitchen-shelf-1')!;
     expect([low.elev + low.size.h, low.x - low.size.w / 2, low.x + low.size.w / 2, low.size.d]).toEqual([54, at('upper-2')!.x - at('upper-2')!.size.w / 2, 392.5, at('upper-2')!.size.d]);
     const hood = at('kitchen-hood')!;
-    expect([hood.elev - at('range')!.size.h, hood.elev]).toEqual([30, at('upper-1')!.elev]);
+    expect([hood.elev - at('range')!.size.h, hood.elev + hood.size.h, hood.size.w, hood.size.d]).toEqual([30, at('upper-1')!.elev, 30, 20]);
     expect(['kitchen-splash-1', 'kitchen-splash-2', 'kitchen-splash-4'].map((id) => at(id)!.elev + at(id)!.size.h)).toEqual([low.elev, low.elev, hood.elev]);
     // The end of the half wall beside the dishwasher is faced in the cabinets' veneer, from the floor up to the counter over it.
     const end = at(KITCHEN_MARK)!, cap = at('counter-over-wall')!, bar = p.walls.find((w) => w.id === 'bar-end')!;
     expect([end.x, end.y, end.rot, end.size.w, end.elev, end.size.h, end.optionId]).toEqual([Math.min(bar.a[0], bar.b[0]), bar.a[1], 90, bar.t, 0, cap.elev, at('base-2')!.optionId]);
-    // The gas range comes out only as far as the counter, with a black cooktop over the steel oven.
+    // A real 30 in. gas range, with a black cooktop over the steel oven, right against the blind corner cabinet, which runs to the corner.
     const range = at('range')!, base = at('base-1')!;
-    expect([range.y + range.size.d, SAMPLES.find((o) => o.id === range.optionId)?.name]).toEqual([base.y + base.size.d, 'Brushed stainless gas range, black cooktop']);
+    expect([range.size, SAMPLES.find((o) => o.id === range.optionId)?.name]).toEqual([{ w: 30, d: 27, h: 36 }, 'Brushed stainless gas range, black cooktop']);
+    expect([range.x + 15, base.x - 18, base.x + 18, base.size.w]).toEqual([base.x - 18, range.x + 15, 392.5, 36]);
     // A lip of counter stands at the wall on the sink side too, as far as the wall goes.
     const lip = at('kitchen-side-lip')!;
     expect([lip.x, lip.y - lip.size.w / 2, lip.y + lip.size.w / 2, lip.elev, lip.size.h, lip.topId]).toEqual([392.5, 184.75, 235.5, 36, 3.5, at('base-1')!.topId]);
@@ -311,13 +313,15 @@ describe('the remodel', () => {
     const side = at('family-side-cabinets')!, over = at('counter-over-half-wall')!, washer = at('dishwasher')!;
     expect([side.x, side.x + side.size.d]).toEqual([395.25 + 5.5 / 2, 411]);
     expect(washer.x).toBeLessThanOrEqual(392.5);
-    expect([over.x, over.x + over.size.d, over.elev + over.size.h, over.y, over.size.w, !!over.topId]).toEqual([392.5, side.x, 36, side.y, side.size.w, true]);
+    expect([over.x, over.x + over.size.d, over.elev + over.size.h, !!over.topId]).toEqual([392.5, side.x, 36, true]);
+    // It covers the 30 and 27 in. cabinets under it, and the gap past them at the end of the wall.
+    expect([side.boxes, side.y - side.size.w / 2, over.y - over.size.w / 2, over.y + over.size.w / 2 - (side.y + side.size.w / 2)]).toEqual([[30, 27], over.y - over.size.w / 2, 235.5, 1.75]);
     // Past the end of that wall, two more hang over the counter at the heights of the upper two, from the kitchen face of the wall out past the family room side, to the counter's end.
-    const hung = [2, 3].map((n) => at(`kitchen-hanging-shelf-${n}`)!), counter = at('family-side-cabinets')!;
+    const hung = [2, 3].map((n) => at(`kitchen-hanging-shelf-${n}`)!);
     expect(at('kitchen-hanging-shelf-1')).toBeUndefined();
     expect(hung.map((t) => ceilingAt(p, t.x + t.size.d / 2, t.y)! - t.size.h)).toEqual([(54 + 84 - 1.25) / 2, at('kitchen-shelf-3')!.elev]);
     for (const t of hung) {
-      expect([t.x, t.x + t.size.d, t.y - t.size.w / 2, t.y + t.size.w / 2]).toEqual([392.5, 404.5, 235.5, counter.y + counter.size.w / 2]);
+      expect([t.x, t.x + t.size.d, t.y - t.size.w / 2, t.y + t.size.w / 2]).toEqual([392.5, 404.5, 235.5, over.y + over.size.w / 2]);
       expect(t.x + t.size.d).toBeGreaterThan(395.25 + 5.5 / 2);
     }
     expect(SAMPLES.find((o) => o.id === at('sink')!.optionId)?.form).toBe('single');
@@ -326,34 +330,36 @@ describe('the remodel', () => {
     expect([more.x - more.size.w / 2, more.x + more.size.w / 2, more.y, more.elev, more.size.h, more.optionId]).toEqual([at('upper-2')!.x + at('upper-2')!.size.w / 2, 392.5, 184.75, 54, 30, at('upper-2')!.optionId]);
     expect(more.elev + more.size.h).toBeLessThan(vent.elev);
     expect(p.catalog.find((o) => o.id === ENTRY_CABINET.id)?.sizeIn).toEqual({ w: 63, h: 36 });
-    // A coffee station takes the pantry's place: a counter on a floor cabinet out to the end of the furnace closet wall, in line with the fridge door, and a wall cabinet like the others, with tile between.
+    // A coffee station takes the pantry's place: a counter on a floor cabinet out to the end of the furnace closet wall, beside the house's own fridge, and a wall cabinet like the others, with tile between.
     const coffee = at('coffee-station')!, above = at('coffee-cabinet')!, fridge = at('fridge')!;
     expect(at('pantry')).toBeUndefined();
-    expect([coffee.x + coffee.size.d, fridge.x + fridge.size.d, coffee.size.h, !!coffee.topId]).toEqual([301.5, 301.5, 36, true]);
+    expect([coffee.x + coffee.size.d, fridge.size, coffee.size.h, !!coffee.topId]).toEqual([301.5, { w: 33, d: 30, h: 67 }, 36, true]);
     expect([above.elev, above.elev + above.size.h, above.size.d, above.optionId]).toEqual([54, 84, 12, at('upper-1')!.optionId]);
-    // Wall cabinets run from wall to wall over the coffee station and the fridge, which is low enough to fit under them.
+    // A 24 in. wall cabinet over the coffee station, and a 33 in. one, 15 in. tall, over the fridge.
     const fridgeTop = at('fridge-cabinet')!;
-    expect([above.y - above.size.w / 2, above.y + above.size.w / 2, fridgeTop.y - fridgeTop.size.w / 2, fridgeTop.y + fridgeTop.size.w / 2]).toEqual([224.75, 251.25, 251.25, 284.5]);
-    expect([fridgeTop.elev, fridgeTop.elev + fridgeTop.size.h, fridgeTop.size.d, fridgeTop.optionId]).toEqual([66, 84, above.size.d, above.optionId]);
+    expect([above.y - above.size.w / 2, above.y + above.size.w / 2, fridgeTop.y - fridgeTop.size.w / 2, fridgeTop.y + fridgeTop.size.w / 2]).toEqual([227.25, 251.25, 251.5, 284.5]);
+    expect([fridgeTop.elev, fridgeTop.elev + fridgeTop.size.h, fridgeTop.size.d, fridgeTop.optionId]).toEqual([69, 84, above.size.d, above.optionId]);
     expect(fridge.size.h).toBeLessThan(fridgeTop.elev);
     expect([at('kitchen-splash-3')!.elev, at('kitchen-splash-3')!.elev + at('kitchen-splash-3')!.size.h]).toEqual([36, 54]);
     // A pendant takes the fan's place, the hanging shelves are a foot apart, and the backsplash reaches the hood, the cabinet and the lower shelf.
     expect(at('kitchen-fan')).toBeUndefined();
-    // Every cabinet is made of boxes a home center stocks, 3 in. steps in width, with fillers to close the gaps: 34 1/2 in. tall under a counter and 24 in. deep,
-    // or wall cabinets 12 in. deep. The shallow ones on the family room side are 30 in. wall cabinets on a toe kick.
-    const WIDE = [9, 12, 15, 18, 21, 24, 27, 30, 33, 36], TALL = [12, 15, 18, 24, 30, 36, 42];
-    const cabinets = p.things.filter((t) => (t.category === 'Base cabinets' || t.category === 'Upper cabinets'));
-    expect(cabinets.map((t) => t.id).sort()).toEqual(['base-1', 'base-2', 'coffee-cabinet', 'coffee-station', 'corner-cabinet', 'family-side-cabinets', 'fridge-cabinet', 'upper-1', 'upper-2']);
-    for (const t of cabinets) {
-      const boxes = t.boxes ?? [t.size.w];
-      expect(boxes.reduce((a, b) => a + b, 0)).toBeCloseTo(t.size.w, 5);
-      for (const w of boxes) if (w >= 6) expect(WIDE).toContain(w);
-      for (const w of boxes) if (w < 6) expect(w).toBeLessThanOrEqual(3.25);
-      if (t.category === 'Upper cabinets') expect([t.size.d, TALL.includes(t.size.h)]).toEqual([12, true]);
-      else if (t.id === 'family-side-cabinets') expect([t.deep, t.size.h - 1.5 - 4.5]).toEqual([12, 30]);
-      else expect([t.deep ?? t.size.d, t.size.h - 1.5]).toEqual([24, 34.5]);
+    // Every cabinet, appliance and fixture to be bought is a size it is really sold in, width, depth and height together, and cabinets are whole boxes with no fillers.
+    // What is in the house today, as measured, stays as it is.
+    const lookup = makeLookup(p.catalog), stocked = p.things.filter((t) => isStocked(t) && (t.custom || t.optionId));
+    expect(stocked.filter((t) => isCabinet(t)).map((t) => t.id).sort()).toEqual(['base-1', 'base-2', 'coffee-cabinet', 'coffee-station', 'corner-cabinet', 'family-side-cabinets', 'fridge-cabinet', 'upper-1', 'upper-2']);
+    for (const t of stocked) {
+      const size = thingSize(t, lookup(t.optionId));
+      expect(isReal(t, size), t.id).toBe(true);
+      if (isCabinet(t)) expect(Math.min(...(t.boxes ?? [size.w])), t.id).toBeGreaterThanOrEqual(9);
     }
-    expect(at('base-2')!.boxes).toEqual([2, 18, 36, 24]);
+    // So is every product offered for one.
+    for (const o of SAMPLES) {
+      const t = { id: o.id, category: o.category, optionId: o.id, x: 0, y: 0, rot: 0, elev: 0, size: { w: 0, d: 0, h: 0 } };
+      if (isStocked(t)) expect(isReal(t, thingSize(t, o)), o.name).toBe(true);
+    }
+    // And nothing runs into anything else.
+    expect(fitIssues(p, p.things, lookup)).toEqual([]);
+    expect(at('base-2')!.boxes).toEqual([18, 36, 24]);
     expect(at('base-2')!.boxes!.at(-1)).toBe(washer.size.w);
     expect(at('kitchen-pendant')?.category).toBe('Ceiling light');
     // A project with an earlier kitchen gets the latest once, with the stools gone and the cabinet kept only once.

@@ -109,7 +109,12 @@ export interface Cover {
   turned?: boolean;
   /** Second square tile for a checkerboard. */
   altOptionId?: string;
+  /** On one wall, the part it covers, over the paint on the rest of the walls. Without it, the whole wall. */
+  area?: Area;
 }
+
+/** Part of a wall: from c0 to c1 along it, as an x or y on the plan, and from b up to t. */
+export interface Area { c0: number; c1: number; b: number; t: number }
 
 export type Mount = 'floor' | 'wall' | 'ceiling' | 'top';
 

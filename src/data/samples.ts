@@ -3,8 +3,16 @@ import type { GenTexture, Option } from '../model/types';
 
 /** Furniture, fixtures, doors and the floors and tile most people are choosing, to try before you have found a real product. They are always in Build, never in the catalog, and have no price. */
 
+/** Kinds and samples that were called something else when they got their ids, so saved projects still find them. */
+const WAS_CALLED: Record<string, string> = { Cabinets: 'Base cabinets', Cupboards: 'Upper cabinets' };
+const WAS_NAMED: Record<string, string> = {
+  'Walnut cabinets': 'Walnut base cabinets', 'Sage cabinets': 'Sage base cabinets', 'White cabinets': 'White base cabinets',
+  'Walnut cupboards': 'Walnut upper cabinets', 'Sage cupboards': 'Sage upper cabinets', 'White cupboards': 'White upper cabinets',
+  'Honey veneer slab cupboards, no handles': 'Honey veneer slab upper cabinets, no handles', 'Walnut slab cupboards, no handles': 'Walnut slab upper cabinets, no handles',
+};
+
 /** How a built-in sample is known, from its kind and name. */
-export const sampleId = (category: string, name: string) => `sample-${category}-${name}`.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+export const sampleId = (category: string, name: string) => `sample-${WAS_CALLED[category] ?? category}-${WAS_NAMED[name] ?? name}`.toLowerCase().replace(/[^a-z0-9]+/g, '-');
 
 const sample = (category: string, name: string, swatch: string, more: Partial<Option> = {}): Option => ({
   id: sampleId(category, name),
@@ -49,9 +57,9 @@ export const SAMPLES: Option[] = [
   sized('Sconces', 'Globe sconce', BRASS, 6, 7, 9), sized('Exhaust fan', 'White fan', 'hsl(0, 0%, 98%)', 13, 13, 2),
   sized('Towel bar', 'Chrome towel bar', STEEL, 18, 3, 2), sized('Towel bar', 'Brass towel bar', BRASS, 24, 3, 2), sized('Toilet paper holder', 'Chrome holder', STEEL, 6.5, 3, 6), sized('Toilet paper holder', 'Brass holder', BRASS, 6.5, 3, 6), sized('Air vent', 'White vent', 'hsl(0, 0%, 97%)', 11.5, 0.6, 8), sized('Light switch', 'White switch', 'hsl(0, 0%, 97%)', 2.75, 0.3, 4.5), sized('Light switch', 'White double switch', 'hsl(0, 0%, 97%)', 4.5, 0.3, 4.5), sized('Power outlet', 'White outlet', 'hsl(0, 0%, 97%)', 2.75, 0.3, 4.5), sized('Evaporative cooler', 'White cooler', 'hsl(0, 0%, 97%)', 22, 2, 15), sized('Heat lamp', 'Chrome heat lamp', STEEL, 8, 8, 2),
   sized('Ceiling light', 'Globe pendant', BRASS, 14, 14, 20), sized('Ceiling light', 'Flush light', WHITE, 14, 14, 5), sized('Ceiling light', 'Saucer pendant', 'hsl(44, 40%, 92%)', 24, 24, 24), sized('Ceiling fan', 'Walnut fan', WALNUT, 52, 52, 14), sized('Ceiling fan', 'White fan', WHITE, 48, 48, 12),
-  sized('Base cabinets', 'Walnut base cabinets', WALNUT, 36, 24, 36, walnut), sized('Base cabinets', 'Sage base cabinets', 'hsl(108, 13%, 56%)', 36, 24, 36), sized('Base cabinets', 'White base cabinets', WHITE, 36, 24, 36),
-  sized('Base cabinets', 'Natural oak cabinets', OAK, 36, 24, 36, oak), sized('Base cabinets', 'Navy cabinets', 'hsl(215, 32%, 26%)', 36, 24, 36), sized('Base cabinets', 'Black cabinets', BLACK, 36, 24, 36),
-  sized('Base cabinets', 'Greige cabinets', 'hsl(35, 10%, 66%)', 36, 24, 36), sized('Base cabinets', 'Olive cabinets', 'hsl(70, 16%, 36%)', 36, 24, 36), sized('Base cabinets', 'Teak cabinets', TEAK, 36, 24, 36, teak),
+  sized('Cabinets', 'Walnut cabinets', WALNUT, 36, 24, 36, walnut), sized('Cabinets', 'Sage cabinets', 'hsl(108, 13%, 56%)', 36, 24, 36), sized('Cabinets', 'White cabinets', WHITE, 36, 24, 36),
+  sized('Cabinets', 'Natural oak cabinets', OAK, 36, 24, 36, oak), sized('Cabinets', 'Navy cabinets', 'hsl(215, 32%, 26%)', 36, 24, 36), sized('Cabinets', 'Black cabinets', BLACK, 36, 24, 36),
+  sized('Cabinets', 'Greige cabinets', 'hsl(35, 10%, 66%)', 36, 24, 36), sized('Cabinets', 'Olive cabinets', 'hsl(70, 16%, 36%)', 36, 24, 36), sized('Cabinets', 'Teak cabinets', TEAK, 36, 24, 36, teak),
 
   // Counters people are choosing most now, as slabs. Stone varies slab to slab, so these are only a start.
   top('White quartz', 'hsl(45, 12%, 95%)', gen('plaster', 48, 6, 'hsl(45, 12%, 96%)', 'hsl(42, 10%, 91%)')),
@@ -65,13 +73,13 @@ export const SAMPLES: Option[] = [
   top('Oak butcher block', OAK, gen('grain', 96, 1.75, OAK, 'hsl(31, 40%, 50%)')),
   top('Walnut butcher block', WALNUT, gen('grain', 96, 1.75, WALNUT, 'hsl(20, 42%, 19%)')),
   top('White laminate', 'hsl(45, 10%, 93%)'),
-  sized('Upper cabinets', 'Walnut upper cabinets', WALNUT, 36, 12, 30, walnut), sized('Upper cabinets', 'Sage upper cabinets', 'hsl(108, 13%, 56%)', 36, 12, 30), sized('Upper cabinets', 'White upper cabinets', WHITE, 36, 12, 30),
+  sized('Cupboards', 'Walnut cupboards', WALNUT, 36, 12, 30, walnut), sized('Cupboards', 'Sage cupboards', 'hsl(108, 13%, 56%)', 36, 12, 30), sized('Cupboards', 'White cupboards', WHITE, 36, 12, 30),
   sized('Tall cabinet', 'Walnut tall cabinet', WALNUT, 24, 24, 84, walnut), sized('Tall cabinet', 'Sage tall cabinet', 'hsl(108, 13%, 56%)', 24, 24, 84), sized('Tall cabinet', 'White tall cabinet', WHITE, 24, 24, 84),
-  sized('Refrigerator', 'Steel fridge', STEEL, 33, 30, 67), sized('Refrigerator', 'Mint fridge', 'hsl(160, 30%, 74%)', 30, 28, 66), sized('Range', 'Steel range', STEEL, 30, 26, 36), sized('Range', 'White range', WHITE, 30, 26, 36), sized('Range hood', 'Steel hood', STEEL, 30, 18, 20),
-  sized('Range', 'Steel gas range', STEEL, 30, 27, 36), sized('Kitchen sink', 'Steel single-bowl sink', STEEL, 33, 21, 9, { form: 'single' }), sized('Range hood', 'Steel insert built into a cabinet', STEEL, 30, 12, 4),
+  sized('Refrigerator', 'Steel fridge', STEEL, 33, 30, 67), sized('Refrigerator', 'Mint fridge', 'hsl(160, 30%, 74%)', 30, 29, 66), sized('Range', 'Steel range', STEEL, 30, 26, 36), sized('Range', 'White range', WHITE, 30, 26, 36), sized('Range hood', 'Steel hood', STEEL, 30, 20, 30),
+  sized('Range', 'Steel gas range', STEEL, 30, 27, 36), sized('Kitchen sink', 'Steel single-bowl sink', STEEL, 33, 21, 9, { form: 'single' }),
   sized('Dishwasher', 'Steel dishwasher', STEEL, 24, 24, 34),
-  sized('Refrigerator', 'Brushed stainless fridge', BRUSHED, 33, 30, 67), sized('Range', 'Brushed stainless gas range', BRUSHED, 30, 27, 36), sized('Range', 'Brushed stainless gas range, black cooktop', BRUSHED, 30, 24, 36), sized('Dishwasher', 'Brushed stainless dishwasher', BRUSHED, 24, 24, 34),
-  sized('Range hood', 'Brushed stainless insert built into a cabinet', BRUSHED, 30, 12, 4), sized('Kitchen sink', 'Brushed stainless single-bowl sink', BRUSHED, 33, 21, 9, { form: 'single' }), sized('Kitchen sink', 'Steel sink', STEEL, 30, 21, 9), sized('Kitchen sink', 'White sink', WHITE, 30, 21, 9), sized('Washer', 'White washer', WHITE, 27, 30, 39), sized('Dryer', 'White dryer', WHITE, 27, 30, 39),
+  sized('Refrigerator', 'Brushed stainless fridge', BRUSHED, 33, 30, 67), sized('Range', 'Brushed stainless gas range', BRUSHED, 30, 27, 36), sized('Range', 'Brushed stainless gas range, black cooktop', BRUSHED, 30, 27, 36), sized('Dishwasher', 'Brushed stainless dishwasher', BRUSHED, 24, 24, 34),
+  sized('Range hood', 'Brushed stainless hood under a cabinet', BRUSHED, 30, 20, 6), sized('Kitchen sink', 'Brushed stainless single-bowl sink', BRUSHED, 33, 21, 9, { form: 'single' }), sized('Kitchen sink', 'Steel sink', STEEL, 30, 21, 9), sized('Kitchen sink', 'White sink', WHITE, 30, 21, 9), sized('Washer', 'White washer', WHITE, 27, 30, 39), sized('Dryer', 'White dryer', WHITE, 27, 30, 39),
 
   sample('Interior door', 'White door', 'hsl(45, 16%, 95%)'), sample('Interior door', 'Walnut door', WALNUT, walnut), sample('Interior door', 'Teal door', 'hsl(184, 38%, 34%)'), sample('Interior door', 'Orange door', 'hsl(18, 66%, 50%)'), sample('Interior door', 'Yellow door', 'hsl(44, 76%, 56%)'),
   sample('Closet door', 'White closet door', 'hsl(45, 16%, 95%)'), sample('Closet door', 'Walnut closet door', WALNUT, walnut), sample('Closet door', 'Cane closet door', OAK, { gen: gen('cane', 4, 1, 'hsl(36, 52%, 68%)', 'hsl(33, 42%, 46%)') }),
@@ -106,10 +114,10 @@ export const SAMPLES: Option[] = [
   tile('Pink square tile, 4 x 4 in.', 'hsl(350, 40%, 84%)', 4, 4, undefined, 'Wall tile'),
 
   // A warm, mid-century kitchen and living room: walnut slab cabinets without handles, a dark speckled counter, small white mosaic tile, golden timber floors and oak shelves hung from the ceiling.
-  sized('Base cabinets', 'Walnut slab cabinets, no handles', WALNUT, 36, 24, 36, { ...walnut, form: 'slab' }), sized('Base cabinets', 'Oak slab cabinets, no handles', OAK, 36, 24, 36, { ...oak, form: 'slab' }),
-  sized('Base cabinets', 'Honey veneer slab cabinets, no handles', HONEY, 36, 24, 36, { ...honey, form: 'slab' }), sized('Upper cabinets', 'Honey veneer slab upper cabinets, no handles', HONEY, 36, 12, 30, { ...honey, form: 'slab' }),
+  sized('Cabinets', 'Walnut slab cabinets, no handles', WALNUT, 36, 24, 36, { ...walnut, form: 'slab' }), sized('Cabinets', 'Oak slab cabinets, no handles', OAK, 36, 24, 36, { ...oak, form: 'slab' }),
+  sized('Cabinets', 'Honey veneer slab cabinets, no handles', HONEY, 36, 24, 36, { ...honey, form: 'slab' }), sized('Cupboards', 'Honey veneer slab cupboards, no handles', HONEY, 36, 12, 30, { ...honey, form: 'slab' }),
   sized('Tall cabinet', 'Honey veneer slab pantry, no handles', HONEY, 24, 24, 84, { ...honey, form: 'slab' }),
-  sized('Upper cabinets', 'Walnut slab upper cabinets, no handles', WALNUT, 36, 12, 30, { ...walnut, form: 'slab' }), sized('Tall cabinet', 'Walnut slab pantry, no handles', WALNUT, 24, 24, 84, { ...walnut, form: 'slab' }),
+  sized('Cupboards', 'Walnut slab cupboards, no handles', WALNUT, 36, 12, 30, { ...walnut, form: 'slab' }), sized('Tall cabinet', 'Walnut slab pantry, no handles', WALNUT, 24, 24, 84, { ...walnut, form: 'slab' }),
   top('Charcoal speckled quartz', 'hsl(30, 4%, 21%)', gen('terrazzo', 24, 0.12, 'hsl(30, 4%, 20%)', 'hsl(36, 12%, 56%)', 'hsl(30, 5%, 33%)', 'hsl(40, 18%, 74%)')),
   top('Dark terrazzo', 'hsl(25, 6%, 26%)', gen('terrazzo', 24, 0.6, 'hsl(25, 6%, 25%)', 'hsl(30, 14%, 62%)', 'hsl(18, 30%, 42%)', 'hsl(40, 10%, 82%)')),
   top('Charcoal concrete', 'hsl(210, 3%, 34%)', gen('limestone', 48, 6, 'hsl(210, 3%, 35%)', 'hsl(210, 3%, 27%)')),

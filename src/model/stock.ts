@@ -1,94 +1,205 @@
-import { alongOf, frontOf, middle, shapeOf } from './things';
+import { alongOf, frontOf, middle, mountOf, shapeOf } from './things';
 import type { Shape, Thing } from './types';
+
+/** A size something is really sold in, in inches: width, depth, height, and what kind it is when that matters. */
+export interface Fit { w: number; d: number; h: number; kind?: string; /** Made for a corner. */ corner?: true }
+type Size = { w: number; d: number; h: number };
 
 /** Every 3 in. from one width to another. */
 const steps = (from: number, to: number) => Array.from({ length: (to - from) / 3 + 1 }, (_, i) => from + i * 3);
+/** Each width at each height, at one depth. */
+const grid = (ws: number[], d: number, hs: number[], kind?: string): Fit[] => hs.flatMap((h) => ws.map((w) => ({ w, d, h, ...(kind ? { kind } : {}) })));
+const sizes = (kind: string, ...list: [number, number, number][]): Fit[] => list.map(([w, d, h]) => ({ w, d, h, kind }));
+const corners = (list: Fit[], kind: string): Fit[] => list.map((f) => ({ ...f, kind, corner: true }));
 
 /**
- * Cabinet sizes a home center keeps on the shelf, in inches. Floor cabinets are 34 1/2 in. boxes under a 1 1/2 in. counter, 24 in. deep.
- * Wall cabinets are 12 in. deep, or 24 in. over a fridge. Pantry cabinets are 84, 90 or 96 in. tall.
+ * The sizes each kind of cabinet and appliance is really sold in, as whole sets of width, depth and height, never one alone,
+ * so a size here can always be bought. Cabinets are what a home center keeps on the shelf. Appliances are the usual sizes
+ * a store lists them by, to the nearest inch, deep to the face of the door without its handle: a model can be up to about
+ * half an inch off, so check its own sheet before ordering.
  */
-export const STOCK: Partial<Record<Shape, { w: number[]; h: number[]; d: number[] }>> = {
-  cabinetBase: { w: steps(9, 36), h: [36], d: [24] },
-  cabinetUpper: { w: steps(9, 36), h: [12, 15, 18, 24, 30, 36, 42], d: [12, 24] },
-  cabinetTall: { w: [18, 24, 30, 33, 36], h: [84, 90, 96], d: [12, 24] },
+export const STOCK: Partial<Record<Shape, Fit[]>> = {
+  // Floor cabinets are 34 1/2 in. boxes, 24 in. deep, under a 1 1/2 in. counter. A 12 in. deep one is a 30 in. wall cabinet on a 4 1/2 in. toe kick.
+  // A blind corner cabinet runs into the corner, with its door on the open end, and comes 36 to 48 in. wide.
+  cabinetBase: [...grid(steps(9, 36), 24, [36]), ...grid(steps(9, 36), 12, [36], 'Cupboard, 30 in. tall, on a toe kick'), ...corners(grid([36, 39, 42, 45, 48], 24, [36]), 'Blind corner cabinet')],
+  // Wall cabinets 30, 36 and 42 in. tall come in every width. The short ones go over a fridge or a hood, 30 to 36 in. wide, 12 in. deep or 24 over a fridge.
+  // A corner cupboard is 24 in. along each wall, with its door across the corner. A blind corner cupboard is an ordinary size.
+  cabinetUpper: [...grid(steps(9, 36), 12, [30, 36, 42]), ...grid([30, 33, 36], 12, [12, 15, 18, 24]), ...grid([30, 33, 36], 24, [12, 15, 18, 24], 'Over a fridge'), ...corners(grid([24], 24, [30, 36, 42]), 'Corner cupboard')],
+  // Pantries are 24 in. deep, or 12 in. as a utility cabinet.
+  cabinetTall: [...grid([18, 24, 30], 24, [84, 90, 96]), ...grid([18, 24], 12, [84, 90, 96], 'Utility')],
+  // The house's own fridge is a 33 in. top freezer, 30 in. deep and 67 in. tall.
+  fridge: [
+    ...sizes('Top freezer', [24, 25, 60], [28, 28, 62], [30, 29, 66], [33, 30, 67]),
+    ...sizes('Bottom freezer', [30, 31, 67], [33, 32, 70]),
+    ...sizes('French door', [36, 33, 70]),
+    ...sizes('French door, counter depth', [36, 27, 70]),
+  ],
+  // To the cooktop, which sits level with the counter. A freestanding range has a back guard over that.
+  range: [...sizes('Compact', [20, 25, 36], [24, 25, 36]), ...sizes('Electric', [30, 26, 36]), ...sizes('Gas', [30, 27, 36]), ...sizes('Pro', [36, 27, 36], [48, 27, 36])],
+  hood: [...sizes('Under a cabinet', [24, 20, 6], [30, 20, 6], [36, 20, 6]), ...sizes('On the wall, with a chimney', [30, 20, 30], [36, 20, 30])],
+  dishwasher: [...sizes('Compact', [18, 24, 34]), ...sizes('Standard', [24, 24, 34])],
+  // A kitchen sink is as big as its rim, and as deep as its bowl.
+  sink: [...sizes('Single bowl', [25, 22, 9], [30, 21, 9], [33, 21, 9], [33, 22, 9], [36, 21, 10]), ...sizes('Double bowl', [33, 22, 9], [36, 22, 10])],
+  // Out from the wall and up from the counter: a bath faucet, and a kitchen one.
+  faucet: [...sizes('Bath', [6, 6, 7], [8, 6, 7]), ...sizes('Kitchen', [9, 8, 14], [9, 8, 15], [10, 9, 17])],
+  toilet: [...sizes('Round front', [17, 28, 30]), ...sizes('Compact elongated', [17, 29, 30]), ...sizes('Elongated', [18, 30, 30]), ...sizes('Elongated, chair height', [18, 30, 31])],
+  // Alcove tubs, to the top of the rim.
+  tub: [...sizes('Alcove', [54, 30, 15], [60, 30, 15], [60, 30, 17], [60, 32, 20], [60, 36, 20], [66, 32, 20], [72, 36, 22])],
+  // To the top of the counter on it, in the widths and depths they come in.
+  vanity: grid([18, 24, 30, 36, 48, 60, 72], 18, [34]).concat(grid([24, 30, 36, 48, 60, 72], 19, [34]), grid([24, 30, 36, 48, 60, 72], 21, [34, 36]), grid([30, 36, 48, 60, 72], 22, [34, 36])),
+  washer: [...sizes('Front load', [27, 30, 39], [27, 32, 39], [27, 34, 39]), ...sizes('Top load', [27, 28, 42], [28, 28, 44]), ...sizes('Compact', [24, 24, 34])],
+  dryer: [...sizes('Front load', [27, 30, 39], [27, 32, 39], [27, 34, 39]), ...sizes('Electric, top load set', [27, 28, 42], [28, 28, 44]), ...sizes('Compact', [24, 24, 34])],
 };
 
-/** Fillers between stock boxes are narrower than any box. */
-export const FILLER = 6;
+/**
+ * Shelves are cut to length from a board, so they come any length up to a board's 8 ft., but only as deep as boards come, and as thick for a floating
+ * shelf, or with brackets. The rods a shelf hangs from are cut to length too.
+ */
+interface Cut { d: number[]; h?: number[]; most: number }
+export const CUT: Partial<Record<Shape, Cut>> = {
+  wallShelf: { d: [8, 10, 12], h: [1.25, 1.5, 2, 7], most: 96 },
+  hangingShelf: { d: [8, 10, 12], most: 96 },
+};
+const cutOf = (t: Pick<Thing, 'category'>) => CUT[shapeOf(t)];
+const nearest = (list: number[], n: number) => list.reduce((a, b) => (Math.abs(b - n) < Math.abs(a - n) ? b : a));
 
-export const stockOf = (t: Pick<Thing, 'category'>) => STOCK[shapeOf(t)];
-export const isCabinet = (t: Pick<Thing, 'category'>) => !!stockOf(t);
-
-/** The stock size closest to this one. */
-export const nearest = (list: number[], n: number) => list.reduce((a, b) => (Math.abs(b - n) < Math.abs(a - n) - 1e-9 ? b : a));
+/** The sizes it comes in: a corner one only in the sizes made for a corner. */
+export function fitsOf(t: Pick<Thing, 'category'> & { corner?: boolean }): Fit[] | undefined {
+  const list = STOCK[shapeOf(t)];
+  return list && list.some((f) => f.corner) ? list.filter((f) => !!f.corner === !!t.corner) : list;
+}
+/** Comes only in real sizes, so it is picked, moved and pulled to them in the walk through. */
+export const isStocked = (t: Pick<Thing, 'category'>) => !!fitsOf(t) || !!cutOf(t);
+const CABINETS = new Set<Shape>(['cabinetBase', 'cabinetUpper', 'cabinetTall']);
+export const isCabinet = (t: Pick<Thing, 'category'>) => CABINETS.has(shapeOf(t));
 
 /** The boxes a run is made of, as drawn: its own list when that adds up to its width, or else one box. */
 export const boxesIn = (t: Thing, w: number) => (t.boxes && Math.abs(t.boxes.reduce((a, b) => a + b, 0) - w) < 0.5 ? t.boxes : [w]);
+/** How deep its boxes are: a counter can reach further than the cabinets under it. */
+export const deepOf = (t: Thing, size: Size) => t.deep ?? size.d;
 
-/** Stock boxes as even as they can be that fill a run to within 3 in., and a filler for the rest. A run too short for one box gets the smallest. */
-export function fill(total: number, widths: number[]): number[] {
-  const min = widths[0], max = widths[widths.length - 1], step = widths[1] - widths[0];
-  const sum = Math.max(min, Math.floor((total + 1e-6) / step) * step), n = Math.ceil(sum / max - 1e-9);
-  const boxes = Array.from({ length: n }, () => Math.floor(sum / n / step) * step);
-  for (let left = sum - boxes.reduce((a, b) => a + b, 0), i = 0; left > 0; left -= step, i++) boxes[i % n] += step;
-  const filler = Math.round((total - sum) * 1000) / 1000;
-  return filler > 0.01 ? [...boxes, filler] : boxes;
+const same = (a: number, b: number) => Math.abs(a - b) < 0.01;
+const off = (f: Fit, s: Size) => Math.abs(f.w - s.w) + Math.abs(f.d - s.d) + Math.abs(f.h - s.h);
+
+/** Whether every box of it is a size it is really sold in. */
+export function isReal(t: Thing, size: Size): boolean {
+  const cut = cutOf(t);
+  if (cut) return size.w > 0 && size.w <= cut.most && cut.d.some((d) => same(d, size.d)) && (!cut.h || cut.h.some((h) => same(h, size.h)));
+  const fits = fitsOf(t);
+  if (!fits) return true;
+  const d = deepOf(t, size);
+  return boxesIn(t, size.w).every((w) => fits.some((f) => same(f.w, w) && same(f.d, d) && same(f.h, size.h)));
 }
 
-/** A cabinet set to stock sizes, from what was typed or dragged: one box snaps to the nearest, and a run is filled with stock boxes. */
-export function toStock(t: Thing, size: { w: number; d: number; h: number }): Thing {
-  const s = stockOf(t);
-  if (!s) return { ...t, size };
-  const run = size.w > s.w[s.w.length - 1] + 0.01 && s.w[1] - s.w[0] === 3, boxes = run ? fill(size.w, s.w) : [nearest(s.w, size.w)];
-  const next: Thing = { ...t, custom: true, size: { w: boxes.reduce((a, b) => a + b, 0), d: nearest(s.d, size.d), h: nearest(s.h, size.h) } };
+/** Widths it comes in at this depth and height, smallest first. */
+const widthsAt = (fits: Fit[], d: number, h: number) => [...new Set(fits.filter((f) => same(f.d, d) && same(f.h, h)).map((f) => f.w))].sort((a, b) => a - b);
+
+/**
+ * Real boxes as even as they can be that add up to no more than a run, with no filler: anything left over is left open.
+ * A run too short for one box gets the smallest.
+ */
+export function fill(total: number, widths: number[]): number[] {
+  const max = widths[widths.length - 1], n = Math.max(1, Math.ceil(total / max - 1e-9)), each = total / n;
+  const boxes = Array.from({ length: n }, () => [...widths].reverse().find((w) => w <= each + 1e-9) ?? widths[0]);
+  // Then make boxes one size bigger, one at a time, while the run still fits.
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (let i = 0; i < n; i++) {
+      const next = widths.find((w) => w > boxes[i]), sum = boxes.reduce((a, b) => a + b, 0);
+      if (next !== undefined && sum - boxes[i] + next <= total + 1e-9) { boxes[i] = next; grew = true; }
+    }
+  }
+  return boxes;
+}
+
+/** The real size nearest to one typed or dragged: a single box takes the nearest whole size, and a run is made of real boxes. */
+export function toStock(t: Thing, size: Size): Thing {
+  const cut = cutOf(t);
+  if (cut) return { ...t, custom: true, size: { w: Math.min(cut.most, Math.max(6, size.w)), d: nearest(cut.d, size.d), h: cut.h ? nearest(cut.h, size.h) : Math.max(1, size.h) } };
+  const fits = fitsOf(t);
+  if (!fits) return { ...t, size };
+  const d = deepOf(t, size), want = { ...size, d };
+  const best = fits.reduce((a, b) => (off(b, want) < off(a, want) ? b : a));
+  const widths = widthsAt(fits, best.d, best.h), run = size.w > widths[widths.length - 1] + 0.01 && widths.length > 1;
+  const boxes = run ? fill(size.w, widths) : [best.w];
+  const next: Thing = { ...t, custom: true, size: { w: boxes.reduce((a, b) => a + b, 0), d: t.deep !== undefined ? size.d : best.d, h: best.h } };
+  if (t.deep !== undefined) next.deep = best.d;
   if (boxes.length > 1) next.boxes = boxes; else delete next.boxes;
   return next;
 }
 
-/** The handles on a cabinet, by the way each one pulls. */
+/** The handles on a thing, by the way each one pulls. */
 export type Grip = 'left' | 'right' | 'down' | 'up' | 'out';
 
-/** Which handles a cabinet has: its ends, and the bottom of a wall cabinet or the top of a pantry, and the front of either. Floor cabinets come only 34 1/2 in. tall and 24 in. deep. */
+/**
+ * Which handles it has. Most have their ends. A wall cabinet and a hood have their bottom, so their top stays where it is, and a pantry,
+ * a fridge, a range, a vanity and a washer their top. Most have a front. Floor cabinets come only 34 1/2 in. tall and 24 in. deep,
+ * a toilet only by how far out and how tall, and a faucet isn't pulled at all.
+ */
 export function gripsOf(t: Thing): Grip[] {
   const shape = shapeOf(t);
-  return shape === 'cabinetBase' ? ['left', 'right'] : shape === 'cabinetUpper' ? ['left', 'right', 'down', 'out'] : shape === 'cabinetTall' ? ['left', 'right', 'up', 'out'] : [];
+  if (shape === 'cabinetBase' || shape === 'dishwasher') return ['left', 'right'];
+  if (shape === 'cabinetUpper' || shape === 'hood') return ['left', 'right', 'down', 'out'];
+  if (shape === 'cabinetTall' || shape === 'fridge' || shape === 'range' || shape === 'vanity' || shape === 'washer' || shape === 'dryer') return ['left', 'right', 'up', 'out'];
+  if (shape === 'sink' || shape === 'tub') return ['left', 'right', 'out'];
+  if (shape === 'toilet') return ['up', 'out'];
+  if (cutOf(t)) return ['left', 'right', 'out'];
+  return [];
 }
 
-/** Where a handle is, on the front edge of the cabinet, and which way it pulls, as x and y on the plan and height. */
-export function gripAt(t: Thing, size: { w: number; d: number; h: number }, grip: Grip): { at: [number, number, number]; way: [number, number, number] } {
-  const m = middle(t, size.d), a = alongOf(t.rot), f = frontOf(t.rot), fx = m.x + (f.x * size.d) / 2, fy = m.y + (f.y * size.d) / 2, mid = t.elev + size.h / 2;
+/** Where a handle is, on the front edge, and which way it pulls, as x and y on the plan and height. A hanging shelf's handles are on its board, at the bottom. */
+export function gripAt(t: Thing, size: Size, grip: Grip, elev = t.elev): { at: [number, number, number]; way: [number, number, number] } {
+  const m = middle(t, size.d), a = alongOf(t.rot), f = frontOf(t.rot), fx = m.x + (f.x * size.d) / 2, fy = m.y + (f.y * size.d) / 2;
+  const mid = shapeOf(t) === 'hangingShelf' ? elev + 0.75 : elev + size.h / 2;
   switch (grip) {
     case 'right': return { at: [fx + (a.x * size.w) / 2, fy + (a.y * size.w) / 2, mid], way: [a.x, a.y, 0] };
     case 'left': return { at: [fx - (a.x * size.w) / 2, fy - (a.y * size.w) / 2, mid], way: [-a.x, -a.y, 0] };
-    case 'down': return { at: [fx, fy, t.elev], way: [0, 0, -1] };
-    case 'up': return { at: [fx, fy, t.elev + size.h], way: [0, 0, 1] };
+    case 'down': return { at: [fx, fy, elev], way: [0, 0, -1] };
+    case 'up': return { at: [fx, fy, elev + size.h], way: [0, 0, 1] };
     case 'out': return { at: [fx, fy, mid], way: [f.x, f.y, 0] };
   }
 }
 
 /**
- * A cabinet pulled by a handle this many inches, to the nearest stock size. The other side stays put.
- * Pulling an end of a run changes the box at that end, past any filler there.
+ * The real size a handle pulled this far comes to. The size it is pulled along changes to the nearest it comes in, keeping the other two
+ * if it comes that way, and otherwise taking the nearest whole size that does. The other side stays put: the top, for a handle at the bottom.
+ * Pulling an end of a run changes the box at that end.
  */
-export function stretch(t: Thing, size: { w: number; d: number; h: number }, grip: Grip, by: number): Thing {
-  const s = stockOf(t);
-  if (!s) return t;
+export function stretch(t: Thing, size: Size, grip: Grip, by: number): Thing {
+  const cut = cutOf(t);
+  if (cut) {
+    // Cut a whole inch at a time, from the end pulled. A ceiling shelf grows out from its middle.
+    const next: Thing = { ...t, custom: true, size: { ...size } };
+    if (grip === 'out') {
+      next.size.d = nearest(cut.d, size.d + by);
+      if (mountOf(t) === 'ceiling') { const was = middle(t, size.d), now = middle(next, next.size.d); next.x += was.x - now.x; next.y += was.y - now.y; }
+      return next;
+    }
+    const w = Math.min(cut.most, Math.max(6, size.w + Math.round(by))), a = alongOf(t.rot), side = grip === 'right' ? 1 : -1;
+    next.size.w = w; next.x = t.x + (a.x * (w - size.w) * side) / 2; next.y = t.y + (a.y * (w - size.w) * side) / 2;
+    return next;
+  }
+  const fits = fitsOf(t);
+  if (!fits) return t;
+  const d = deepOf(t, size), list = [...boxesIn(t, size.w)], run = list.length > 1;
+  const dim = grip === 'left' || grip === 'right' ? 'w' : grip === 'out' ? 'd' : 'h', end = grip === 'right' ? list.length - 1 : 0;
+  const now: Fit = { w: list[end], d, h: size.h }, want = now[dim] + by;
+  // A run keeps its depth and height for every box, and changes them only if every box comes that way.
+  const ok = (f: Fit) => !run || dim === 'w' || list.every((w) => fits.some((g) => same(g.w, w) && same(g.d, dim === 'd' ? f.d : d) && same(g.h, dim === 'h' ? f.h : size.h)));
+  const keep = fits.filter((f) => ok(f) && (['w', 'd', 'h'] as const).every((k) => k === dim || same(f[k], now[k])));
+  const pool = keep.length > 1 || run ? keep : fits;
+  if (!pool.length) return t;
+  const pick = pool.reduce((a, b) => { const da = Math.abs(a[dim] - want), db = Math.abs(b[dim] - want); return db < da - 1e-9 || (Math.abs(db - da) < 1e-9 && off(b, now) < off(a, now)) ? b : a; });
   const next: Thing = { ...t, custom: true, size: { ...size } };
-  if (grip === 'left' || grip === 'right') {
-    const list = [...boxesIn(t, size.w)], order = list.map((_, i) => i), ends = grip === 'right' ? order.reverse() : order;
-    const i = ends.find((k) => list[k] >= FILLER) ?? ends[0];
-    list[i] = nearest(s.w, list[i] + by);
-    const w = list.reduce((a, b) => a + b, 0), grow = w - size.w, a = alongOf(t.rot), side = grip === 'right' ? 1 : -1;
-    next.size.w = w;
-    next.x = t.x + (a.x * grow * side) / 2;
-    next.y = t.y + (a.y * grow * side) / 2;
-    if (list.length > 1) next.boxes = list; else delete next.boxes;
-  } else if (grip === 'down') {
-    const h = nearest(s.h, size.h + by);
-    next.size.h = h;
-    next.elev = Math.max(0, t.elev + size.h - h);
-  } else if (grip === 'up') next.size.h = nearest(s.h, size.h + by);
-  else next.size.d = nearest(s.d, size.d + by);
+  list[end] = pick.w;
+  const w = list.reduce((a, b) => a + b, 0), grow = w - size.w, a = alongOf(t.rot), side = grip === 'right' ? 1 : grip === 'left' ? -1 : 0;
+  next.size.w = w;
+  next.x = t.x + (a.x * grow * side) / 2;
+  next.y = t.y + (a.y * grow * side) / 2;
+  if (t.deep !== undefined) next.deep = pick.d; else next.size.d = pick.d;
+  next.size.h = pick.h;
+  // A handle at the bottom keeps the top where it is.
+  if (grip === 'down') next.elev = Math.max(0, t.elev + size.h - pick.h);
+  if (list.length > 1) next.boxes = list; else delete next.boxes;
   return next;
 }

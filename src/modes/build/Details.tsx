@@ -2,7 +2,8 @@ import { WALL_AREA } from '../../model/categories';
 import { useMemo } from 'react';
 import { Icon, IconButton, NumberField, Stepper } from '../../components/ui';
 import { makeLookup } from '../../model/budget';
-import { isCabinet, toStock } from '../../model/stock';
+import { isStocked, toStock } from '../../model/stock';
+import { blockedBy } from '../../model/place';
 import { middle, mountOf, thingSize } from '../../model/things';
 import type { Opening, Thing } from '../../model/types';
 import { useStore } from '../../store';
@@ -33,14 +34,23 @@ function ThingSize({ t }: { t: Thing }) {
   const catalog = useStore((s) => s.project.catalog), lookup = useMemo(() => makeLookup(catalog), [catalog]);
   const { edit } = useStore.getState(), option = lookup(t.optionId), z = thingSize(t, option), mount = mountOf(t), own = t.custom && t.category !== WALL_AREA && option && (option.sizeIn || option.depthIn);
   const change = (f: (x: Thing) => void, key: string) => edit((p) => f(p.things.find((x) => x.id === t.id)!), `size-${t.id}-${key}`);
-  const size = (k: 'w' | 'd' | 'h', n: number | undefined) => n && n !== z[k] && change((x) => {
+  const resize = (x: Thing, k: 'w' | 'd' | 'h', n: number) => {
     const keep = middle(x, z.d);
     x.size = { ...z, [k]: n }; x.custom = true;
-    // Cabinets come only in stock sizes, and a long run is made up of stock boxes.
-    if (isCabinet(x)) { const s = toStock(x, x.size); x.size = s.size; if (s.boxes) x.boxes = s.boxes; else delete x.boxes; }
+    // Cabinets and appliances come only in real sizes, and a long run is made up of real boxes.
+    if (isStocked(x)) { const s = toStock(x, x.size); x.size = s.size; if (s.boxes) x.boxes = s.boxes; else delete x.boxes; if (s.deep !== undefined) x.deep = s.deep; }
     // Something in the open grows from its middle, and something on a wall grows away from it.
     if (k === 'd' && mount === 'ceiling') { const m = middle(x, n); x.x += keep.x - m.x; x.y += keep.y - m.y; }
-  }, k);
+  };
+  const size = (k: 'w' | 'd' | 'h', n: number | undefined) => {
+    if (!n || n === z[k]) return;
+    // A size that would run into something isn't taken.
+    const p = useStore.getState().project, x = structuredClone(p.things.find((q) => q.id === t.id)!);
+    resize(x, k, n);
+    const hit = blockedBy({ ...p, things: p.things.map((q) => (q.id === x.id ? x : q)) }, x, lookup);
+    if (hit) { useStore.getState().say(hit); return; }
+    change((q) => resize(q, k, n), k);
+  };
   return (
     <>
       <div className="nums">

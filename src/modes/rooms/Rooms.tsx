@@ -38,7 +38,7 @@ function kindsFor(p: Project, t: Target, high: boolean): string[] {
   if (x.category === RAISED_BAR) return ['Countertop'];
   if (shape === 'surround') return ['Wall tile'];
   if (shape === 'vanity') return high ? ['Countertop', 'Vanity'] : ['Vanity', 'Countertop'];
-  if (CABINETS.has(shape)) return TOPPED.has(shape) && high ? ['Countertop', 'Base cabinets'] : TOPPED.has(shape) ? ['Base cabinets', 'Countertop'] : ['Base cabinets'];
+  if (CABINETS.has(shape)) return TOPPED.has(shape) && high ? ['Countertop', 'Cabinets'] : TOPPED.has(shape) ? ['Cabinets', 'Countertop'] : ['Cabinets'];
   return [];
 }
 
@@ -47,7 +47,7 @@ const SCOPES: Record<string, Scope> = { Floor: 'room', 'Wall paint': 'room', Cou
 
 /** Put a sample on something, or what is there now with null. Every cabinet in a room takes the same look. */
 export function tryOn(p: Project, t: Target, category: string, id: string | null): Project {
-  if (category === 'Base cabinets' && t.kind === 'thing') {
+  if (category === 'Cabinets' && t.kind === 'thing') {
     const lookup = makeLookup(p.catalog), x = p.things.find((q) => q.id === t.id);
     if (!x) return p;
     const room = roomOf(p, x, lookup);
@@ -57,7 +57,7 @@ export function tryOn(p: Project, t: Target, category: string, id: string | null
 }
 
 function onNow(p: Project, t: Target, category: string): string | null {
-  if (category === 'Base cabinets' && t.kind === 'thing') return p.things.find((q) => q.id === t.id)?.optionId ?? null;
+  if (category === 'Cabinets' && t.kind === 'thing') return p.things.find((q) => q.id === t.id)?.optionId ?? null;
   return chosenOn(p, t, category);
 }
 

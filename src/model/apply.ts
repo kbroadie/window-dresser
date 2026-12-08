@@ -134,7 +134,8 @@ export function cover(p: Project, t: Target, scope: Scope, change: (was: Cover |
     if (t.kind !== 'wall') c[t.kind] = next;
     else if (scope === 'one') c[t.face] = next;
     else {
-      for (const k of Object.keys(c)) if (k !== 'floor' && k !== 'ceiling') delete c[k];
+      // A finish on part of one wall stays, over the new paint.
+      for (const k of Object.keys(c)) if (k !== 'floor' && k !== 'ceiling' && !c[k].area) delete c[k];
       c.walls = next;
     }
     // No finish needs no record, except on one wall of a room that has a finish for all of them.

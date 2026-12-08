@@ -56,8 +56,8 @@ export const CATEGORIES: CategoryDef[] = [
   { name: 'Dishwasher', group: 'Kitchen & laundry', kind: 'object', unit: 'each', shape: 'dishwasher', mount: 'floor', size: { w: 24, d: 24, h: 34 }, elev: 0, hints: /dishwasher/ },
   { name: 'Microwave', group: 'Kitchen & laundry', kind: 'object', unit: 'each', shape: 'microwave', mount: 'wall', size: { w: 30, d: 15, h: 17 }, elev: 55, hints: /microwave/ },
   { name: 'Countertop', group: 'Kitchen & laundry', kind: 'top', unit: 'sq ft', hints: /counter.?top|quartz slab|butcher block/ },
-  { name: 'Base cabinets', group: 'Kitchen & laundry', kind: 'object', unit: 'allowance', shape: 'cabinetBase', mount: 'floor', size: { w: 36, d: 24, h: 36 }, elev: 0, hints: /base.*cabinet/ },
-  { name: 'Upper cabinets', group: 'Kitchen & laundry', kind: 'object', unit: 'allowance', shape: 'cabinetUpper', mount: 'wall', size: { w: 36, d: 12, h: 30 }, elev: 54, hints: /wall.*cabinet|upper.*cabinet|cabinet/ },
+  { name: 'Cabinets', group: 'Kitchen & laundry', kind: 'object', unit: 'allowance', shape: 'cabinetBase', mount: 'floor', size: { w: 36, d: 24, h: 36 }, elev: 0, hints: /base.*cabinet|floor.*cabinet|blind.*corner.*base|lazy susan/ },
+  { name: 'Cupboards', group: 'Kitchen & laundry', kind: 'object', unit: 'allowance', shape: 'cabinetUpper', mount: 'wall', size: { w: 36, d: 12, h: 30 }, elev: 54, hints: /cupboard|wall.*cabinet|upper.*cabinet|cabinet/ },
   { name: 'Tall cabinet', group: 'Kitchen & laundry', kind: 'object', unit: 'allowance', shape: 'cabinetTall', mount: 'floor', size: { w: 24, d: 24, h: 84 }, elev: 0, hints: /pantry|tall.*cabinet/ },
   { name: 'Kitchen sink', group: 'Kitchen & laundry', kind: 'object', unit: 'each', shape: 'sink', mount: 'top', size: { w: 30, d: 21, h: 9 }, elev: 36, hints: /sink/ },
   { name: 'Washer', group: 'Kitchen & laundry', kind: 'object', unit: 'each', shape: 'washer', mount: 'floor', size: { w: 27, d: 30, h: 39 }, elev: 0, hints: /washer|washing machine/ },
@@ -104,6 +104,10 @@ export const CATEGORIES: CategoryDef[] = [
 const byName = new Map(CATEGORIES.map((c) => [c.name, c]));
 /** Part of a wall with its own finish. Not a kind of product, so it isn't offered in the catalog. */
 export const WALL_AREA = 'Wall area';
+
+/** Kinds that have a new name: a cabinet always stands on the floor, and a cupboard hangs on the wall. */
+export const RENAMED: Record<string, string> = { 'Base cabinets': 'Cabinets', 'Upper cabinets': 'Cupboards' };
+export const renamed = (category: string) => RENAMED[category] ?? category;
 /** The raised bar behind a kitchen counter. */
 export const RAISED_BAR = 'Raised bar';
 for (const d of [

@@ -13,7 +13,7 @@ export const LIBRARIES: { id: Library; label: string; icon: 'texture' | 'range' 
 ];
 
 /** Cabinets are chosen by their finish, so they are with the materials. */
-const FINISHED = new Set(['Base cabinets', 'Upper cabinets', 'Tall cabinet']);
+const FINISHED = new Set(['Cabinets', 'Cupboards', 'Tall cabinet']);
 const LIGHTS = new Set(['Ceiling light', 'Sconces', 'Floor lamp', 'Table lamp', 'Heat lamp', 'Ceiling fan']);
 
 /**

@@ -1,15 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { defaultProject, withRemodel } from '../data/defaultProject';
-import { SAMPLES } from '../data/samples';
+import { sampleId, SAMPLES } from '../data/samples';
+import { parseProject } from '../io/schema';
 import { makeLookup } from './budget';
 import { entriesIn, isOn, libraryOf } from './libraries';
-import { placeAt } from './place';
+import { placeAt, roomMeasures } from './place';
 import { roomAt } from './structure';
 import type { Thing } from './types';
 
 describe('libraries', () => {
   it('sorts every kind of product into materials, appliances, furniture or lighting', () => {
-    expect(['Floor', 'Wall paint', 'Countertop', 'Base cabinets', 'Baseboard & trim'].map(libraryOf)).toEqual(Array(5).fill('materials'));
+    expect(['Floor', 'Wall paint', 'Countertop', 'Cabinets', 'Baseboard & trim'].map(libraryOf)).toEqual(Array(5).fill('materials'));
     expect(['Refrigerator', 'Range', 'Toilet', 'Kitchen sink', 'Power outlet'].map(libraryOf)).toEqual(Array(5).fill('appliances'));
     expect(['Sofa', 'Bed', 'Rug', 'Hanging shelf', 'My own thing'].map(libraryOf)).toEqual(Array(5).fill('furniture'));
     expect(['Ceiling light', 'Sconces', 'Floor lamp', 'Ceiling fan'].map(libraryOf)).toEqual(Array(4).fill('lighting'));
@@ -45,5 +46,29 @@ describe('placing in the open', () => {
       expect(Math.abs(b.x - a.x - dx)).toBeLessThanOrEqual(1);
       expect(Math.abs(b.y - a.y - dy)).toBeLessThanOrEqual(1);
     }
+  });
+});
+
+describe('room sizes', () => {
+  it('measures the walls of a room along the floor, and the ceiling at each corner', () => {
+    const p = withRemodel(defaultProject()), m = roomMeasures(p, 'kitchen');
+    const floor = m.filter((q) => q.from[2] === 0 && q.to[2] === 0), up = m.filter((q) => q.to[2] > 0);
+    expect(floor.length).toBeGreaterThan(2);
+    expect(up.length).toBeGreaterThan(2);
+    for (const q of floor) expect(Math.hypot(q.to[0] - q.from[0], q.to[1] - q.from[1])).toBeCloseTo(q.length, 5);
+    for (const q of up) expect(q.length).toBeGreaterThan(80);
+    // Each corner is measured once.
+    expect(new Set(up.map((q) => `${q.from[0]},${q.from[1]}`)).size).toBe(up.length);
+  });
+});
+
+describe('cabinets and cupboards', () => {
+  it('keeps the ids of the renamed kinds and products, and moves a saved project over to the new names', () => {
+    expect(sampleId('Cupboards', 'Honey veneer slab cupboards, no handles')).toBe('sample-upper-cabinets-honey-veneer-slab-upper-cabinets-no-handles');
+    expect(sampleId('Cabinets', 'Honey veneer slab cabinets, no handles')).toBe('sample-base-cabinets-honey-veneer-slab-cabinets-no-handles');
+    const p = withRemodel(defaultProject()), old = JSON.parse(JSON.stringify(p).replaceAll('"category":"Cupboards"', '"category":"Upper cabinets"').replaceAll('"category":"Cabinets"', '"category":"Base cabinets"'));
+    const back = parseProject(old), up = back.things.find((t) => t.id === 'upper-1')!;
+    expect([up.category, up.optionId, back.things.some((t) => t.category === 'Base cabinets' || t.category === 'Upper cabinets')]).toEqual(['Cupboards', p.things.find((t) => t.id === 'upper-1')!.optionId, false]);
+    expect(SAMPLES.find((o) => o.id === up.optionId)?.name).toBe('Honey veneer slab cupboards, no handles');
   });
 });

@@ -235,6 +235,7 @@ function keyboard(rig: Rig) {
     if (button && (e.code === 'Enter')) return;
     switch (e.code) {
       case 'KeyE': if (build) hands.workshop(e.shiftKey); else hands.grab(); return;
+      case 'Delete': case 'Backspace': if (!build) { hands.takeOut(); return; } break;
       case 'KeyV': if (EDITING && !s.shared) s.setMode(build ? 'showroom' : 'build'); return;
       case 'KeyF': if (!build) { useStore.setState({ framing: !s.framing }); return; } break;
       case 'KeyN': useStore.setState({ original: !s.original }); return;

@@ -3,7 +3,7 @@ import { ownSurface, safeAsset } from './address';
 import { withoutFree } from './free';
 import { PLAN } from '../data/house';
 import { defaultQty } from '../model/budget';
-import { categoryDef } from '../model/categories';
+import { categoryDef, RENAMED, renamed } from '../model/categories';
 import { toHsl } from '../model/color';
 import type { Combo, House, Option, Project, Room, Textures, Thing } from '../model/types';
 import { carry, planOf } from './carry';
@@ -97,6 +97,7 @@ const pt = z.tuple([n, n]);
 const id = z.string().max(120);
 const coverSchema = z.object({
   optionId: id.nullable(), layout: z.enum(['grid', 'half', 'diagonal', 'checker']).optional(), turned: z.boolean().optional(), altOptionId: id.optional(),
+  area: z.object({ c0: z.number(), c1: z.number(), b: z.number(), t: z.number() }).optional(),
 });
 const extraSchema = z.object({ optionId: id, qty: z.number().nonnegative().max(9999).optional() });
 const thingSchema = z.object({
@@ -130,8 +131,11 @@ export const parseHouse = (raw: unknown): House => {
 
 export function parseOption(raw: unknown): Option {
   const o = completeOption(compact(draftSchema.parse(raw)) as Draft);
-  return o;
+  return { ...o, category: renamed(o.category) };
 }
+
+/** Kinds saved under their old names get their new ones. */
+const newNames = <T extends { category: string }>(list: T[]) => list.map((t) => (RENAMED[t.category] ? { ...t, category: RENAMED[t.category] } : t));
 
 const settingsSchema = z.object({
   taxPct: z.number().min(0).max(100), wastePct: z.number().min(0).max(100),
@@ -162,7 +166,8 @@ export const isRough = (raw: unknown) => { const p = raw as { version?: unknown;
 export function parseProject(raw: unknown): Project {
   if (isOld(raw)) {
     const p = oldSchema.parse(raw), catalog = p.catalog.map(parseOption);
-    return withoutFree({ version: 2, plan: PLAN, ...fromOld(p.rooms as OldRoom[], catalog), catalog, sets: p.sets, combos: [], settings: p.settings, qtyOverrides: p.qtyOverrides });
+    const made = fromOld(p.rooms as OldRoom[], catalog);
+    return withoutFree({ version: 2, plan: PLAN, ...made, things: newNames(made.things), catalog, sets: p.sets, combos: [], settings: p.settings, qtyOverrides: p.qtyOverrides });
   }
   const p = z.object({
     ...shared, version: z.literal(2),
@@ -173,7 +178,7 @@ export function parseProject(raw: unknown): Project {
   }).parse(raw);
   const combos = p.combos.map((c) => ({ ...compact(c), things: c.things.map(compact) })) as Combo[], house = parseHouse(raw);
   const now = isRough(raw) ? carry(house, combos, planOf((raw as { plan?: unknown }).plan)) : { house, combos };
-  return withoutFree({ ...now.house, ...p, plan: PLAN, catalog: p.catalog.map(parseOption), combos: now.combos });
+  return withoutFree({ ...now.house, things: newNames(now.house.things), ...p, plan: PLAN, catalog: p.catalog.map(parseOption), combos: now.combos.map((c) => ({ ...c, things: newNames(c.things) })) });
 }
 
 export const parseTextures = (raw: unknown): Textures =>

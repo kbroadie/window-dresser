@@ -3,7 +3,8 @@ import { ROOFS } from '../data/house';
 import { coverFor } from '../model/budget';
 import { ceilingAt, faces, floorPieces, inShape, isFlat, isWay, opensHow, openingTop, OUTSIDE, roofAt, shapeBox, wallBox, wallEnds, wallLine, type Box, type Face } from '../model/structure';
 import { skylights } from '../model/things';
-import type { House, Lookup, Opening, Option, Project, Room, Target, Textures, Wall } from '../model/types';
+import type { Area, House, Lookup, Opening, Option, Project, Room, Target, Textures, Wall } from '../model/types';
+import { areaCover, piecesOf } from '../model/wallArea';
 import { discard, Kit } from './kit';
 import { NOW_BEAM, NOW_BLOCK, NOW_CEILING, NOW_FLOOR, NOW_FRAME, NOW_FRAME_OUT, NOW_FRONT, NOW_GRAVEL, NOW_LOW, NOW_POPCORN, NOW_SAND, NOW_STUCCO, NOW_WALL, type Materials } from './materials';
 
@@ -240,6 +241,17 @@ export class HouseView {
     return g;
   }
 
+  /** A finish on part of a wall, cut around its doors and windows, a little out from it so it lies on top. */
+  private layer(f: Face, a: Area): THREE.BufferGeometry {
+    const flat = isFlat(f.wall), s = f.side === '+' ? 1 : -1, n = f.at + s * 0.08, right = flat ? s : -s, pos: number[] = [], uv: number[] = [];
+    const at = (c: number, y: number): [number, number, number] => (flat ? [c, y, n] : [n, y, c]);
+    for (const q of piecesOf(f, a)) {
+      const p: [number, number][] = [[q.c0, q.b0], [q.c1, q.b1], [q.c1, q.t1], [q.c0, q.t0]];
+      for (const i of right > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]) { const [c, y] = p[i]; pos.push(...at(c, y)); uv.push(c * right, y); }
+    }
+    return geometry(pos, uv);
+  }
+
   private ceiling(h: House, r: Room): THREE.BufferGeometry {
     const b = shapeBox(r.shape), uniq = (n: number[]) => [...new Set(n)].sort((p, q) => p - q), parts = [0, 1, 2].map(() => ({ pos: [] as number[], uv: [] as number[] }));
     // The ceiling stops at the faces of the walls that reach it, like the floor.
@@ -274,12 +286,20 @@ export class HouseView {
       if (side === '+' && (wall.id === 'front-block' || wall.id === 'patio-front')) return NOW_FRONT;
       return side === '-' && (wall.id === 'patio-front' || wall.id === 'garage-1') ? NOW_BLOCK : NOW_STUCCO;
     };
-    const finish = (m: THREE.Mesh | undefined, wall: Wall, side: '-' | '+', id: string) => {
+    const finish = (m: THREE.Mesh | undefined, wall: Wall, side: '-' | '+', id: string, f?: Face) => {
       if (!m) return;
-      const room = rooms.get(id), cover = room && coverFor(room, { id: wall.id + side }), main = mats.cover(cover, today(wall, side, id === OUTSIDE || room?.sky), lookup, textures, 'wall');
+      // A finish on part of the wall lies over the paint, which covers the rest of it.
+      const room = rooms.get(id), part = f && areaCover(room, f.id);
+      for (const c of m.children.slice()) if (c.userData.area) { m.remove(c); (c as THREE.Mesh).geometry.dispose(); }
+      if (f && part) {
+        const layer = new THREE.Mesh(this.layer(f, part.area!), mats.cover(part, NOW_WALL, lookup, textures, 'wall'));
+        layer.receiveShadow = true; layer.userData = { area: true, target: m.userData.target };
+        m.add(layer);
+      }
+      const cover = room && (part ? room.cover.walls : coverFor(room, { id: wall.id + side })), main = mats.cover(cover, today(wall, side, id === OUTSIDE || room?.sky), lookup, textures, 'wall');
       m.material = m.geometry.groups.length && wall.id === 'front-block' ? [main, mats.product(NOW_FRAME_OUT, {})] : m.geometry.groups.length ? [cover ? main : mats.product(NOW_STUCCO, textures, {}, undefined, 'wall'), main] : main;
     };
-    for (const f of faces(p)) finish(this.wallMesh.get(`${f.room}|${f.id}`), f.wall, f.side, f.room);
+    for (const f of faces(p)) finish(this.wallMesh.get(`${f.room}|${f.id}`), f.wall, f.side, f.room, f);
     for (const e of this.endMesh) finish(e.mesh, e.wall, e.side, e.room);
     this.baseboards(p, lookup, textures);
   }
