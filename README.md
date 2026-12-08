@@ -26,7 +26,7 @@ Rooms is made for a phone in a store.
 - **Add a sample:** take a photo straight down at the sample in even light, with a tape measure in the picture, and say about how wide the middle square is. That square becomes the texture, at that size. Add a name, the store, the item number, the price and what it is priced by, and the tile or plank size. It goes straight onto whatever you had picked. **Samples** lists everything you have added, to change or remove.
 - Prices are kept with each sample but only show in Buy.
 - **The kitchen is planned new:** walnut slab cabinets with no handles, one counter at one height in a charcoal speckled quartz, small white mosaic tile, oak shelves hung from the ceiling over the sink and warm cream walls. The half wall under the old raised bar is cut down to 34.5 in. so the counter runs straight over it, with stools on the family room side. Hold the eye button to see the kitchen as it is now. A project saved before it gets it too.
-- **The floors are sealed concrete:** every room inside has its carpet and tile taken up and the slab under it patched and sealed. The patio stays as it is. A project saved before it gets it too.
+- **The floors are sealed concrete:** every room inside has its carpet and tile taken up and the slab under it ground and sealed. Tap a floor in Rooms to try the slab three ways, first in the tray: **plain**, the light gray slab as it cured, matte and chalky; **polished**, ground until the sand and small stones show and polished to a shine; and **sealed**, ground the same way under a clear coat that darkens it a little. The patio stays as it is. A project saved before it gets it too.
 
 ## Run it on your computer
 
