@@ -312,8 +312,9 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
       break;
     }
     case 'wallShelf': {
-      // A board on two brass brackets.
+      // A board on two brass brackets, or a floating one fixed from behind that is all board.
       const wood = option ? face : flat('hsl(34, 40%, 62%)', 0.6), in1 = Math.min(6, w / 5);
+      if (option?.form === 'floating') { k.box(wood, w, h, d, 0, 0, d / 2); break; }
       k.box(wood, w, 1.25, d, 0, h - 1.25, d / 2);
       for (const x of [-w / 2 + in1, w / 2 - in1]) k.box(brass, 0.3, h - 1.25, 0.5, x, 0, 0.25).box(brass, 0.3, 0.3, d * 0.8, x, h - 1.55, d * 0.4);
       break;

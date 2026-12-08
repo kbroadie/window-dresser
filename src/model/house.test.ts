@@ -279,13 +279,22 @@ describe('the remodel', () => {
   it('opens up the kitchen corner, builds the hood into a taller cabinet, and keeps the entry cabinet for later', () => {
     const p = withRemodel(defaultProject()), at = (id: string) => p.things.find((t) => t.id === id);
     for (const id of ['microwave', 'upper-corner', 'entry-cabinet', 'kitchen-stool-1']) expect(at(id)).toBeUndefined();
-    expect(at('kitchen-hood')?.elev).toBe(62);
-    expect([at('upper-1')!.elev + at('upper-1')!.size.h, at('upper-2')!.elev + at('upper-2')!.size.h]).toEqual([96, 96]);
+    // The wall cabinets are all the same height, on a shelf that runs on to the corner. The hood is on the same line, and the tile comes up to it.
+    expect([at('upper-1')!.elev, at('upper-2')!.elev, at('upper-1')!.elev + at('upper-1')!.size.h, at('upper-2')!.elev + at('upper-2')!.size.h]).toEqual([66, 66, 96, 96]);
+    const low = at('kitchen-shelf-1')!;
+    expect([low.elev + low.size.h, low.x - low.size.w / 2, low.x + low.size.w / 2, low.size.d]).toEqual([66, at('upper-2')!.x - at('upper-2')!.size.w / 2, 392.5, at('upper-2')!.size.d]);
+    expect(at('kitchen-hood')?.elev).toBe(low.elev);
+    expect(['kitchen-splash-1', 'kitchen-splash-2'].map((id) => at(id)!.elev + at(id)!.size.h)).toEqual([low.elev, low.elev]);
+    // Beside the cabinets a shelf is level with their tops and one is halfway up. The lowest doesn't turn the corner.
+    expect(at(KITCHEN_MARK)!.elev + at(KITCHEN_MARK)!.size.h).toBe(96);
+    expect(at('kitchen-shelf-2')!.elev + at('kitchen-shelf-2')!.size.h / 2).toBe(81);
+    expect(p.things.filter((t) => t.id.startsWith('kitchen-side-shelf')).map((t) => t.elev)).toEqual([at('kitchen-shelf-2')!.elev, at(KITCHEN_MARK)!.elev]);
     expect(SAMPLES.find((o) => o.id === at('sink')!.optionId)?.form).toBe('single');
-    // The shelves along the hall wall start at the cabinet beside the range and stay under the air vent.
+    // The shelves along the hall wall start at the cabinet beside the range, one under the air vent and one over it.
     const vent = at('kitchen-vent')!, shelf = at('kitchen-shelf-2')!;
     expect(shelf.x - shelf.size.w / 2).toBe(366);
     expect(shelf.elev + shelf.size.h).toBeLessThan(vent.elev);
+    expect(at(KITCHEN_MARK)!.elev).toBeGreaterThan(vent.elev + vent.size.h);
     expect(p.catalog.find((o) => o.id === ENTRY_CABINET.id)?.sizeIn).toEqual({ w: 63, h: 36 });
     // The pantry comes out to the end of the furnace closet wall and up to the wall cabinets, with the fridge door in line with it.
     const pantry = at('pantry')!, fridge = at('fridge')!;
@@ -294,11 +303,16 @@ describe('the remodel', () => {
     expect(pantry.size.h).toBe(96);
     // A pendant takes the fan's place, the hanging shelves are a foot apart, and the backsplash reaches the hood, the cabinet and the lower shelf.
     expect(at('kitchen-fan')).toBeUndefined();
-    expect(at(KITCHEN_MARK)?.category).toBe('Ceiling light');
-    expect(tierGap(at('kitchen-hanging-shelf')!.size.h)).toBe(12);
-    expect(['kitchen-splash-1', 'kitchen-splash-2', 'kitchen-splash-3', 'kitchen-splash-4'].map((id) => at(id)!.elev + at(id)!.size.h)).toEqual([62, 70, 54, 70]);
+    expect(at('kitchen-pendant')?.category).toBe('Ceiling light');
+    // The hanging shelves are a foot apart, the upper one level with the shelf halfway up the wall.
+    const hanging = at('kitchen-hanging-shelf')!;
+    expect(tierGap(hanging.size.h)).toBe(12);
+    expect(ceilingAt(p, hanging.x - hanging.size.d / 2, hanging.y)! - hanging.size.h + 12).toBeCloseTo(shelf.elev, 6);
     // A project with an earlier kitchen gets the latest once, with the stools gone and the cabinet kept only once.
-    const again = withKitchen({ ...p, things: p.things.filter((t) => t.id !== KITCHEN_MARK) });
+    const tile = SAMPLES.find((o) => o.category === 'Backsplash' && o.id !== at('kitchen-splash-1')!.optionId)!.id;
+    const again = withKitchen({ ...p, things: p.things.filter((t) => t.id !== KITCHEN_MARK).map((t) => (t.id === 'kitchen-splash-1' ? { ...t, optionId: tile } : t)) });
+    // A backsplash picked by a right click stays.
+    expect(again.things.filter((t) => t.id.startsWith('kitchen-splash')).map((t) => t.optionId)).toEqual([tile, tile]);
     expect(again.things.filter((t) => t.id === 'family-side-cabinets')).toHaveLength(1);
     expect(again.catalog.filter((o) => o.id === ENTRY_CABINET.id)).toHaveLength(1);
     expect(withKitchen(again)).toBe(again);

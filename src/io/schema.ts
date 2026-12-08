@@ -26,7 +26,7 @@ const pos = z.number().finite().positive().max(5000);
 const bool = z.preprocess((v) => (typeof v === 'string' ? /^(true|yes|1)$/i.test(v) : (v ?? undefined)), z.boolean().optional());
 
 const UNITS = ['each', 'box', 'case', 'roll', 'gallon', 'kit', 'allowance', 'sq ft', 'linear ft', 'sheet'] as const;
-const GENS = ['terrazzo', 'limestone', 'marble', 'checker', 'wood', 'palm', 'cane', 'grasscloth', 'diamond', 'plaster', 'carpet', 'block', 'grain'] as const;
+const GENS = ['terrazzo', 'limestone', 'marble', 'checker', 'wood', 'palm', 'cane', 'grasscloth', 'diamond', 'plaster', 'carpet', 'block', 'grain', 'veneer'] as const;
 
 const list = z.preprocess(
   (v) => (typeof v === 'string' ? v.split(/[;,|]/).map((s) => s.trim()).filter(Boolean) : (v ?? undefined)),

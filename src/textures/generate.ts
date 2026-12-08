@@ -17,6 +17,7 @@ export const GEN_INFO: Record<GenKind, { label: string; feature: string; colors:
   carpet: { label: 'Carpet', feature: 'Tuft size', colors: ['Base', 'Shadow'], defaults: { widthIn: 10, featureIn: 0.18 } },
   block: { label: 'Painted block', feature: 'Course height', colors: ['Face', 'Joint'], defaults: { widthIn: 16, featureIn: 8 } },
   grain: { label: 'Wood grain', feature: 'Board width', colors: ['Base', 'Grain'], defaults: { widthIn: 96, featureIn: 7 } },
+  veneer: { label: 'Veneer', feature: 'Streak width', colors: ['Base', 'Grain'], defaults: { widthIn: 36, featureIn: 1.5 } },
 };
 
 function random(seed: number) {
@@ -150,6 +151,15 @@ function paint(ctx: CanvasRenderingContext2D, g: GenTexture, W: number, H: numbe
         const t = grain(u, v + tone[p]) * 0.5 + fine(u, v + tone[p] * 2) * 0.3 + tone[p] * 0.28;
         const gap = edge < 0.02 || edge > 0.98 ? 0.55 : 0;
         return mix(base, second, t * 0.95 - 0.12 + gap);
+      });
+      break;
+    }
+    case 'veneer': {
+      // Sliced veneer: fine streaks that run the length of a panel and waver a little, with no seams between boards.
+      const n = whole(g.widthIn, g.featureIn), streak = wrapNoise(n, 3, rnd), fine = wrapNoise(n * 4, 5, rnd), wave = wrapNoise(3, 4, rnd), cloud = wrapNoise(2, 2, rnd);
+      fillPixels(ctx, W, H, (u, v) => {
+        const w = u + (wave(u, v) - 0.5) * 0.05, t = Math.pow(streak(w, v), 1.6) * 0.62 + fine(w, v) * 0.3 + cloud(u, v) * 0.22;
+        return mix(base, second, t * 1.1 - 0.22);
       });
       break;
     }

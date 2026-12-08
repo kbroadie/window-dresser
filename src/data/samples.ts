@@ -16,6 +16,8 @@ const sized = (category: string, name: string, swatch: string, w: number, d: num
 
 const WALNUT = 'hsl(24, 38%, 30%)', TEAK = 'hsl(27, 48%, 43%)', OAK = 'hsl(35, 45%, 64%)', WHITE = 'hsl(45, 20%, 94%)', BLACK = 'hsl(220, 6%, 15%)', STEEL = 'hsl(205, 5%, 72%)', BRASS = 'hsl(41, 52%, 56%)';
 const wood = (base: string, dark: string) => gen('wood', 24, 8, base, dark);
+/** Sliced timber veneer in a warm honey tone, with fine streaks running up the doors. */
+const HONEY = 'hsl(28, 42%, 40%)', honey = { gen: gen('veneer', 36, 1.5, 'hsl(30, 40%, 45%)', 'hsl(25, 44%, 30%)') };
 const walnut = { gen: wood(WALNUT, 'hsl(20, 42%, 19%)') }, teak = { gen: wood(TEAK, 'hsl(23, 48%, 30%)') }, oak = { gen: wood(OAK, 'hsl(31, 40%, 50%)') };
 
 export const SAMPLES: Option[] = [
@@ -108,6 +110,8 @@ export const SAMPLES: Option[] = [
 
   // A warm, mid-century kitchen and living room: walnut slab cabinets without handles, a dark speckled counter, small white mosaic tile, golden timber floors and oak shelves hung from the ceiling.
   sized('Base cabinets', 'Walnut slab cabinets, no handles', WALNUT, 36, 24, 36, { ...walnut, form: 'slab' }), sized('Base cabinets', 'Oak slab cabinets, no handles', OAK, 36, 24, 36, { ...oak, form: 'slab' }),
+  sized('Base cabinets', 'Honey veneer slab cabinets, no handles', HONEY, 36, 24, 36, { ...honey, form: 'slab' }), sized('Upper cabinets', 'Honey veneer slab upper cabinets, no handles', HONEY, 36, 12, 30, { ...honey, form: 'slab' }),
+  sized('Tall cabinet', 'Honey veneer slab pantry, no handles', HONEY, 24, 24, 84, { ...honey, form: 'slab' }),
   sized('Upper cabinets', 'Walnut slab upper cabinets, no handles', WALNUT, 36, 12, 30, { ...walnut, form: 'slab' }), sized('Tall cabinet', 'Walnut slab pantry, no handles', WALNUT, 24, 24, 84, { ...walnut, form: 'slab' }),
   top('Charcoal speckled quartz', 'hsl(30, 4%, 21%)', gen('terrazzo', 24, 0.12, 'hsl(30, 4%, 20%)', 'hsl(36, 12%, 56%)', 'hsl(30, 5%, 33%)', 'hsl(40, 18%, 74%)')),
   top('Dark terrazzo', 'hsl(25, 6%, 26%)', gen('terrazzo', 24, 0.6, 'hsl(25, 6%, 25%)', 'hsl(30, 14%, 62%)', 'hsl(18, 30%, 42%)', 'hsl(40, 10%, 82%)')),
@@ -117,7 +121,7 @@ export const SAMPLES: Option[] = [
   sample('Wall paint', 'Warm cream', 'hsl(40, 42%, 89%)'), sample('Wall paint', 'Ecru', 'hsl(38, 30%, 82%)'), sample('Wall paint', 'Butter yellow', 'hsl(46, 62%, 80%)'),
   sample('Wall paint', 'Soft olive', 'hsl(70, 16%, 58%)'), sample('Wall paint', 'Terracotta', 'hsl(14, 46%, 52%)'),
   sized('Hanging shelf', 'Oak shelves on black rods, 2 tiers', OAK, 48, 12, 46, oak), sized('Hanging shelf', 'Walnut shelves on black rods, 2 tiers', WALNUT, 48, 12, 46, walnut),
-  sized('Wall shelf', 'Oak shelf on brass brackets', OAK, 36, 10, 7, oak), sized('Wall shelf', 'Walnut shelf on brass brackets', WALNUT, 36, 10, 7, walnut),
+  sized('Wall shelf', 'Oak shelf on brass brackets', OAK, 36, 10, 7, oak), sized('Wall shelf', 'Floating oak shelf', OAK, 36, 12, 1.25, { ...oak, form: 'floating' }), sized('Wall shelf', 'Walnut shelf on brass brackets', WALNUT, 36, 10, 7, walnut),
   sized('Chair', 'Walnut counter stool, black steel frame', WALNUT, 15, 15, 26, { ...walnut, form: 'stool' }), sized('Chair', 'Gray upholstered dining chair, walnut frame', 'hsl(210, 6%, 54%)', 19, 21, 31),
   sized('Sofa', 'Rust wool sofa', 'hsl(4, 36%, 46%)', 84, 36, 30), sized('Sofa', 'Curved mustard sofa', 'hsl(44, 56%, 62%)', 70, 34, 30), sized('Armchair', 'Rust wool armchair', 'hsl(4, 36%, 46%)', 32, 33, 30),
   sized('Dining table', 'Vintage walnut dining table', WALNUT, 63, 35, 29.5, walnut), sized('Floor lamp', 'Paper floor lamp', 'hsl(40, 30%, 90%)', 14, 14, 62),
