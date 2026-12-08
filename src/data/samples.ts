@@ -66,6 +66,7 @@ export const SAMPLES: Option[] = [
   sized('Upper cabinets', 'Walnut upper cabinets', WALNUT, 36, 12, 30, walnut), sized('Upper cabinets', 'Sage upper cabinets', 'hsl(108, 13%, 56%)', 36, 12, 30), sized('Upper cabinets', 'White upper cabinets', WHITE, 36, 12, 30),
   sized('Tall cabinet', 'Walnut tall cabinet', WALNUT, 24, 24, 84, walnut), sized('Tall cabinet', 'Sage tall cabinet', 'hsl(108, 13%, 56%)', 24, 24, 84), sized('Tall cabinet', 'White tall cabinet', WHITE, 24, 24, 84),
   sized('Refrigerator', 'Steel fridge', STEEL, 33, 30, 67), sized('Refrigerator', 'Mint fridge', 'hsl(160, 30%, 74%)', 30, 28, 66), sized('Range', 'Steel range', STEEL, 30, 26, 36), sized('Range', 'White range', WHITE, 30, 26, 36), sized('Range hood', 'Steel hood', STEEL, 30, 18, 20),
+  sized('Range', 'Steel gas range', STEEL, 30, 27, 36), sized('Kitchen sink', 'Steel single-bowl sink', STEEL, 33, 21, 9, { form: 'single' }), sized('Range hood', 'Steel insert built into a cabinet', STEEL, 30, 12, 4),
   sized('Dishwasher', 'Steel dishwasher', STEEL, 24, 24, 34), sized('Kitchen sink', 'Steel sink', STEEL, 30, 21, 9), sized('Kitchen sink', 'White sink', WHITE, 30, 21, 9), sized('Washer', 'White washer', WHITE, 27, 30, 39), sized('Dryer', 'White dryer', WHITE, 27, 30, 39),
 
   sample('Interior door', 'White door', 'hsl(45, 16%, 95%)'), sample('Interior door', 'Walnut door', WALNUT, walnut), sample('Interior door', 'Teal door', 'hsl(184, 38%, 34%)'), sample('Interior door', 'Orange door', 'hsl(18, 66%, 50%)'), sample('Interior door', 'Yellow door', 'hsl(44, 76%, 56%)'),

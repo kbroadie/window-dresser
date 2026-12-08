@@ -335,7 +335,7 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
       break;
     }
     case 'sink': {
-      const m = lightness(color) > 85 ? mats.flat(color, 0.15, 0, both) : mats.flat(color, 0.28, 0.9, both), two = w > 28;
+      const m = lightness(color) > 85 ? mats.flat(color, 0.15, 0, both) : mats.flat(color, 0.28, 0.9, both), two = w > 28 && option?.form !== 'single';
       const bowls: Hole[] = (two ? [-1, 1] : [0]).map((s) => ({ x: (s * w) / 4, z: d / 2 + 0.6, w: (two ? w / 2 : w) - 2.2, d: d - 4.5, r: 2.5 }));
       k.slab(m, w, 0.35, d, 0, 0, d / 2, 1.5, bowls);
       for (const b of bowls) k.bowl(m, b, 0.3, 7.5, 0.94).post(dark, 1.5, 1.5, 0.15, b.x, -7.2, b.z);

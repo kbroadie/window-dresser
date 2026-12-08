@@ -336,7 +336,7 @@ export async function startStorage() {
     if (project && (kitchen !== now || looks)) {
       useStore.getState().replaceAll(looks ? { ...kitchen, combos: [] } : kitchen, {});
       await idbSet('project', useStore.getState().project);
-      if (!now.things.some((t) => t.id === 'counter-over-wall')) useStore.getState().say('The kitchen shows the new plan now. Hold the eye to see it as it is.', true);
+      if (!now.things.some((t) => t.id === 'kitchen-hood')) useStore.getState().say('The kitchen has its new shelves, taller cabinets and steel appliances. The entry cabinet is kept with your products.', true);
       else if (withSlab(now) !== now && slab) useStore.getState().say('Every floor in the remodel is sealed concrete now.', true);
     }
     await idbSet('looks-gone', true);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { asItIs, defaultProject, originalOf, plannedLook, SEED_OPTIONS, SLAB, withRemodel } from '../data/defaultProject';
+import { asItIs, defaultProject, ENTRY_CABINET, originalOf, plannedLook, SEED_OPTIONS, SLAB, withKitchen, withRemodel } from '../data/defaultProject';
 import { SAMPLES } from '../data/samples';
 import { lookOf } from '../dialogs/Looks';
 import { sheetCell, tileCell } from '../textures/pattern';
@@ -274,6 +274,24 @@ describe('the remodel', () => {
     expect(originalOf(p)).toBe(before);
     expect(before.rooms.map((r) => r.cover)).toEqual(fresh.rooms.map((r) => r.cover));
     expect(before.things).toEqual(fresh.things);
+  });
+
+  it('opens up the kitchen corner, builds the hood into a taller cabinet, and keeps the entry cabinet for later', () => {
+    const p = withRemodel(defaultProject()), at = (id: string) => p.things.find((t) => t.id === id);
+    for (const id of ['microwave', 'upper-corner', 'entry-cabinet', 'kitchen-stool-1']) expect(at(id)).toBeUndefined();
+    expect(at('kitchen-hood')?.elev).toBe(62);
+    expect([at('upper-1')!.elev + at('upper-1')!.size.h, at('upper-2')!.elev + at('upper-2')!.size.h]).toEqual([96, 96]);
+    expect(SAMPLES.find((o) => o.id === at('sink')!.optionId)?.form).toBe('single');
+    // The shelves along the hall wall start at the cabinet beside the range and stay under the air vent.
+    const vent = at('kitchen-vent')!, shelf = at('kitchen-shelf-2')!;
+    expect(shelf.x - shelf.size.w / 2).toBe(366);
+    expect(shelf.elev + shelf.size.h).toBeLessThan(vent.elev);
+    expect(p.catalog.find((o) => o.id === ENTRY_CABINET.id)?.sizeIn).toEqual({ w: 63, h: 36 });
+    // A project with the first kitchen gets the second once, with the stools gone and the cabinet kept only once.
+    const again = withKitchen({ ...p, things: p.things.filter((t) => t.id !== 'kitchen-hood') });
+    expect(again.things.filter((t) => t.id === 'family-side-cabinets')).toHaveLength(1);
+    expect(again.catalog.filter((o) => o.id === ENTRY_CABINET.id)).toHaveLength(1);
+    expect(withKitchen(again)).toBe(again);
   });
 });
 
