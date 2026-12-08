@@ -465,8 +465,19 @@ export const walkSolids = (h: House, lookup: Lookup): Solid[] => [
  * A doorway doesn't break a wall: its length runs on past it.
  */
 export function roomMeasures(h: House, roomId: string): Measure[] {
-  const out: Measure[] = [], seen = new Set<string>();
-  for (const f of faces(h).filter((q) => q.room === roomId)) {
+  const seen = new Set<string>();
+  return faces(h).filter((q) => q.room === roomId).flatMap((f) => measureFace(h, f, seen));
+}
+
+/** The same for one side of one wall: how long it is along the floor, and how high the ceiling is at its ends. */
+export function faceMeasures(h: House, roomId: string, faceId: string): Measure[] {
+  const f = faces(h).find((q) => q.room === roomId && q.id === faceId);
+  return f ? measureFace(h, f, new Set()) : [];
+}
+
+function measureFace(h: House, f: Face, seen: Set<string>): Measure[] {
+  const out: Measure[] = [];
+  {
     const flat = isFlat(f.wall), s = f.side === '+' ? 1 : -1, at = (c: number, n = 0): [number, number] => (flat ? [c, f.at + s * n] : [f.at + s * n, c]);
     const strips = [...f.strips].sort((a, b) => a.c0 - b.c0), runs: { c0: number; c1: number }[] = [];
     for (const st of strips) {

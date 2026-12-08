@@ -105,7 +105,7 @@ Changing any of them doesn't affect a project already saved in a browser.
 | Fly | W A S D, the way you look | Left stick | The stick at the bottom left |
 | Up, down | Space, Shift + Space | RT, LT | |
 | Faster | Hold Shift | Click the left stick | Push the stick all the way |
-| Every size | Hold Shift | | |
+| Sizes of what is picked or under the mouse | Hold Shift | | |
 | Look | Drag: up looks down | Right stick | Drag |
 | Doors and windows | E, in Show | A, in Show | In Show, tap one |
 | Go to another room | M | Options | Options |
@@ -114,7 +114,7 @@ Changing any of them doesn't affect a project already saved in a browser.
 
 The camera flies through walls, floors and ceilings in every direction. It has three speeds: Minus and Equals change it, and so does **Options**. Options also has the field of view and eye height, which starts at 53 in. The app never takes over the mouse pointer. Every key is listed under **Options > Keys**.
 
-While Shift is held, everything on the screen in the room you are in shows how wide, deep and tall it is, and how high it is off the floor when it is off it, and the room's walls show how long they are along the floor, corner to corner, and how high the ceiling is at each corner. From above, everything on the screen does.
+While Shift is held, what is picked shows how wide, deep and tall it is, and how high it is off the floor when it is off it; with nothing picked, whatever is under the mouse does, and it follows the mouse. A picked or pointed-at side of a wall shows how long it is along the floor, corner to corner, and how high the ceiling is at each end, and a door or window shows its size and where it is in its wall.
 
 A right click brings up the finishes that suit what is under the mouse, and picking one puts it there: tile, concrete and planks on a floor; countertops on a counter; and on walls, patches of wall like the backsplash, and cabinets, paint, wallpaper, veneers and tile. A cabinet takes the veneers and paints made for cabinets, and all of that kind in the room change together. Paint goes on every wall in the room, and wallpaper and tile on the one wall, over the paint. Click the wallpaper or tile to pick it and drag its round handles to cover only part of the wall, an inch at a time; it goes around doors and windows, and the paint shows on the rest. Delete takes it off. Painting the room again leaves it where it is.
 

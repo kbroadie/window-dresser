@@ -3,12 +3,12 @@ import { originalOf } from '../../data/defaultProject';
 import { SAMPLES } from '../../data/samples';
 import { newId } from '../../io/schema';
 import { CATEGORIES, categoryDef, categoryRank, fits, pickableAs, RAISED_BAR, WALL_AREA, type CategoryGroup } from '../../model/categories';
-import { blockedBy, canFlip, canTurn, flipThing, measures, measuresIn, movedTo, moveWall, nameOf, OPENING_NAMES, OPENING_SIZE, placeAt, placeOpening, placeWall, removeWall, roomMeasures, sizesOf, turnThing, type Measure } from '../../model/place';
+import { blockedBy, canFlip, canTurn, flipThing, measures, measuresIn, movedTo, moveWall, nameOf, OPENING_NAMES, OPENING_SIZE, placeAt, placeOpening, placeWall, removeWall, faceMeasures, sizesOf, turnThing, type Measure } from '../../model/place';
 import { gripAt, gripsOf, isCabinet, isStocked, stretch, type Grip } from '../../model/stock';
 import { isOn } from '../../model/libraries';
-import { faces, isFlat, opensHow, roomAt, wallLine } from '../../model/structure';
+import { faces, isFlat, opensHow, wallLine } from '../../model/structure';
 import { layoutChoices } from '../../textures/pattern';
-import { alongOf, elevOf, family, middle, mountOf, roomOf, shapeOf, thingSize, thingSolid } from '../../model/things';
+import { alongOf, elevOf, family, middle, mountOf, shapeOf, thingSize } from '../../model/things';
 import type { Area, Cover, Opening, OpeningKind, Option, Project, Target, Thing } from '../../model/types';
 import { areaCover, edgesOf, faceOf, pullArea, type Edge } from '../../model/wallArea';
 import { useStore, type Tool } from '../../store';
@@ -162,17 +162,25 @@ export class Hands {
   sizes(on: boolean) { if (on !== this.sizing) { this.sizing = on; this.see(); } }
 
   /**
-   * The sizes of everything on the screen: in the room you are in when walking, or all of the house from above. Patches of wall finish aren't things to measure.
-   * Walking, the room's own walls along the floor and its ceiling at each corner are measured too.
+   * The sizes of what is picked, or with nothing picked, of what is under the mouse: a thing's width, depth and height and how high it is off the floor,
+   * a door or window in its wall, or one side of a wall along the floor with the ceiling at its ends.
    */
   private allSizes(p: Project): Measure[] {
-    const w = this.world, lookup = w.lookup, eye = w.standing(), walk = w.view === 'walk', here = walk ? roomAt(p.rooms, eye.x, eye.y)?.id : undefined;
-    const room = here ? roomMeasures(p, here) : [];
-    return room.concat(p.things.filter((t) => t.category !== WALL_AREA).flatMap((t) => {
-      const s = thingSolid(p, t, lookup), x = (s.x0 + s.x1) / 2, y = (s.y0 + s.y1) / 2;
-      if (!w.onScreen(x, y, (s.z0 + s.z1) / 2) || (here && roomOf(p, t, lookup) !== here)) return [];
-      return sizesOf(p, t, lookup, eye);
-    }));
+    const s = S(), w = this.world, lookup = w.lookup, eye = w.standing(), m = this.aim ?? this.center();
+    const at = s.sel ?? w.at(m.x, m.y)?.target;
+    if (at?.kind === 'thing') {
+      const ids = s.sel?.kind === 'thing' ? [at.id, ...s.also] : [at.id];
+      return p.things.filter((t) => ids.includes(t.id)).flatMap((t) => sizesOf(p, t, lookup, eye));
+    }
+    if (at?.kind === 'opening') { const o = p.openings.find((x) => x.id === at.id); return o ? measuresIn(p, { opening: o }) : []; }
+    if (at?.kind === 'wall') return faceMeasures(p, at.room, at.face);
+    return [];
+  }
+
+  /** Shift is held and the mouse moved: measure what it is over now. */
+  private remeasure() {
+    const s = S(), shown = s.shared?.project ?? (s.original ? originalOf(s.project) : this.pending?.project ?? s.project);
+    this.world.measure(this.allSizes(shown));
   }
 
   /** Handles on a picked cabinet, appliance, fixture or shelf, to pull it to another real size. */
@@ -634,6 +642,7 @@ export class Hands {
     if (!p) {
       if (e.pointerType !== 'mouse') return;
       this.aim = { x: e.clientX, y: e.clientY };
+      if (this.sizing && !S().sel) this.remeasure();
       if (!this.live && !this.walkEdits) return;
       if (S().tool) { this.grip = { x: 0, y: 0, z: 0 }; this.see(); return; }
       const at = world.at(e.clientX, e.clientY)?.target, t = S().mode === 'build' || (at?.kind === 'thing' && this.isCabinetId(at.id)) ? at : undefined, h = t && JSON.stringify(t);
