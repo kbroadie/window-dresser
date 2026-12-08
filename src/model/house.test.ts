@@ -280,16 +280,21 @@ describe('the remodel', () => {
     const p = withRemodel(defaultProject()), at = (id: string) => p.things.find((t) => t.id === id);
     for (const id of ['microwave', 'upper-corner', 'entry-cabinet', 'kitchen-stool-1']) expect(at(id)).toBeUndefined();
     // The wall cabinets are all the same height, on a shelf that runs on to the corner. The hood is on the same line, and the tile comes up to it.
-    expect([at('upper-1')!.elev, at('upper-2')!.elev, at('upper-1')!.elev + at('upper-1')!.size.h, at('upper-2')!.elev + at('upper-2')!.size.h]).toEqual([66, 66, 96, 96]);
+    expect([at('upper-1')!.elev, at('upper-2')!.elev, at('upper-1')!.elev + at('upper-1')!.size.h, at('upper-2')!.elev + at('upper-2')!.size.h]).toEqual([66, 66, 84, 84]);
     const low = at('kitchen-shelf-1')!;
     expect([low.elev + low.size.h, low.x - low.size.w / 2, low.x + low.size.w / 2, low.size.d]).toEqual([66, at('upper-2')!.x - at('upper-2')!.size.w / 2, 392.5, at('upper-2')!.size.d]);
     expect(at('kitchen-hood')?.elev).toBe(low.elev);
     expect(['kitchen-splash-1', 'kitchen-splash-2'].map((id) => at(id)!.elev + at(id)!.size.h)).toEqual([low.elev, low.elev]);
     // Beside the cabinets a shelf is level with their tops and one is halfway up. All three stop at the corner.
     const top = at('kitchen-shelf-3')!;
-    expect(top.elev + top.size.h).toBe(96);
-    expect(at('kitchen-shelf-2')!.elev + at('kitchen-shelf-2')!.size.h / 2).toBe(81);
+    expect(top.elev + top.size.h).toBe(84);
+    expect(at('kitchen-shelf-2')!.elev + at('kitchen-shelf-2')!.size.h / 2).toBe(75);
     expect(p.things.filter((t) => t.id.startsWith('kitchen-side-shelf') || t.id === 'kitchen-hanging-shelf')).toEqual([]);
+    // On the family room side the cabinets fill only the overhang, clear of the dishwasher behind the half wall, and the counter runs on over the half wall.
+    const side = at('family-side-cabinets')!, over = at(KITCHEN_MARK)!, washer = at('dishwasher')!;
+    expect([side.x, side.x + side.size.d]).toEqual([395.25 + 5.5 / 2, 411]);
+    expect(washer.x).toBeLessThanOrEqual(392.5);
+    expect([over.x, over.x + over.size.d, over.elev + over.size.h, over.y, over.size.w, !!over.topId]).toEqual([392.5, side.x, 36, side.y, side.size.w, true]);
     // Past the end of that wall, three more hang over the counter at the same heights, from the kitchen face of the wall out past the family room side, to the counter's end.
     const hung = [1, 2, 3].map((n) => at(`kitchen-hanging-shelf-${n}`)!), counter = at('family-side-cabinets')!;
     expect(hung.map((t) => ceilingAt(p, t.x + t.size.d / 2, t.y)! - t.size.h)).toEqual([1, 2, 3].map((n) => at(`kitchen-shelf-${n}`)!.elev));
@@ -298,17 +303,17 @@ describe('the remodel', () => {
       expect(t.x + t.size.d).toBeGreaterThan(395.25 + 5.5 / 2);
     }
     expect(SAMPLES.find((o) => o.id === at('sink')!.optionId)?.form).toBe('single');
-    // The shelves along the hall wall start at the cabinet beside the range, one under the air vent and one over it.
+    // The shelves along the hall wall start at the cabinet beside the range, all under the air vent.
     const vent = at('kitchen-vent')!, shelf = at('kitchen-shelf-2')!;
     expect(shelf.x - shelf.size.w / 2).toBe(366);
     expect(shelf.elev + shelf.size.h).toBeLessThan(vent.elev);
-    expect(top.elev).toBeGreaterThan(vent.elev + vent.size.h);
+    expect(top.elev + top.size.h).toBeLessThan(vent.elev);
     expect(p.catalog.find((o) => o.id === ENTRY_CABINET.id)?.sizeIn).toEqual({ w: 63, h: 36 });
     // A coffee station takes the pantry's place: a counter on a floor cabinet out to the end of the furnace closet wall, in line with the fridge door, and a wall cabinet like the others, with tile between.
-    const coffee = at(KITCHEN_MARK)!, over = at('coffee-cabinet')!, fridge = at('fridge')!;
+    const coffee = at('coffee-station')!, above = at('coffee-cabinet')!, fridge = at('fridge')!;
     expect(at('pantry')).toBeUndefined();
     expect([coffee.x + coffee.size.d, fridge.x + fridge.size.d, coffee.size.h, !!coffee.topId]).toEqual([301.5, 301.5, 36, true]);
-    expect([over.elev, over.elev + over.size.h, over.size.d, over.optionId]).toEqual([66, 96, 12.5, at('upper-1')!.optionId]);
+    expect([above.elev, above.elev + above.size.h, above.size.d, above.optionId]).toEqual([66, 84, 12.5, at('upper-1')!.optionId]);
     expect([at('kitchen-splash-3')!.elev, at('kitchen-splash-3')!.elev + at('kitchen-splash-3')!.size.h]).toEqual([36, 66]);
     // A pendant takes the fan's place, the hanging shelves are a foot apart, and the backsplash reaches the hood, the cabinet and the lower shelf.
     expect(at('kitchen-fan')).toBeUndefined();

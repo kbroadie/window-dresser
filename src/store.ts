@@ -340,7 +340,7 @@ export async function startStorage() {
       useStore.getState().replaceAll(looks ? { ...kitchen, combos: [] } : kitchen, {});
       await idbSet('project', useStore.getState().project);
       if (!now.things.some((t) => t.id === 'kitchen-hood')) useStore.getState().say('The kitchen has its new shelves, taller cabinets and steel appliances. The entry cabinet is kept with your products.', true);
-      else if (!now.things.some((t) => t.id === KITCHEN_MARK)) useStore.getState().say('The kitchen has its latest plan: a coffee station where the pantry was, and three shelves along the hall wall and three over the counter on the family room side.', true);
+      else if (!now.things.some((t) => t.id === KITCHEN_MARK)) useStore.getState().say('The kitchen has its latest plan: wall cabinets as high as the hall ceiling, a coffee station where the pantry was, and shallow cabinets under the counter on the family room side.', true);
       else if (withSlab(now) !== now && slab) useStore.getState().say('Every floor in the remodel is sealed concrete now.', true);
     }
     await idbSet('looks-gone', true);
