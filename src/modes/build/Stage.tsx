@@ -173,7 +173,7 @@ function Stick() {
 /* ---------- Keys ---------- */
 
 /** Keys that do something for as long as you hold them. */
-const HELD = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight', 'Space', 'PageUp', 'PageDown']);
+const HELD = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight', 'Space', 'PageUp', 'PageDown']);
 const ARROWS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 
 let escAt = 0, rigNow: Rig | undefined;
@@ -194,21 +194,23 @@ function escape() {
 function keyboard(rig: Rig) {
   const { world, hands } = rig;
   rigNow = rig;
+  // Holding Shift shows how big everything is, but not while Shift+Space takes you down.
+  const held = new Set<string>(), showSizes = () => hands.sizes((held.has('ShiftLeft') || held.has('ShiftRight')) && !held.has('Space'));
   const down = (e: KeyboardEvent) => {
     const s = useStore.getState(), on = e.target as HTMLElement;
     // A slider only needs the keys that move it, so you can walk around while you change the light.
     const slider = on.closest?.('input[type="range"]');
     if (s.dialogs.length || (slider ? !/^(Key|Shift)/.test(e.code) : on.closest?.('input, textarea'))) return;
-    // Ctrl alone takes you down. With another key it belongs to the browser and to undo.
-    if (e.metaKey || (e.ctrlKey && !/^Control/.test(e.code))) return;
+    // Ctrl is for undo, the browser, and picking more than one.
+    if (e.metaKey || e.ctrlKey) return;
     const build = s.mode === 'build' && !s.shared, button = on.closest?.('button, a, summary, [role="button"]');
     if (e.code === 'Escape') { e.preventDefault(); escape(); return; }
     if (HELD.has(e.code)) {
       if (e.code === 'Space' && button) return;
       if (!/^(Key|Shift)/.test(e.code)) e.preventDefault();
       world.press(e.code, true);
-      // Holding Shift shows how big everything is.
-      if (/^Shift/.test(e.code)) hands.sizes(true);
+      held.add(e.code);
+      showSizes();
       return;
     }
     if (ARROWS.has(e.code) && !button) {
@@ -255,8 +257,8 @@ function keyboard(rig: Rig) {
       case 'KeyP': s.open({ kind: 'looks', roomId: s.roomId }); break;
     }
   };
-  const up = (e: KeyboardEvent) => { world.press(e.code, false); if (/^Shift/.test(e.code) || !e.shiftKey) hands.sizes(false); };
-  const away = () => { world.letGo(); hands.sizes(false); };
+  const up = (e: KeyboardEvent) => { world.press(e.code, false); held.delete(e.code); if (!e.shiftKey) { held.delete('ShiftLeft'); held.delete('ShiftRight'); } showSizes(); };
+  const away = () => { world.letGo(); held.clear(); hands.sizes(false); };
   addEventListener('keydown', down); addEventListener('keyup', up); addEventListener('blur', away);
   const off = useStore.subscribe((s, was) => { if (s.dialogs.length && !was.dialogs.length) away(); });
   return () => { removeEventListener('keydown', down); removeEventListener('keyup', up); removeEventListener('blur', away); off(); rigNow = undefined; };
@@ -284,8 +286,8 @@ function pad({ world, hands }: Rig) {
     const mx = dead(g.axes[0] ?? 0), my = -dead(g.axes[1] ?? 0), lx = dead(g.axes[2] ?? 0), ly = dead(g.axes[3] ?? 0);
     if (mx || my || moving) { world.stick = { x: mx, y: my }; moving = !!(mx || my); world.redraw(); }
     if (lx || ly) world.aim(lx * 2400 * dt, ly * 2400 * dt, s.sensitivity);
-    press('Space', (g.buttons[B.RT]?.value ?? 0) > 0.3);
-    press('ControlLeft', (g.buttons[B.LT]?.value ?? 0) > 0.3);
+    press('PadUp', (g.buttons[B.RT]?.value ?? 0) > 0.3);
+    press('PadDown', (g.buttons[B.LT]?.value ?? 0) > 0.3);
     press('ShiftLeft', held(B.L3));
     if (hit(B.A)) { if (build) hands.workshop(); else hands.grab(); }
     if (hit(B.B)) escape();

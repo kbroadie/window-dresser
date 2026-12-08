@@ -99,7 +99,7 @@ export function App() {
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const s = useStore.getState(), k = e.key.toLowerCase();
-      if (!(e.ctrlKey || e.metaKey) || (k !== 'z' && k !== 'y') || (e.target as HTMLElement).closest?.('input, textarea') || s.dialogs.length || s.mode === 'showroom' || s.shared) return;
+      if (!(e.ctrlKey || e.metaKey) || (k !== 'z' && k !== 'y') || (e.target as HTMLElement).closest?.('input, textarea') || s.dialogs.length || s.shared) return;
       e.preventDefault();
       if (k === 'y' || e.shiftKey) s.redo(); else s.undo();
     };

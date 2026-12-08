@@ -158,9 +158,9 @@ function DisplayTab({ threeD }: { threeD: boolean }) {
 }
 
 const MOVES: [string, string][] = [
-  ['Drag', 'Look around. Drag up to look down'], ['W A S D', 'Fly the way you look'], ['Space, Ctrl', 'Up, down'], ['Shift', 'Hold to go faster and see every size'], ['Minus, Equals', 'Slower, faster'], ['Page Up, Down', 'Look up, down'],
+  ['Drag', 'Look around. Drag up to look down'], ['W A S D', 'Fly the way you look'], ['Space, Shift + Space', 'Up, down'], ['Shift', 'Hold to go faster and see every size'], ['Minus, Equals', 'Slower, faster'], ['Page Up, Down', 'Look up, down'],
   ['E', 'Open a door or window, or press a switch, under the mouse'], ['Middle click', 'Roof off, or back inside'], ['Esc', 'Shut what is open, then Options'],
-  ['Right click', 'Finishes for a wall, floor, counter or cabinet'], ['Click a cabinet', 'Pick it, then drag it or its handles'],
+  ['Right click', 'Finishes for a wall, floor, counter or cabinet'], ['Click a cabinet', 'Pick it, then drag it or its handles'], ['Ctrl + click', 'Pick more than one, to move together'], ['Ctrl + Z, Ctrl + Y', 'Undo, redo'],
 ];
 const SWITCHES: [string, string][] = [
   ['M', 'Rooms'], ['N', 'As it is now, or the remodel'], ['F', 'Framing'], ['O', 'Doors open'], ['H', 'Shading'], ['T', 'Time'], ...(EDITING ? [['V', 'Build or Show'], ['B', 'Buy, and back again']] as [string, string][] : []),

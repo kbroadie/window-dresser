@@ -279,12 +279,13 @@ function gaps(me: Solid, others: Solid[], z: number, skip?: 'x' | 'y', drop = fa
   return out;
 }
 
-/** The things after one of them has moved, with whatever sits on it brought along. */
-export function movedTo(things: Thing[], from: Thing, to: Thing): Thing[] {
+/** The things after one of them has moved, with whatever sits on it brought along, and anything picked `with` it, kept where it was beside it. */
+export function movedTo(things: Thing[], from: Thing, to: Thing, along: readonly string[] = []): Thing[] {
   const turn = normRot(to.rot - from.rot), k = (turn * Math.PI) / 180, cos = Math.cos(k), sin = Math.sin(k), up = to.elev - from.elev;
   const riders = new Set<string>();
   const ride = (id: string) => { for (const t of things) if (t.on === id && !riders.has(t.id)) { riders.add(t.id); ride(t.id); } };
   ride(from.id);
+  for (const id of along) if (id !== from.id && !riders.has(id) && things.some((t) => t.id === id)) { riders.add(id); ride(id); }
   return things.map((t) => {
     if (t.id === from.id) return to;
     if (!riders.has(t.id)) return t;

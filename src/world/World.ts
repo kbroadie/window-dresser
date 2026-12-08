@@ -882,7 +882,7 @@ export class World {
     this.settle = setTimeout(() => this.on.moved({ ...this.walk }), 400);
   }
 
-  /** Flying through everything, the way a building camera does: forward is wherever you look, Space goes up and Ctrl goes down. */
+  /** Flying through everything, the way a building camera does: forward is wherever you look, Space goes up and Shift+Space goes down. */
   private flyFree(dt: number, right: number, ahead: number, rise: number, fast: boolean): boolean {
     const w = this.walk, v = this.vel, sy = Math.sin(w.yaw), cy = Math.cos(w.yaw), sp = Math.sin(w.pitch), cp = Math.cos(w.pitch);
     // Forward follows your eyes up and down too.
@@ -899,9 +899,11 @@ export class World {
   private step(dt: number): boolean {
     const k = this.keys, one = (a: string, b: string) => (k.has(a) || k.has(b) ? 1 : 0), foot = this.view === 'walk';
     const right = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0), ahead = one('KeyW', 'ArrowUp') - one('KeyS', 'ArrowDown');
-    const px = foot ? 0 : clamp(right + this.stick.x, -1, 1), py = foot ? 0 : clamp(ahead + this.stick.y, -1, 1), rise = one('Space', 'Space') - one('ControlLeft', 'ControlRight');
+    const px = foot ? 0 : clamp(right + this.stick.x, -1, 1), py = foot ? 0 : clamp(ahead + this.stick.y, -1, 1), shift = one('ShiftLeft', 'ShiftRight') > 0, space = k.has('Space');
+    // Space goes up, and with Shift down. Shift on its own is faster. A controller's triggers go up and down.
+    const rise = clamp((space ? (shift ? -1 : 1) : 0) + one('PadUp', 'PadUp') - one('PadDown', 'PadDown'), -1, 1);
     const spin = (k.has('ArrowRight') ? 1 : 0) - (k.has('ArrowLeft') ? 1 : 0), tilt = (k.has('PageUp') ? 1 : 0) - (k.has('PageDown') ? 1 : 0), run = Math.hypot(this.stick.x, this.stick.y) > 0.96 ? 2 : 1;
-    let moved = foot && this.flyFree(dt, clamp(right + this.stick.x, -1, 1), clamp(ahead + this.stick.y, -1, 1), rise, one('ShiftLeft', 'ShiftRight') > 0 || run > 1);
+    let moved = foot && this.flyFree(dt, clamp(right + this.stick.x, -1, 1), clamp(ahead + this.stick.y, -1, 1), rise, (shift && !space) || run > 1);
     if (tilt) { if (foot) this.walk.pitch = clamp(this.walk.pitch + tilt * dt * 1.4, -1.55, 1.55); else this.orbit(0, -tilt * dt); moved = true; }
     if (this.turnTo !== undefined) {
       this.over.yaw += (this.turnTo - this.over.yaw) * (1 - Math.exp(-dt * 12));

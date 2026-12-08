@@ -3,7 +3,7 @@ import { originalOf } from '../../data/defaultProject';
 import { SAMPLES } from '../../data/samples';
 import { newId } from '../../io/schema';
 import { CATEGORIES, categoryDef, categoryRank, fits, pickableAs, RAISED_BAR, WALL_AREA, type CategoryGroup } from '../../model/categories';
-import { canFlip, canTurn, flipThing, measures, measuresIn, movedTo, moveWall, nameOf, OPENING_NAMES, OPENING_SIZE, placeAt, placeOpening, placeWall, removeWall, sizesOf, turnThing, type Measure } from '../../model/place';
+import { blockedBy, canFlip, canTurn, flipThing, measures, measuresIn, movedTo, moveWall, nameOf, OPENING_NAMES, OPENING_SIZE, placeAt, placeOpening, placeWall, removeWall, sizesOf, turnThing, type Measure } from '../../model/place';
 import { gripAt, gripsOf, isCabinet, stretch, type Grip } from '../../model/stock';
 import { isOn } from '../../model/libraries';
 import { faces, isFlat, opensHow, roomAt, wallLine } from '../../model/structure';
@@ -44,7 +44,7 @@ const nextWay = (o: Opening) => {
 };
 
 /** Keys a browser keeps for itself, like Ctrl + W, unless the page has the whole screen. */
-const OURS = ['Escape', 'Tab', 'ControlLeft', 'ControlRight', 'Space', ...'WASDERFGQBCVMTOHZYNXLP'.split('').map((k) => `Key${k}`), ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `Digit${n}`)];
+const OURS = ['Escape', 'Tab', 'Space', ...'WASDERFGQBCVMTOHZYNXLP'.split('').map((k) => `Key${k}`), ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `Digit${n}`)];
 type Keyboard = { lock?: (codes: string[]) => Promise<void>; unlock?: () => void };
 /** Take the whole screen, and those keys with it where the browser allows that, or give it back. Only ever when you ask. */
 export async function fullScreen(on: boolean) {
@@ -98,7 +98,7 @@ export class Hands {
     this.off.push(useStore.subscribe((s, was) => {
       if (s.tool !== was.tool) this.took(was.tool);
       if (s.mode !== was.mode) this.hover = undefined;
-      if (s.project !== was.project || s.textures !== was.textures || s.tool !== was.tool || s.sel !== was.sel || s.scope !== was.scope || s.category !== was.category || s.mode !== was.mode || s.shared !== was.shared || s.original !== was.original) this.see();
+      if (s.project !== was.project || s.textures !== was.textures || s.tool !== was.tool || s.sel !== was.sel || s.also !== was.also || s.scope !== was.scope || s.category !== was.category || s.mode !== was.mode || s.shared !== was.shared || s.original !== was.original) this.see();
     }));
     this.see();
   }
@@ -177,8 +177,8 @@ export class Hands {
     const wall = this.wallIn(t);
     if (wall) { w.mark(faces(this.pending!.project).filter((f) => f.wall.id === wall).map((f) => ({ kind: 'wall', room: f.room, face: f.id })), 'good'); return; }
     if (t) { if (on) w.mark([on], this.pending?.problem ? 'bad' : 'good'); return; }
-    if (s.sel) w.mark(this.sweep(s.sel), 'pick');
-    if (this.hover) { const h = JSON.parse(this.hover) as Target; if (this.hover !== JSON.stringify(s.sel)) w.mark([h], 'hover'); }
+    if (s.sel) w.mark([...this.sweep(s.sel), ...s.also.map((id): Target => ({ kind: 'thing', id }))], 'pick');
+    if (this.hover) { const h = JSON.parse(this.hover) as Target; if (this.hover !== JSON.stringify(s.sel) && !(h.kind === 'thing' && s.also.includes(h.id))) w.mark([h], 'hover'); }
   }
 
   /** What a change to the selected thing would touch. */
@@ -198,15 +198,20 @@ export class Hands {
         return { project: put(p, on, S().scope, t.category, t.optionId) ?? p, on };
       }
       case 'thing': {
-        const home = t.from ? p.things.find((x) => x.id === t.from) : undefined, riders = new Set(home ? [home.id, ...this.riders(p, home.id)] : []);
+        const home = t.from ? p.things.find((x) => x.id === t.from) : undefined;
+        // Anything picked with it comes along, kept where it was beside it, and is out of its way.
+        const along = home ? S().also.filter((id) => id !== home.id && p.things.some((x) => x.id === id && !x.locked)) : [];
+        const group = new Set(along.flatMap((id) => [id, ...this.riders(p, id)])), riders = new Set(home ? [home.id, ...this.riders(p, home.id), ...group] : []);
         const top = mountOf(t.thing) === 'top', hit = world.at(aim.x, aim.y, riders, top);
         const base: Project = home ? p : { ...p, things: [...p.things, t.thing] };
         if (!hit) return { project: base, problem: 'Point at the house', on: { kind: 'thing', id: t.thing.id } };
         const a = hit.aim, g = this.grip, from = { ...a, x: a.x + g.x, y: a.y + g.y, z: a.z + g.z };
         // Something new faces you until you turn it.
         const way = world.ahead(), fresh = home || t.turned || !['floor', 'ceiling'].includes(mountOf(t.thing)) ? t.thing : { ...t.thing, rot: (Math.round((Math.atan2(way.x, -way.y) * 180) / Math.PI) + 360) % 360 };
-        const spot = placeAt(p, home ? { ...t.thing, id: home.id } : fresh, from, lookup, { turned: t.turned });
-        return { project: { ...base, things: home ? movedTo(p.things, home, spot.thing) : [...p.things, spot.thing] }, problem: spot.problem, on: { kind: 'thing', id: spot.thing.id } };
+        const spot = placeAt(group.size ? { ...p, things: p.things.filter((x) => !group.has(x.id)) } : p, home ? { ...t.thing, id: home.id } : fresh, from, lookup, { turned: t.turned });
+        const project = { ...base, things: home ? movedTo(p.things, home, spot.thing, along) : [...p.things, spot.thing] };
+        const stuck = spot.problem ?? along.map((id) => { const x = project.things.find((q) => q.id === id); return x && blockedBy(project, x, lookup); }).find(Boolean);
+        return { project, problem: stuck, on: { kind: 'thing', id: spot.thing.id } };
       }
       case 'opening': {
         const hit = world.at(aim.x, aim.y, undefined, false), others = { ...p, openings: p.openings.filter((o) => o.id !== t.from) };
@@ -257,7 +262,7 @@ export class Hands {
     s.edit(() => p.project);
     if (t.kind === 'thing') {
       if (again && !t.from) { s.hold({ ...t, thing: { ...t.thing, ...p.project.things.find((x) => x.id === t.thing.id), id: newId('t') } }); return true; }
-      s.hold(null); this.choose({ kind: 'thing', id: t.from ?? t.thing.id });
+      s.hold(null); this.choose({ kind: 'thing', id: t.from ?? t.thing.id }, !!t.from);
     } else if (t.kind === 'opening') { s.hold(null); this.choose({ kind: 'opening', id: t.opening.id }); }
     else if (t.kind === 'wall') { s.hold(null); const f = faces(S().project).filter((x) => x.wall.id === t.wall.id).sort((a, b) => Number(b.room === s.roomId) - Number(a.room === s.roomId))[0]; if (f) this.choose({ kind: 'wall', room: f.room, face: f.id }); }
     else s.hold(null);
@@ -494,12 +499,13 @@ export class Hands {
   }
 
   /** Click in the open: pick something, set down what you hold, or use the brush. */
-  private tap(x: number, y: number, e: { shiftKey: boolean; altKey: boolean; touch: boolean }) {
+  private tap(x: number, y: number, e: { shiftKey: boolean; altKey: boolean; ctrlKey: boolean; touch: boolean }) {
     const s = S();
-    // In the walk through a click picks a cabinet, or lets it go, and otherwise opens and shuts doors and works switches.
+    // In the walk through a click picks a cabinet, or lets it go, and otherwise opens and shuts doors and works switches. With Ctrl it adds one, or takes it out.
     if (this.walkEdits && !s.tool) {
       const hit = this.world.at(x, y), t = hit?.target;
-      if (t?.kind === 'thing' && this.isCabinetId(t.id)) { this.choose(t); return; }
+      if (t?.kind === 'thing' && this.isCabinetId(t.id)) { if (e.ctrlKey) s.pickToo(t.id); else this.choose(t); this.see(); return; }
+      if (e.ctrlKey) return;
       if (s.sel) s.select(null);
       const door = this.world.door(hit);
       if (door) this.world.use(door);
@@ -515,12 +521,15 @@ export class Hands {
       if (!e.touch || s.tool.kind === 'brush') this.commit(e.shiftKey, e.altKey);
       return;
     }
-    this.choose(this.world.at(x, y)?.target ?? null);
+    const t = this.world.at(x, y)?.target ?? null;
+    if (e.ctrlKey && t?.kind === 'thing') { s.pickToo(t.id); this.see(); return; }
+    this.choose(t);
   }
 
-  choose(t: Target | null) {
+  /** Pick something, or let it go if it is already picked. `keep` keeps anything else picked with Ctrl. */
+  choose(t: Target | null, keep = false) {
     const s = S(), same = !!t && JSON.stringify(t) === JSON.stringify(s.sel);
-    s.select(same ? null : t);
+    s.select(same ? null : t, keep);
     if (!t || same) return;
     const all = categoriesFor(s.project, t);
     // Open on whatever it is made of now.
@@ -543,7 +552,9 @@ export class Hands {
       // Take hold of what you are already holding, or of what is selected.
       const id = t?.kind === 'thing' ? t.thing.id : t?.kind === 'opening' ? t.opening.id : undefined;
       if (id && at && 'id' in at && at.id === id && e.pointerType !== 'mouse') { p.what = 'carry'; const held = this.pending?.project.things.find((x) => x.id === id); if (held) this.hold(this.pending!.project, held, { x: e.clientX, y: e.clientY }, true); }
-      else if (!t && s.sel && at && JSON.stringify(at) === JSON.stringify(s.sel) && (at.kind === 'thing' || at.kind === 'opening')) { p.what = 'carry'; p.drop = true; }
+      else if (!t && s.sel && at && JSON.stringify(at) === JSON.stringify(s.sel) && (at.kind === 'thing' || at.kind === 'opening') && !e.ctrlKey) { p.what = 'carry'; p.drop = true; }
+      // Any of the things picked together can be dragged, and the rest come along.
+      else if (!t && at?.kind === 'thing' && s.also.includes(at.id) && s.sel?.kind === 'thing' && !e.ctrlKey) { useStore.setState({ sel: at, also: [...s.also.filter((id) => id !== at.id), s.sel.id] }); p.what = 'carry'; p.drop = true; }
       // A handle on a picked cabinet pulls it to another stock size.
       const grip = !t && s.sel?.kind === 'thing' ? (this.world.gripAt(e.clientX, e.clientY, e.pointerType === 'mouse' ? 16 : 26) as Grip | undefined) : undefined, held = grip && s.project.things.find((x) => x.id === (s.sel as { id: string }).id);
       if (grip && held) {
@@ -571,7 +582,7 @@ export class Hands {
       if (!this.live && !this.walkEdits) return;
       if (S().tool) { this.grip = { x: 0, y: 0, z: 0 }; this.see(); return; }
       const at = world.at(e.clientX, e.clientY)?.target, t = S().mode === 'build' || (at?.kind === 'thing' && this.isCabinetId(at.id)) ? at : undefined, h = t && JSON.stringify(t);
-      world.canvas.style.cursor = world.gripAt(e.clientX, e.clientY) ? 'grab' : h ? (h === JSON.stringify(S().sel) && (t!.kind === 'thing' || t!.kind === 'opening') ? 'grab' : 'pointer') : 'default';
+      world.canvas.style.cursor = world.gripAt(e.clientX, e.clientY) ? 'grab' : h ? ((h === JSON.stringify(S().sel) || (t!.kind === 'thing' && S().also.includes(t!.id))) && (t!.kind === 'thing' || t!.kind === 'opening') && !e.ctrlKey ? 'grab' : 'pointer') : 'default';
       if (h !== this.hover) { this.hover = h; this.remark(); }
       return;
     }
@@ -607,9 +618,9 @@ export class Hands {
     this.world.canvas.style.cursor = 'default';
     if (p.what === 'size') { this.pulling = undefined; this.see(); return; }
     if (e.type === 'pointercancel') { if (p.drop && S().tool) S().hold(null); return; }
-    if (!p.moved) { if (e.button === 2) this.right(p.x, p.y); else this.tap(p.x, p.y, { shiftKey: e.shiftKey, altKey: e.altKey, touch: e.pointerType !== 'mouse' }); return; }
+    if (!p.moved) { if (e.button === 2) this.right(p.x, p.y); else this.tap(p.x, p.y, { shiftKey: e.shiftKey, altKey: e.altKey, ctrlKey: e.ctrlKey || e.metaKey, touch: e.pointerType !== 'mouse' }); return; }
     // Let go of something you dragged: it stays if it fits and goes back if it doesn't.
-    if (p.drop && S().tool && !this.commit(false, e.altKey)) { const sel: Target | null = p.target ?? null; S().hold(null); this.choose(sel); }
+    if (p.drop && S().tool && !this.commit(false, e.altKey)) { const sel: Target | null = p.target ?? null; S().hold(null); this.choose(sel, true); }
   };
 
   /** Pull a cabinet's handle as far as the pointer has gone along it, to the nearest stock size. What sits on it stays where it is. */

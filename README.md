@@ -103,7 +103,7 @@ Changing any of them doesn't affect a project already saved in a browser.
 | | Mouse and keyboard | Controller | Touch |
 | --- | --- | --- | --- |
 | Fly | W A S D, the way you look | Left stick | The stick at the bottom left |
-| Up, down | Space, Ctrl | RT, LT | |
+| Up, down | Space, Shift + Space | RT, LT | |
 | Faster | Hold Shift | Click the left stick | Push the stick all the way |
 | Every size | Hold Shift | | |
 | Look | Drag: up looks down | Right stick | Drag |
@@ -118,7 +118,7 @@ While Shift is held, everything on the screen in the room you are in shows how w
 
 A right click brings up the finishes that suit what is under the mouse, and picking one puts it there: tile, concrete and planks on a floor; countertops on a counter; and on walls, patches of wall like the backsplash, and cabinets, paint, wallpaper, veneers and tile. A cabinet takes the veneers and paints made for cabinets, and all of that kind in the room change together. Paint goes on every wall in the room, and wallpaper and tile on the one wall.
 
-Click a cabinet in the walk through to pick it. Drag it to move it, or drag one of the round handles on it to make it bigger or smaller: the ends for its width, and on a wall cabinet the bottom for its height and the front for its depth. It snaps to the sizes a home center stocks, and the other side stays where it was. The end of a run changes the box at that end. Its sizes show while you drag. The numbers under **Size** snap to stock sizes too, and a long run is made up of stock boxes. Click it again, or press Esc, to let it go.
+Click a cabinet in the walk through to pick it. Drag it to move it, or drag one of the round handles on it to make it bigger or smaller: the ends for its width, and on a wall cabinet the bottom for its height and the front for its depth. It snaps to the sizes a home center stocks, and the other side stays where it was. The end of a run changes the box at that end. Its sizes show while you drag. The numbers under **Size** snap to stock sizes too, and a long run is made up of stock boxes. Click it again, or press Esc, to let it go. Hold Ctrl and click more cabinets to pick them too, or to take one back out; drag any of them and the rest come along, kept where they were beside it, and if any of them would run into something they all go back. Ctrl + Z undoes, and Ctrl + Y does it again, in the walk through too.
 
 Esc shuts what is open first, then puts down what you are holding, then lets go of what is picked, and only then brings up Options.
 

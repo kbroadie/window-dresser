@@ -108,6 +108,8 @@ interface State {
   /** Unset follows the device. */
   theme?: Theme;
   sel: Target | null;
+  /** More things picked with Ctrl along with `sel`, which they move with. */
+  also: string[];
   tool: Tool | null;
   scope: Scope;
   /** The product category open along the bottom of Build. */
@@ -144,7 +146,10 @@ interface State {
   /** Switch products off in their library, or back on. */
   switchOff: (ids: string[], off: boolean) => void;
   setTheme: (t: Theme) => void;
-  select: (t: Target | null) => void;
+  /** Pick something, or nothing. Anything else picked is let go, unless `keep`. */
+  select: (t: Target | null, keep?: boolean) => void;
+  /** Ctrl and a click: add a thing to what is picked, or take it out. */
+  pickToo: (id: string) => void;
   hold: (t: Tool | null) => void;
   setScope: (s: Scope) => void;
   setCategory: (c: string | null) => void;
@@ -192,6 +197,7 @@ export function keepSame<T>(was: T, now: T): T {
 }
 
 /** Let go of anything that isn't in the house any more. */
+const alsoThere = (p: Project, also: string[]) => (also.length ? also.filter((id) => p.things.some((t) => t.id === id)) : also);
 const stillThere = (p: Project, sel: Target | null) =>
   sel && (sel.kind === 'thing' ? p.things.some((t) => t.id === sel.id) : sel.kind === 'opening' ? p.openings.some((o) => o.id === sel.id) : p.rooms.some((r) => r.id === sel.room)) ? sel : null;
 
@@ -228,6 +234,7 @@ export const useStore = create<State>()((set, get) => ({
   sample: null,
   theme: prefs.theme,
   sel: null,
+  also: [],
   tool: null,
   scope: 'room',
   category: null,
@@ -244,32 +251,32 @@ export const useStore = create<State>()((set, get) => ({
     const merge = key !== undefined && key === lastKey && Date.now() - lastAt < 900;
     lastKey = key;
     lastAt = Date.now();
-    set({ project: next, past: merge ? past : [...past.slice(-99), project], future: [], sel: stillThere(next, sel) });
+    set({ project: next, past: merge ? past : [...past.slice(-99), project], future: [], sel: stillThere(next, sel), also: alsoThere(next, get().also) });
   },
   undo: () => {
     const { past, project, future, sel } = get();
     if (!past.length) return;
     lastKey = undefined;
     const next = past[past.length - 1];
-    set({ project: next, past: past.slice(0, -1), future: [project, ...future], toast: null, sel: stillThere(next, sel), tool: null });
+    set({ project: next, past: past.slice(0, -1), future: [project, ...future], toast: null, sel: stillThere(next, sel), also: alsoThere(next, get().also), tool: null });
   },
   redo: () => {
     const { past, project, future, sel } = get();
     if (!future.length) return;
     lastKey = undefined;
-    set({ project: future[0], past: [...past, project], future: future.slice(1), sel: stillThere(future[0], sel), tool: null });
+    set({ project: future[0], past: [...past, project], future: future.slice(1), sel: stillThere(future[0], sel), also: alsoThere(future[0], get().also), tool: null });
   },
   replaceAll: (p, t) => {
     const { project, past, textures } = get();
     lastKey = undefined;
     blocked = false;
-    set({ project: keepSame(project, p), textures: { ...textures, ...t }, past: [...past, project], future: [], sel: null, tool: null });
+    set({ project: keepSame(project, p), textures: { ...textures, ...t }, past: [...past, project], future: [], sel: null, also: [], tool: null });
   },
   saveTexture: (id, t) => set((s) => ({ textures: { ...s.textures, [id]: t } })),
 
-  setMode: (mode) => set({ mode: EDITING || ALWAYS.includes(mode) ? mode : 'showroom', sel: null, tool: null, category: null, group: null, list: false, toast: null }),
+  setMode: (mode) => set({ mode: EDITING || ALWAYS.includes(mode) ? mode : 'showroom', sel: null, also: [], tool: null, category: null, group: null, list: false, toast: null }),
   setView: (view) => set({ view }),
-  openRoom: (roomId) => set((s) => ({ roomId, goto: { roomId, key: Date.now() }, mode: s.mode === 'buy' ? 'build' : s.mode, sel: null, dialogs: [] })),
+  openRoom: (roomId) => set((s) => ({ roomId, goto: { roomId, key: Date.now() }, mode: s.mode === 'buy' ? 'build' : s.mode, sel: null, also: [], dialogs: [] })),
   setTurn: (turn) => set({ turn }),
   setDoors: (doors) => set({ doors }),
   setShade: (shade) => set({ shade }),
@@ -283,11 +290,18 @@ export const useStore = create<State>()((set, get) => ({
   favor: (id) => set((s) => ({ favorites: s.favorites.includes(id) ? s.favorites.filter((x) => x !== id) : [...s.favorites, id].slice(-9) })),
   switchOff: (ids, off) => set((s) => ({ off: off ? [...new Set([...s.off, ...ids])] : s.off.filter((x) => !ids.includes(x)) })),
   setTheme: (theme) => set({ theme }),
-  select: (sel) => {
-    const s = get();
-    if (sel) { if (!s.sel) before = { category: s.category, group: s.group }; set({ sel, scope: scopes[sel.kind] }); } else set(s.sel ? { sel, ...before } : { sel });
+  select: (sel, keep = false) => {
+    const s = get(), also = keep && sel?.kind === 'thing' ? s.also.filter((id) => id !== sel.id) : [];
+    if (sel) { if (!s.sel) before = { category: s.category, group: s.group }; set({ sel, also, scope: scopes[sel.kind] }); } else set(s.sel ? { sel, also, ...before } : { sel, also });
   },
-  hold: (tool) => set(tool ? { tool, sel: null, ...(get().sel && 'from' in tool && tool.from ? before : {}), ...(tool.kind === 'brush' && get().tool?.kind !== 'brush' ? { scope: scopes[tool.category === 'Floor' || tool.category === 'Ceiling' ? 'floor' : 'wall'] } : {}) } : { tool }),
+  pickToo: (id) => {
+    const s = get(), sel = s.sel;
+    if (!sel || sel.kind !== 'thing') { get().select({ kind: 'thing', id }); return; }
+    // Taking out the main one hands it on to the next.
+    if (sel.id === id) { const [next, ...rest] = s.also; if (next) set({ sel: { kind: 'thing', id: next }, also: rest }); else get().select(null); return; }
+    set({ also: s.also.includes(id) ? s.also.filter((x) => x !== id) : [...s.also, id] });
+  },
+  hold: (tool) => set(tool ? { tool, sel: null, ...('from' in tool && tool.from ? {} : { also: [] }), ...(get().sel && 'from' in tool && tool.from ? before : {}), ...(tool.kind === 'brush' && get().tool?.kind !== 'brush' ? { scope: scopes[tool.category === 'Floor' || tool.category === 'Ceiling' ? 'floor' : 'wall'] } : {}) } : { tool }),
   setScope: (scope) => {
     const { sel, tool } = get(), floor = tool?.kind === 'brush' && (tool.category === 'Floor' || tool.category === 'Ceiling');
     // Changing the whole house is asked for each time.
