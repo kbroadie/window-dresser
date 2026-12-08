@@ -26,7 +26,7 @@ export function useMedia(query: string): boolean {
 export const useNarrow = () => useMedia('(max-width: 799px)');
 
 export function Dialog({ title, onClose, children, footer, size = 'side' }: {
-  title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; size?: 'side' | 'wide';
+  title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; size?: 'side' | 'wide' | 'menu';
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();

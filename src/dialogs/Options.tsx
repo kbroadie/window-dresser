@@ -1,77 +1,223 @@
-import { useEffect, useState } from 'react';
-import { Dialog, Icon, IconButton, useMedia } from '../components/ui';
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+import { Dialog, download, Icon, useMedia } from '../components/ui';
 import type { IconName } from '../components/icons';
-import { EYE, FIELD, SENSITIVITY } from '../model/legs';
+import { asItIs, defaultProject } from '../data/defaultProject';
 import { EDITING } from '../config';
+import { parseImport } from '../io/importer';
+import { today } from '../io/schema';
+import { EYE, FIELD, SENSITIVITY } from '../model/legs';
+import { moonAt, phaseName, phasePath } from '../model/moon';
+import { daylight, moment, readClock, sayTime, writeClock } from '../model/sun';
+import type { Project } from '../model/types';
 import { fullScreen } from '../modes/build/hands';
-import { useStore, type Mode } from '../store';
+import { plainView, useStore, type Mode, type OptionsTab } from '../store';
 
 const MODES = ([
   { mode: 'rooms', icon: 'rooms', label: 'Rooms' }, { mode: 'build', icon: 'hammer', label: 'Build' }, { mode: 'showroom', icon: 'eye', label: EDITING ? 'Show' : 'Walk through' }, { mode: 'buy', icon: 'receipt', label: 'Buy' }, { mode: 'docs', icon: 'plans', label: 'Drawings' },
 ] satisfies { mode: Mode; icon: IconName; label: string }[]).filter((m) => EDITING || m.mode !== 'build' && m.mode !== 'buy');
 const SPEEDS = ['Slow', 'Normal', 'Fast'], DETAILS: [number, string][] = [[0.5, 'Low'], [0.75, 'Medium'], [1, 'High']];
 
-/** What Esc brings up when nothing else is open, the way a game pauses: where to go, the screen, the picture and the camera. */
-export function OptionsDialog({ onClose }: { onClose: () => void }) {
-  const mode = useStore((s) => s.mode), shared = useStore((s) => s.shared), view = useStore((s) => s.view), doors = useStore((s) => s.doors), shade = useStore((s) => s.shade), framing = useStore((s) => s.framing), original = useStore((s) => s.original);
-  const speed = useStore((s) => s.speed), detail = useStore((s) => s.detail), eye = useStore((s) => s.eye), field = useStore((s) => s.field), sensitivity = useStore((s) => s.sensitivity);
-  const past = useStore((s) => s.past.length), future = useStore((s) => s.future.length), theme = useStore((s) => s.theme), roomId = useStore((s) => s.roomId);
-  const s = useStore.getState(), dark = (theme ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark';
-  const mouse = useMedia('(any-hover: hover) and (any-pointer: fine)'), build = mode === 'build' && !shared, house = mode === 'build' || mode === 'showroom';
-  const [full, setFull] = useState(!!document.fullscreenElement);
-  useEffect(() => { const f = () => setFull(!!document.fullscreenElement); document.addEventListener('fullscreenchange', f); return () => document.removeEventListener('fullscreenchange', f); }, []);
-  const then = (f: () => void) => () => { onClose(); f(); };
+/** The tab last looked at, so Options opens where you left it. */
+let lastTab: OptionsTab = 'house';
+
+/**
+ * Every option and setting in one place, the way a game pauses: Esc or the corner button.
+ * It slides in from the side with the house still showing, so a change to the light or the camera shows as you make it.
+ */
+export function OptionsDialog({ onClose, tab: asked }: { onClose: () => void; tab?: OptionsTab }) {
+  const mode = useStore((s) => s.mode), shared = useStore((s) => s.shared);
+  const mouse = useMedia('(any-hover: hover) and (any-pointer: fine)'), walk = mode === 'build' || mode === 'showroom';
+  const tabs = ([
+    (walk || mode === 'rooms') && { id: 'house', icon: walk ? 'house' : 'sun', label: walk ? 'House' : 'Light' },
+    walk && { id: 'camera', icon: 'camera', label: 'Camera' },
+    { id: 'display', icon: 'full', label: 'Display' },
+    mouse && walk && { id: 'keys', icon: 'keys', label: 'Keys' },
+    { id: 'data', icon: 'folder', label: 'Data' },
+  ].filter(Boolean) as { id: OptionsTab; icon: IconName; label: string }[]);
+  const [tab, setTab] = useState<OptionsTab>(asked ?? lastTab);
+  const shown = tabs.some((t) => t.id === tab) ? tab : tabs[0].id;
+  useEffect(() => { lastTab = shown; }, [shown]);
+  const s = useStore.getState(), then = (f: () => void) => () => { onClose(); f(); };
+
   return (
-    <Dialog title="Options" onClose={onClose}>
-      <button className="btn primary resume" onClick={onClose} autoFocus><Icon name="play" size={18} /> Resume</button>
-      <h3>Mode</h3>
-      <div className="option-row" role="toolbar" aria-label="Mode">
-        {MODES.map((m) => <button key={m.mode} className="mode-pick" aria-pressed={mode === m.mode} disabled={!!shared && m.mode !== 'showroom'} onClick={then(() => s.setMode(m.mode))}><Icon name={m.icon} size={24} /><span>{m.label}</span></button>)}
+    <Dialog title="Options" size="menu" onClose={onClose}>
+      <div className="opt-modes" role="toolbar" aria-label="Mode">
+        {MODES.map((m) => <button key={m.mode} aria-pressed={mode === m.mode} disabled={!!shared && m.mode !== 'showroom'} onClick={then(() => s.setMode(m.mode))}><Icon name={m.icon} size={20} /><span>{m.label}</span></button>)}
       </div>
-      {house && <>
-        <h3>House</h3>
-        <div className="option-row" role="toolbar" aria-label="House">
-          <IconButton size={22} icon="rooms" label="Go to another room" onClick={then(() => s.open({ kind: 'rooms' }))} />
-          <IconButton size={22} icon={view === 'walk' ? 'over' : 'walk'} label={view === 'walk' ? 'Take the roof off and look down' : 'Go back inside'} onClick={then(() => s.setView(view === 'walk' ? 'over' : 'walk'))} />
-          {build && <IconButton size={22} icon="list" label="Everything in this room" onClick={then(() => useStore.setState({ list: true }))} />}
-          {build && <IconButton size={22} icon="undo" label="Undo" disabled={!past} onClick={s.undo} />}
-          {build && <IconButton size={22} icon="redo" label="Redo" disabled={!future} onClick={s.redo} />}
-          <IconButton size={22} icon="house" label="As it is now: the house before the remodel, or the remodel again (N)" pressed={original} onClick={() => useStore.setState({ original: !original })} />
-          <IconButton size={22} icon="framing" label="Framing: take the finishes off to see the studs, headers, beams and roof joists (F)" pressed={framing} onClick={() => useStore.setState({ framing: !framing })} />
-          {EDITING && !shared && <IconButton size={22} icon="sheet" label="Looks saved for this room" onClick={then(() => s.open({ kind: 'looks', roomId }))} />}
-          {EDITING && <IconButton size={22} icon="share" label="Share" onClick={then(() => s.open({ kind: 'share' }))} />}
-        </div>
-        <h3>Light</h3>
-        <div className="option-row" role="toolbar" aria-label="Light">
-          <IconButton size={22} icon="doorOpen" label="Hold every door open" pressed={doors} onClick={() => s.setDoors(!doors)} />
-          <IconButton size={22} icon="shade" label="Shading" pressed={shade} onClick={() => s.setShade(!shade)} />
-          <IconButton size={22} icon="sunUp" label="Date and time" onClick={then(() => useStore.setState({ sunOpen: true }))} />
-        </div>
-      </>}
-      <h3>Screen</h3>
-      <div className="option-row" role="toolbar" aria-label="Screen">
-        {document.fullscreenEnabled && <IconButton size={22} icon={full ? 'small' : 'full'} label={full ? 'Leave full screen' : 'Full screen'} pressed={full} onClick={() => void fullScreen(!full).catch(() => {})} />}
-        <IconButton size={22} icon={dark ? 'sun' : 'moon'} label={dark ? 'Light mode' : 'Dark mode'} onClick={() => s.setTheme(dark ? 'light' : 'dark')} />
+      <div className="opt-tabs" role="tablist" aria-label="Options">
+        {tabs.map((t) => <button key={t.id} id={`opt-${t.id}`} role="tab" aria-selected={shown === t.id} aria-controls="opt-panel" onClick={() => setTab(t.id)}><Icon name={t.icon} size={18} /><span>{t.label}</span></button>)}
       </div>
-      {full && <p className="hint">Hold Esc to leave full screen from the keyboard.</p>}
-      <h3>Graphics</h3>
-      <div className="segmented" role="group" aria-label="Detail">
-        {DETAILS.map(([k, name]) => <button key={k} aria-pressed={detail === k} onClick={() => useStore.setState({ detail: k })}>{name}</button>)}
-      </div>
-      <p className="hint">Lower detail draws fewer pixels, for a smoother picture on a slower computer.</p>
-      <h3>Camera</h3>
-      <div className="segmented" role="group" aria-label="Speed">
-        {SPEEDS.map((name, i) => <button key={name} aria-pressed={speed === i} onClick={() => s.setSpeed(i)}>{name}</button>)}
-      </div>
-      {mouse && <label className="slide"><span className="field-label">Mouse sensitivity</span><input type="range" min={SENSITIVITY.least} max={SENSITIVITY.most} step={0.05} value={sensitivity} onChange={(e) => s.setSensitivity(Number(e.target.value))} /><output>{sensitivity.toFixed(2)}</output></label>}
-      <label className="slide"><span className="field-label">Field of view</span><input type="range" min={FIELD.least} max={FIELD.most} step={1} value={field} aria-valuetext={`${field} degrees`} onChange={(e) => s.setField(Number(e.target.value))} /><output>{field}°</output></label>
-      <label className="slide"><span className="field-label">Eye height</span><input type="range" min={EYE.least} max={EYE.most} step={1} value={eye} aria-valuetext={`${eye} inches`} onChange={(e) => s.setEye(Number(e.target.value))} /><output>{eye} in.</output></label>
-      <h3>More</h3>
-      <div className="option-row" role="toolbar" aria-label="More">
-        <IconButton size={22} icon="keys" label="Controls" onClick={() => s.open({ kind: 'keys' })} />
-        {EDITING && !shared && <IconButton size={22} icon="mixer" label="Mix a paint" onClick={() => s.open({ kind: 'mixer' })} />}
-        {EDITING && <IconButton size={22} icon="settings" label="Settings and backup" onClick={() => s.open({ kind: 'settings' })} />}
+      <div className="opt-panel" id="opt-panel" role="tabpanel" aria-labelledby={`opt-${shown}`}>
+        {shown === 'house' && <HouseTab walk={walk} then={then} />}
+        {shown === 'camera' && <CameraTab mouse={mouse} />}
+        {shown === 'display' && <DisplayTab threeD={walk || mode === 'rooms'} />}
+        {shown === 'keys' && <KeysTab />}
+        {shown === 'data' && <DataTab onClose={onClose} />}
       </div>
     </Dialog>
+  );
+}
+
+/** A switch or a button with its picture and its name, in a grid of them. */
+function Tile({ icon, label, tip, on, onClick, disabled }: { icon: IconName; label: string; tip?: string; on?: boolean; onClick: () => void; disabled?: boolean }) {
+  return <button className="opt-tile" aria-pressed={on} title={tip} disabled={disabled} onClick={onClick}><Icon name={icon} size={20} /><span>{label}</span></button>;
+}
+
+function HouseTab({ walk, then }: { walk: boolean; then: (f: () => void) => () => void }) {
+  const view = useStore((s) => s.view), doors = useStore((s) => s.doors), shade = useStore((s) => s.shade), framing = useStore((s) => s.framing), original = useStore((s) => s.original);
+  const build = useStore((s) => s.mode === 'build' && !s.shared), shared = useStore((s) => s.shared), roomId = useStore((s) => s.roomId), past = useStore((s) => s.past.length), future = useStore((s) => s.future.length);
+  const s = useStore.getState();
+  return (
+    <>
+      {walk && <div className="opt-grid">
+        <Tile icon="move" label="Go to a room" tip="Go to another room (M)" onClick={then(() => s.open({ kind: 'rooms' }))} />
+        <Tile icon="over" label="Roof off" tip="Take the roof off and look down (middle click)" on={view === 'over'} onClick={() => s.setView(view === 'walk' ? 'over' : 'walk')} />
+        <Tile icon="house" label="As it is now" tip="The house before the remodel (N)" on={original} onClick={() => useStore.setState({ original: !original })} />
+        <Tile icon="framing" label="Framing" tip="Take the finishes off to see the studs, headers, beams and roof joists (F)" on={framing} onClick={() => useStore.setState({ framing: !framing })} />
+        <Tile icon="doorOpen" label="Doors open" tip="Hold every door open (O)" on={doors} onClick={() => s.setDoors(!doors)} />
+        <Tile icon="shade" label="Shading" tip="Shadows and bounced light (H)" on={shade} onClick={() => s.setShade(!shade)} />
+        {build && <Tile icon="list" label="In this room" tip="Everything in this room" onClick={then(() => useStore.setState({ list: true }))} />}
+        {build && <Tile icon="undo" label="Undo" tip="Undo (Ctrl + Z)" disabled={!past} onClick={s.undo} />}
+        {build && <Tile icon="redo" label="Redo" tip="Redo (Ctrl + Y)" disabled={!future} onClick={s.redo} />}
+        {EDITING && !shared && <Tile icon="sheet" label="Looks" tip="Looks saved for this room (P)" onClick={then(() => s.open({ kind: 'looks', roomId }))} />}
+        {EDITING && <Tile icon="share" label="Share" tip="Copy a link to the house" onClick={then(() => s.open({ kind: 'share' }))} />}
+        {EDITING && !shared && <Tile icon="mixer" label="Mix a paint" onClick={then(() => s.open({ kind: 'mixer' }))} />}
+      </div>}
+      {!walk && <div className="opt-grid"><Tile icon="shade" label="Shading" tip="Shadows and bounced light" on={shade} onClick={() => s.setShade(!shade)} /></div>}
+      <Time />
+    </>
+  );
+}
+
+/** The date and time in Palm Springs, which put the sun and the moon where they are. */
+function Time() {
+  const sun = useStore((s) => s.sun), live = useStore((s) => s.live), { date, minutes } = readClock(sun), moon = moonAt(moment(sun)), day = useMemo(() => daylight(date), [date]);
+  const { setSun, setNow } = useStore.getState();
+  return (
+    <section className="opt-time" aria-label="Date and time in Palm Springs, CA">
+      <h3>Time <small>Palm Springs</small></h3>
+      <div className="sun-day">
+        <input type="date" aria-label="Date in Palm Springs, CA" required value={date} onChange={(e) => { if (e.target.value) setSun(writeClock({ date: e.target.value, minutes })); }} />
+        <button className="opt-now" aria-pressed={live} title="Follow the time now (T opens this)" onClick={setNow}><Icon name="clock" size={18} /><span>Now</span></button>
+      </div>
+      <div className="sun-time">
+        <output>{sayTime(minutes)}</output>
+        <input type="range" min={0} max={1435} step={5} value={minutes} aria-label="Time in Palm Springs, CA" aria-valuetext={sayTime(minutes)} style={{ '--rise': day.rise / 1435, '--set': day.set / 1435 } as CSSProperties} onChange={(e) => setSun(writeClock({ date, minutes: Number(e.target.value) }))} />
+      </div>
+      <p className="moon-now"><svg viewBox="-11 -11 22 22" width={22} height={22} aria-hidden="true"><circle r={10} /><path d={phasePath(moon.age)} /></svg><span>{phaseName(moon.age)}, {Math.round(moon.lit * 100)}% lit{moon.altitude < 0 && ', below the horizon'}</span></p>
+    </section>
+  );
+}
+
+/** A slider on one line: its name, the slider and the value. */
+function Slider({ label, min, max, step, value, text, onChange }: { label: string; min: number; max: number; step: number; value: number; text: string; onChange: (n: number) => void }) {
+  return <label className="opt-slide"><span>{label}</span><input type="range" min={min} max={max} step={step} value={value} aria-valuetext={text} onChange={(e) => onChange(Number(e.target.value))} /><output>{text}</output></label>;
+}
+
+/** A name and a strip of choices on one line. */
+const Row = ({ label, children }: { label: string; children: ReactNode }) => <div className="opt-row"><span>{label}</span>{children}</div>;
+
+function CameraTab({ mouse }: { mouse: boolean }) {
+  const speed = useStore((s) => s.speed), eye = useStore((s) => s.eye), field = useStore((s) => s.field), sensitivity = useStore((s) => s.sensitivity), s = useStore.getState();
+  return (
+    <div className="opt-list">
+      <Row label="Speed">
+        <div className="segmented" role="group" aria-label="Speed">{SPEEDS.map((name, i) => <button key={name} aria-pressed={speed === i} onClick={() => s.setSpeed(i)}>{name}</button>)}</div>
+      </Row>
+      {mouse && <Slider label="Mouse" min={SENSITIVITY.least} max={SENSITIVITY.most} step={0.05} value={sensitivity} text={sensitivity.toFixed(2)} onChange={s.setSensitivity} />}
+      <Slider label="Field of view" min={FIELD.least} max={FIELD.most} step={1} value={field} text={`${field}°`} onChange={s.setField} />
+      <Slider label="Eye height" min={EYE.least} max={EYE.most} step={1} value={eye} text={`${eye} in.`} onChange={s.setEye} />
+    </div>
+  );
+}
+
+function DisplayTab({ threeD }: { threeD: boolean }) {
+  const theme = useStore((s) => s.theme), detail = useStore((s) => s.detail), s = useStore.getState();
+  const dark = (theme ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark';
+  const [full, setFull] = useState(!!document.fullscreenElement);
+  useEffect(() => { const f = () => setFull(!!document.fullscreenElement); document.addEventListener('fullscreenchange', f); return () => document.removeEventListener('fullscreenchange', f); }, []);
+  return (
+    <div className="opt-list">
+      <div className="opt-grid">
+        {document.fullscreenEnabled && <Tile icon={full ? 'small' : 'full'} label="Full screen" tip={full ? 'Leave full screen (hold Esc)' : 'Full screen'} on={full} onClick={() => void fullScreen(!full).catch(() => {})} />}
+        <Tile icon="moon" label="Dark" tip="Dark mode" on={dark} onClick={() => s.setTheme(dark ? 'light' : 'dark')} />
+      </div>
+      {threeD && <>
+        <Row label="Detail">
+          <div className="segmented" role="group" aria-label="Detail">{DETAILS.map(([k, name]) => <button key={k} aria-pressed={detail === k} onClick={() => useStore.setState({ detail: k })}>{name}</button>)}</div>
+        </Row>
+        <p className="hint">Lower detail draws fewer pixels, for a smoother picture on a slower computer.</p>
+      </>}
+    </div>
+  );
+}
+
+const MOVES: [string, string][] = [
+  ['Click', 'Take the mouse, then look around'], ['W A S D', 'Fly the way you look'], ['Space, Ctrl', 'Up, down'], ['Shift', 'Hold to go faster'], ['Minus, Equals', 'Slower, faster'], ['Page Up, Down', 'Look up, down'],
+  ['E', 'Open or shut a door or window, or press a light switch'], ['Middle click', 'Roof off, or back inside'], ['Esc', 'Shut what is open, then Options'],
+];
+const SWITCHES: [string, string][] = [
+  ['M', 'Rooms'], ['N', 'As it is now, or the remodel'], ['F', 'Framing'], ['O', 'Doors open'], ['H', 'Shading'], ['T', 'Time'], ...(EDITING ? [['V', 'Build or Show'], ['B', 'Buy, and back again']] as [string, string][] : []),
+];
+const BUILDS: [string, string][] = [
+  ['E', 'Pick up what you look at, set down what you hold, or pick the wall, floor or ceiling'], ['Left click', 'Pick what you look at. Holding something, turn it left'], ['Right click', 'Let go. Holding something, turn it right'], ['Scroll', 'Push what you hold away or pull it closer, or the next product'],
+  ['R', 'Put it away, out of the house'], ['Tab', 'Show or hide the build menu, back out, or let go'], ['Arrow keys', 'Through the build menu'], ['Alt + up, down', 'The next group'], ['F', 'Favorite or not'], ['1 to 9', 'Your favorites'],
+  ['Q', 'What you held before'], ['X', 'Swap left and right'], ['L', 'Lay tile another way'], ['C', 'Copy it, or pick up its finish'], ['P', 'Looks saved for this room'], ['Shift + arrows', 'Move 1 in.'], ['Shift + E', 'Set it down and keep another'], ['E twice', 'Set it down even if something is in the way'], ['Ctrl + Z, Ctrl + Y', 'Undo, redo'],
+];
+const PAD: [string, string][] = [
+  ['Sticks', 'Fly, look'], ['RT, LT', 'Up, down'], ['Click left stick', 'Faster'], ['A', 'The same as E'], ['B', 'Back, the same as Esc'], ...(EDITING ? [['X', 'Put it away'], ['Y', 'Next product'], ['LB, RB', 'Turn what you hold, or the last and next product'], ['D-pad', 'Through the build menu'], ['View', 'Hide or show the build menu']] as [string, string][] : []), ['Menu', 'Options'], ['Click right stick', 'Roof off, or back inside'],
+];
+const ABOVE: [string, string][] = [['Drag', 'Move around, or move what is picked'], ['Right-drag', 'Tilt and turn'], ['Scroll', 'Zoom']];
+
+function KeysTab() {
+  const build = useStore((s) => s.mode === 'build' && !s.shared), [part, setPart] = useState<'keys' | 'pad'>('keys');
+  const list = (title: string, rows: [string, string][]) => <><h3>{title}</h3><dl className="keys">{rows.map(([k, v]) => <div key={k + v}><dt>{k}</dt><dd>{v}</dd></div>)}</dl></>;
+  return (
+    <>
+      <div className="segmented opt-switch" role="group" aria-label="Controls for">
+        <button aria-pressed={part === 'keys'} onClick={() => setPart('keys')}>Keyboard and mouse</button>
+        <button aria-pressed={part === 'pad'} onClick={() => setPart('pad')}>Controller</button>
+      </div>
+      {part === 'keys' ? <>{list('Getting around', MOVES)}{list('Switches', SWITCHES)}{build && list('Building', BUILDS)}{list('With the roof off', ABOVE)}</> : list('Controller', PAD)}
+    </>
+  );
+}
+
+/** Saving, moving to another device, and starting over. */
+function DataTab({ onClose }: { onClose: () => void }) {
+  const project = useStore((s) => s.project), textures = useStore((s) => s.textures), { replaceAll, say, edit } = useStore.getState();
+  const stamp = today(), last = project.settings.lastBackup;
+  const reset = (p: Project, text: string) => { replaceAll(p, {}); useStore.setState(plainView()); say(text, true); onClose(); };
+  const restore = async (f: File | undefined) => {
+    if (!f) return;
+    const backup = parseImport(await f.text()).backup;
+    if (!backup) { say("That file isn't a Window Dresser backup."); return; }
+    replaceAll(backup.project, backup.textures);
+    say('Everything is back as it was in the backup.', true);
+    onClose();
+  };
+  return (
+    <div className="opt-list">
+      <p>Everything is saved in this browser as you go. A backup file holds it all, photos too, and opens on another device.</p>
+      <p className="meta">{last ? `Last backup ${new Date(last).toLocaleDateString()}` : 'No backup yet'}</p>
+      <div className="opt-grid">
+        <Tile icon="import" label="Back up" tip="Download a backup file" onClick={() => {
+          const at = new Date().toISOString();
+          download(`window-dresser-backup-${stamp}.json`, JSON.stringify({ app: 'window-dresser', project: { ...project, settings: { ...project.settings, lastBackup: at } }, textures }));
+          edit((p) => { p.settings.lastBackup = at; }, 'set-lastBackup');
+        }} />
+        <label className="opt-tile" title="Replace everything with a backup file. You can undo it."><Icon name="folder" size={20} /><span>Restore</span><input type="file" className="sr" accept=".json" onChange={(e) => void restore(e.target.files?.[0])} /></label>
+        {EDITING && <Tile icon="receipt" label="Products" tip="Download your products as JSON" onClick={() => download(`window-dresser-products-${stamp}.json`, JSON.stringify(project.catalog, null, 2))} />}
+      </div>
+      <p className="hint">On an iPhone, use Share, then Add to Home Screen. Safari can clear a website's data after a week without a visit, and an app on the Home Screen is exempt.</p>
+      {EDITING && <>
+        <h3>Start over</h3>
+        <div className="opt-grid">
+          <Tile icon="house" label="Reset the house" tip="Walls, doors, finishes and everything in it go back to how they are now. Products and looks stay." onClick={() => reset(asItIs(project), 'The house is back to how it is now.')} />
+          <button className="opt-tile danger" title="Everything goes back to how the app started, including products, looks and settings" onClick={() => { useStore.setState({ theme: undefined, turn: 0, eye: EYE.start, field: FIELD.start, sensitivity: SENSITIVITY.start, speed: 1, favorites: [] }); reset(defaultProject(), 'Everything is back to how it started.'); }}><Icon name="trash" size={20} /><span>Reset all</span></button>
+        </div>
+        <p className="hint">You can undo either one until you close the app.</p>
+      </>}
+    </div>
   );
 }

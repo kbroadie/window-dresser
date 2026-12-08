@@ -1,10 +1,9 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { Compass } from '../../components/Compass';
 import { Icon, IconButton, useMedia } from '../../components/ui';
 import { camera, lookOf } from '../../dialogs/Looks';
 import { asTurn } from '../../render/turn';
-import { moonAt, phaseName, phasePath } from '../../model/moon';
-import { clockAt, daylight, moment, readClock, sayTime, writeClock } from '../../model/sun';
+import { clockAt } from '../../model/sun';
 import { EDITING } from '../../config';
 import { lastPose, savePose, useStore } from '../../store';
 import { World } from '../../world/World';
@@ -81,7 +80,6 @@ export default function Stage() {
           {build && <RoomName />}
           <Original />
           {!build && <LookTools />}
-          <SunTools />
           {view === 'over' && <Compass turn={turned} letter={build} onTurn={(d) => rig.world.turn(d)} />}
           {view === 'walk' && <Stick />}
           {locked && <span className="reticle" aria-hidden="true" />}
@@ -107,32 +105,6 @@ function RoomName() {
   const room = useStore((s) => (s.shared?.project ?? s.project).rooms.find((r) => r.id === s.roomId)?.name), [shown, setShown] = useState(false);
   useEffect(() => { if (!room) return; setShown(true); const t = setTimeout(() => setShown(false), 2200); return () => clearTimeout(t); }, [room]);
   return <p className={`hud room-flash${shown ? ' on' : ''}`} aria-live="polite">{room}</p>;
-}
-
-/** The date and time, when T or Options asks for it. */
-function SunTools() {
-  const open = useStore((s) => s.sunOpen);
-  return open ? <SunPanel onClose={() => useStore.setState({ sunOpen: false })} /> : null;
-}
-
-/** Where the sun and moon are, by the date and time in Palm Springs. */
-function SunPanel({ onClose }: { onClose: () => void }) {
-  const sun = useStore((s) => s.sun), live = useStore((s) => s.live), { date, minutes } = readClock(sun), moon = moonAt(moment(sun)), day = useMemo(() => daylight(date), [date]);
-  const { setSun, setNow } = useStore.getState(), first = useRef<HTMLInputElement>(null);
-  useEffect(() => { if (matchMedia('(hover: hover)').matches) first.current?.focus(); }, []);
-  return (
-    <div className="hud sun-panel" role="group" aria-label="Date and time in Palm Springs, CA" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
-      <div className="sun-day">
-        <input type="date" aria-label="Date in Palm Springs, CA" required value={date} onChange={(e) => { if (e.target.value) setSun(writeClock({ date: e.target.value, minutes })); }} />
-        <IconButton size={20} icon="clock" label="Now in Palm Springs, CA" pressed={live} onClick={setNow} />
-      </div>
-      <div className="sun-time">
-        <output>{sayTime(minutes)}</output>
-        <input ref={first} type="range" min={0} max={1435} step={5} value={minutes} aria-label="Time in Palm Springs, CA" aria-valuetext={sayTime(minutes)} style={{ '--rise': day.rise / 1435, '--set': day.set / 1435 } as CSSProperties} onChange={(e) => setSun(writeClock({ date, minutes: Number(e.target.value) }))} />
-      </div>
-      <p className="moon-now"><svg viewBox="-11 -11 22 22" width={26} height={26} aria-hidden="true"><circle r={10} /><path d={phasePath(moon.age)} /></svg><span>{phaseName(moon.age)}, {Math.round(moon.lit * 100)}% lit{moon.altitude < 0 && <small>Below the horizon</small>}</span></p>
-    </div>
-  );
 }
 
 function step(by: number) {
@@ -213,8 +185,7 @@ function escape() {
   escAt = Date.now();
   const s = useStore.getState();
   if (s.dialogs.length) return;
-  if (s.sunOpen) useStore.setState({ sunOpen: false });
-  else if (s.list) useStore.setState({ list: false });
+  if (s.list) useStore.setState({ list: false });
   else if (s.tool) rigNow?.hands.cancel();
   else if (s.sel) s.select(null);
   else if (s.menu && s.mode === 'build') useStore.setState({ menu: false });
@@ -269,7 +240,7 @@ function keyboard(rig: Rig) {
       case 'KeyM': s.open({ kind: 'rooms' }); return;
       case 'KeyO': s.setDoors(!s.doors); return;
       case 'KeyH': s.setShade(!s.shade); return;
-      case 'KeyT': e.preventDefault(); useStore.setState({ sunOpen: !s.sunOpen }); return;
+      case 'KeyT': e.preventDefault(); s.open({ kind: 'options', tab: 'house' }); return;
       case 'Minus': s.setSpeed(s.speed - 1); s.say(`Speed: ${['slow', 'normal', 'fast'][useStore.getState().speed]}`); return;
       case 'Equal': s.setSpeed(s.speed + 1); s.say(`Speed: ${['slow', 'normal', 'fast'][useStore.getState().speed]}`); return;
     }

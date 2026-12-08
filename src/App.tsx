@@ -7,8 +7,8 @@ import { Dialog, IconButton } from './components/ui';
 import { ImportDialog } from './dialogs/ImportDialog';
 import { OptionsDialog } from './dialogs/Options';
 import { PaintMixer } from './dialogs/PaintMixer';
-import { KeysDialog, LooksDialog, ShareDialog } from './dialogs/Looks';
-import { BudgetDialog, CompareProducts, SettingsDialog } from './dialogs/MoneyDialogs';
+import { LooksDialog, ShareDialog } from './dialogs/Looks';
+import { BudgetDialog, CompareProducts } from './dialogs/MoneyDialogs';
 import { ProductEditor } from './dialogs/ProductEditor';
 import { ApplyDialog, RoomDialog } from './dialogs/RoomDialogs';
 import { TextureStudio } from './dialogs/TextureStudio';
@@ -57,10 +57,8 @@ function OpenDialog({ d }: { d: DialogState }) {
     case 'looks': return room ? <LooksDialog room={room} onClose={close} /> : null;
     case 'room': return room ? <RoomDialog room={room} onClose={close} /> : null;
     case 'share': return <ShareDialog onClose={close} />;
-    case 'keys': return <KeysDialog onClose={close} />;
     case 'budget': return <BudgetDialog onClose={close} />;
-    case 'settings': return <SettingsDialog onClose={close} />;
-    case 'options': return <OptionsDialog onClose={close} />;
+    case 'options': return <OptionsDialog tab={d.tab} onClose={close} />;
     case 'mixer': return <PaintMixer onClose={close} />;
     case 'rooms': return <Dialog title="Rooms" onClose={close}><RoomPanel sheet /></Dialog>;
   }

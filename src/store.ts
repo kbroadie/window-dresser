@@ -24,6 +24,8 @@ const ALWAYS: Mode[] = ['rooms', 'docs'];
 /** On your feet, or looking down with the roof off. */
 export type View = 'walk' | 'over';
 export type Theme = 'light' | 'dark';
+/** The parts of Options. */
+export type OptionsTab = 'house' | 'camera' | 'display' | 'keys' | 'data';
 export type DialogState =
   | { kind: 'edit'; id: string | null; category?: string }
   | { kind: 'texture'; id: string }
@@ -33,12 +35,10 @@ export type DialogState =
   | { kind: 'looks'; roomId: string }
   | { kind: 'room'; roomId: string }
   | { kind: 'budget' }
-  | { kind: 'settings' }
   | { kind: 'rooms' }
   | { kind: 'share' }
-  | { kind: 'keys' }
   /** The menu Esc brings up, as a game pauses. */
-  | { kind: 'options' }
+  | { kind: 'options'; tab?: OptionsTab }
   | { kind: 'mixer' };
 
 /** What you have in hand. */
@@ -80,8 +80,6 @@ interface State {
   sun: string;
   /** The sun follows the clock. */
   live: boolean;
-  /** The panel that moves the sun. */
-  sunOpen: boolean;
   /** How far the mouse turns your head, on the same scale as Counter-Strike. */
   sensitivity: number;
   /** How high your eyes are, in inches. */
@@ -189,7 +187,7 @@ const stillThere = (p: Project, sel: Target | null) =>
   sel && (sel.kind === 'thing' ? p.things.some((t) => t.id === sel.id) : sel.kind === 'opening' ? p.openings.some((o) => o.id === sel.id) : p.rooms.some((r) => r.id === sel.room)) ? sel : null;
 
 /** Doors open, with the sun where it is now. */
-export const plainView = () => ({ doors: true, shade: true, sun: clockAt(new Date()), live: true, sunOpen: false });
+export const plainView = () => ({ doors: true, shade: true, sun: clockAt(new Date()), live: true });
 const within = (n: unknown, r: { start: number; least: number; most: number }) => Math.min(r.most, Math.max(r.least, Number(n) || r.start));
 
 export const useStore = create<State>()((set, get) => ({

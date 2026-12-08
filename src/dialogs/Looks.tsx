@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
 import { Dialog, Icon, IconButton } from '../components/ui';
-import { EDITING } from '../config';
 import { newId } from '../io/schema';
 import { shareUrl } from '../io/share';
 import { isFile } from '../io/address';
@@ -137,30 +136,3 @@ export function ShareDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
-const MOVES: [string, string][] = [
-  ['Click', 'Take the mouse, then look around with it'], ['Esc', 'Shut what is open, put down what you hold, let go of what is picked, then Options'], ['W A S D', 'Fly, the way you look'], ['Space, Ctrl', 'Up, down'], ['Shift', 'Hold to go faster'], ['Minus, Equals', 'Slower, faster'],
-  ['E', EDITING ? 'Open or shut a door or window, or press a light switch, in Show' : 'Open or shut a door or window, or press a light switch'], ...(EDITING ? [['V', 'Build or Show'], ['B', 'Buy, and back again']] as [string, string][] : [['F', 'Framing on or off'], ['N', 'The house as it is now, or the remodel']] as [string, string][]), ['Middle click', 'Roof off, or back inside'], ['M', 'Rooms'], ['O', 'Hold every door open, or let them shut'], ['H', 'Shading on or off'], ['T', 'Change the date and time'], ['Page Up, Page Down', 'Look up, look down'],
-];
-const BUILDS: [string, string][] = [
-  ['E', 'Pick up what you are looking at, set down what you hold, or pick the wall, floor or ceiling'], ['Left click', 'Pick what you look at. With something in hand, turn it left'], ['Right click', 'Let go. With something in hand, turn it right'], ['Scroll', 'Push what you hold away or pull it closer. With nothing in hand, the next product'],
-  ['R', 'Put it away, out of the house'], ['Tab', 'Show or hide the build menu, back out of a group, or let go of what is picked'], ['Arrow keys', 'Through the build menu: left and right for products, up and down for kinds'], ['Alt + up, down', 'The next group'], ['F', 'Add the product to favorites, or take it off'], ['1 to 9', 'Your favorites'],
-  ['Q', 'What you held before'], ['X', 'Swap left and right'], ['L', 'Lay tile another way'], ['C', 'Copy it, or pick up its finish'], ['P', 'Looks saved for this room'], ['Shift + arrows', 'Move 1 in.'], ['Shift + E', 'Set it down and keep another'], ['E twice', 'Set it down even if something is in the way'], ['Ctrl + Z, Ctrl + Y', 'Undo, redo'],
-];
-const PAD: [string, string][] = [
-  ['Left stick, right stick', 'Fly, look'], ['RT, LT', 'Up, down'], ['Click left stick', 'Faster'], ['A', 'The same as E'], ['B', 'Back, the same as Esc'], ...(EDITING ? [['X', 'Put it away'], ['Y', 'Next product'], ['LB, RB', 'Turn what you hold, or the last and next product'], ['D-pad', 'Through the build menu'], ['View', 'Hide or show the build menu']] as [string, string][] : []), ['Menu', 'Options'], ['Click right stick', 'Roof off, or back inside'],
-];
-const ABOVE: [string, string][] = [['Drag', 'Move around, or move what is picked'], ['Right-drag', 'Tilt and turn'], ['Scroll', 'Zoom']];
-
-export function KeysDialog({ onClose }: { onClose: () => void }) {
-  const build = useStore((s) => s.mode === 'build' && !s.shared);
-  const list = (rows: [string, string][]) => <dl className="keys">{rows.map(([k, v]) => <div key={k + v}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>;
-  return (
-    <Dialog title="Controls" onClose={onClose}>
-      <p className="note">Speed, mouse sensitivity, field of view and eye height are in Options, with Esc.</p>
-      <h3>Getting around</h3>{list(MOVES)}
-      {build && <><h3>Building</h3>{list(BUILDS)}</>}
-      <h3>With a controller</h3>{list(PAD)}
-      <h3>With the roof off</h3>{list(ABOVE)}
-    </Dialog>
-  );
-}

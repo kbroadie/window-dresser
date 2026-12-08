@@ -10,7 +10,13 @@ Walk through the house in 3D, change its finishes, add furniture and fixtures at
 - **Buy** is the catalog. Add, import, compare and sort products there, make textures for them, and watch the budget. Prices only show here.
 - **Drawings** are the interior design drawings: plans, elevations of every wall and schedules, to print or save.
 
-There is no menu bar. Esc, or the round button in the top corner, brings up **Options**, the way a game pauses: the modes, full screen, graphics, camera speed, mouse sensitivity, field of view, eye height, dark mode, the controls and settings. Until you choose light or dark, the app follows your device.
+There is no menu bar. Esc, or the round button in the top corner, brings up **Options**, the way a game pauses. Every option and setting is there and nowhere else. It slides in from the side with the house still showing, so a change to the light or the camera shows as you make it (on a phone it comes up from the bottom). The mode is along the top, then tabs:
+
+- **House**: go to a room, roof off, as it is now, framing, doors open, shading, and the date and time. In Rooms this tab is **Light**: shading and the date and time.
+- **Camera**: speed, mouse sensitivity, field of view and eye height.
+- **Display**: full screen, dark mode and detail. Until you choose light or dark, the app follows your device.
+- **Keys**: every key, and the controller buttons, with a mouse.
+- **Data**: back up and restore.
 
 **Changing the house is switched off for now**, while its structure is worked out. The app opens to walking through the house as it is (or to Rooms on a phone), and Options has only Rooms, Walk through and Drawings. Samples you try in Rooms are still saved. Build, Buy, looks, the paint mixer and texture making are still in the code; set `EDITING` in [`src/config.ts`](src/config.ts) to `true` to bring them back.
 
@@ -101,7 +107,7 @@ Changing any of them doesn't affect a project already saved in a browser.
 | Take the roof off | Middle click | Click the right stick | Options |
 | From above | Drag to move, right-drag to tilt, scroll to zoom | | Drag to move, pinch to zoom, twist to turn |
 
-The camera flies through walls, floors and ceilings in every direction. It has three speeds: Minus and Equals change it, and so does **Options**. Options also has the mouse sensitivity, field of view and eye height, which starts at 53 in. Every key is listed under **Options > Controls**.
+The camera flies through walls, floors and ceilings in every direction. It has three speeds: Minus and Equals change it, and so does **Options**. Options also has the mouse sensitivity, field of view and eye height, which starts at 53 in. Every key is listed under **Options > Keys**.
 
 Esc shuts what is open first, then puts down what you are holding, then lets go of what is picked, and only then brings up Options.
 
@@ -117,7 +123,7 @@ These are in **Options** and on keys, in Build and Show, on foot and from above.
 
 - **Doors** (O) holds every door open, which is how the house starts. With it off, E opens or shuts the one in front of you. On a phone, each one opens as you walk up to it and shuts behind you. Windows only open when you ask.
 - **Shading** (H) turns off the sun, lamps, shadows and dark corners, so everything gets nearly the same light and shows its true color. Use it to compare finishes.
-- **Date and time** (T) puts the sun and moon where they are in the sky over Palm Springs, CA, with the moon's phase. It follows the clock there until you change it, and the clock button goes back to that. The strip under the time shows night, sunrise and sunset.
+- **Date and time** (T, which opens Options at it) puts the sun and moon where they are in the sky over Palm Springs, CA, with the moon's phase. It follows the clock there until you change it, and the clock button goes back to that. The strip under the time shows night, sunrise and sunset.
 
 Lamps come on by themselves when it gets dark. Press a light switch with E, or tap it in Show, to turn the lamps in its room on or off. In Build, pick the switch and use the bulb button.
 
@@ -249,8 +255,8 @@ Room sizes are estimates. Measure before you order.
 
 ## Backup and sharing
 
-- **Options > Settings > Download backup** saves everything in one file. Clearing your browser's data deletes the project, so do this now and then.
-- **Settings > Reset the house** puts the house back to how it is now and keeps your products and saved looks. **Reset everything** starts the whole app over.
+- **Options > Data > Back up** saves everything in one file, and **Restore** opens one. Clearing your browser's data deletes the project, so do this now and then.
+- **Data > Reset the house** puts the house back to how it is now and keeps your products and saved looks. **Reset all** starts the whole app over.
 - **Share**, in Options, copies a link to the whole house as it is now. Whoever opens it can walk through it, but can't change yours. The house is in the link itself. Prices aren't shown, but they are in the link.
 - On an iPhone, use Share > Add to Home Screen. Safari can clear a website's data after a week without a visit, and an app on the Home Screen is exempt.
 

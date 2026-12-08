@@ -2,14 +2,11 @@ import { useBudget } from '../components/FundsBar';
 import { STATUSES } from '../components/icons';
 import { OptionThumb } from '../components/OptionThumb';
 import { priceText, sizeText } from '../components/ProductCard';
-import { Dialog, download, Icon, IconButton, NumberField, Stepper } from '../components/ui';
-import { asItIs, defaultProject } from '../data/defaultProject';
-import { today } from '../io/schema';
+import { Dialog, IconButton, NumberField, Stepper } from '../components/ui';
 import { houseBudget, usd } from '../model/budget';
 import { categoryRank } from '../model/categories';
-import { EYE, FIELD, SENSITIVITY } from '../model/legs';
-import type { Option, Project, Settings } from '../model/types';
-import { plainView, useStore } from '../store';
+import type { Option, Settings } from '../model/types';
+import { useStore } from '../store';
 
 const setSetting = <K extends keyof Settings>(k: K, v: Settings[K]) =>
   useStore.getState().edit((p) => { if (v === undefined) delete p.settings[k]; else p.settings[k] = v; }, `set-${k}`);
@@ -89,35 +86,3 @@ export function CompareProducts({ onClose }: { onClose: () => void }) {
   );
 }
 
-export function SettingsDialog({ onClose }: { onClose: () => void }) {
-  const project = useStore((s) => s.project);
-  const textures = useStore((s) => s.textures);
-  const { open, replaceAll, say } = useStore.getState();
-  const stamp = today();
-  const last = project.settings.lastBackup;
-  const reset = (p: Project, text: string) => { replaceAll(p, {}); useStore.setState(plainView()); say(text, true); onClose(); };
-  return (
-    <Dialog title="Settings and backup" onClose={onClose}>
-      <h3>Backup</h3>
-      <p>Your project is saved in this browser only. A backup file holds everything, including photo textures, and can be opened on another device.</p>
-      <p className="meta">{last ? `Last backup: ${new Date(last).toLocaleDateString()}` : 'No backup yet.'}</p>
-      <div className="choice-row">
-        <button className="btn primary" onClick={() => {
-          const at = new Date().toISOString();
-          download(`window-dresser-backup-${stamp}.json`, JSON.stringify({ app: 'window-dresser', project: { ...project, settings: { ...project.settings, lastBackup: at } }, textures }));
-          setSetting('lastBackup', at);
-        }}><Icon name="import" size={18} /> Download backup</button>
-        <button className="btn" onClick={() => { onClose(); open({ kind: 'import' }); }}>Restore from a file</button>
-      </div>
-      <p className="hint">On an iPhone, use Share, then Add to Home Screen. Safari can clear a website's data after a week without a visit, and an app on the Home Screen is exempt.</p>
-      <h3>Export products only</h3>
-      <button className="btn" onClick={() => download(`window-dresser-products-${stamp}.json`, JSON.stringify(project.catalog, null, 2))}>Download products as JSON</button>
-      <h3>Reset to default</h3>
-      <p id="reset-house">The house goes back to how it is now: walls, doors, finishes and everything in it. Your products and saved looks stay.</p>
-      <div className="choice-row"><button className="btn" aria-describedby="reset-house" onClick={() => reset(asItIs(project), 'The house is back to how it is now.')}><Icon name="house" size={18} /> Reset the house</button></div>
-      <p id="reset-all">Everything goes back to how the app started, including products, saved looks and settings.</p>
-      <div className="choice-row"><button className="btn danger" aria-describedby="reset-all" onClick={() => { useStore.setState({ theme: undefined, turn: 0, eye: EYE.start, field: FIELD.start, sensitivity: SENSITIVITY.start, speed: 1, favorites: [] }); reset(defaultProject(), 'Everything is back to how it started.'); }}>Reset everything</button></div>
-      <p className="hint">You can undo either one until you close the app.</p>
-    </Dialog>
-  );
-}

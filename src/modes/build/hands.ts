@@ -49,7 +49,7 @@ export async function fullScreen(on: boolean) {
 const optionOf = (t: Tool | null) => (t?.kind === 'thing' ? t.thing.category + t.thing.optionId : t?.kind === 'brush' ? t.category + t.optionId : t?.kind === 'opening' ? t.opening.kind : undefined);
 
 /** Something on the screen needs the mouse: a dialog, the clock, the view from above, or a build menu or something picked while nothing is in hand. */
-const busy = (s: ReturnType<typeof S>) => !!s.dialogs.length || s.sunOpen || s.view === 'over' || (s.mode === 'build' && !s.shared && (s.list || (!s.tool && (s.menu || !!s.sel))));
+const busy = (s: ReturnType<typeof S>) => !!s.dialogs.length || s.view === 'over' || (s.mode === 'build' && !s.shared && (s.list || (!s.tool && (s.menu || !!s.sel))));
 
 export class Hands {
   private pending?: Pending;
@@ -534,7 +534,7 @@ export class Hands {
       return;
     }
     // A click on the house puts away whatever menu is open and goes back to looking around.
-    if (e.pointerType === 'mouse' && this.takes) { useStore.setState({ menu: false, list: false, sunOpen: false }); if (!s.tool) s.select(null); this.lock(true); return; }
+    if (e.pointerType === 'mouse' && this.takes) { useStore.setState({ menu: false, list: false }); if (!s.tool) s.select(null); this.lock(true); return; }
     c.setPointerCapture(e.pointerId);
     const over = this.world.view === 'over', p: Press = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, moved: false, what: over ? (e.button === 2 ? 'orbit' : 'pan') : 'look' };
     if (this.live && e.button === 0 && !this.presses.size) {
