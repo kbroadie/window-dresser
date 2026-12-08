@@ -157,14 +157,15 @@ function DisplayTab({ threeD }: { threeD: boolean }) {
 }
 
 const MOVES: [string, string][] = [
-  ['Drag', 'Look around'], ['W A S D', 'Fly the way you look'], ['Space, Ctrl', 'Up, down'], ['Shift', 'Hold to go faster'], ['Minus, Equals', 'Slower, faster'], ['Page Up, Down', 'Look up, down'],
+  ['Drag', 'Look around. Drag up to look down'], ['W A S D', 'Fly the way you look'], ['Space, Ctrl', 'Up, down'], ['Shift', 'Hold to go faster and see every size'], ['Minus, Equals', 'Slower, faster'], ['Page Up, Down', 'Look up, down'],
   ['E', 'Open a door or window, or press a switch, under the mouse'], ['Middle click', 'Roof off, or back inside'], ['Esc', 'Shut what is open, then Options'],
+  ['Right click', 'Finishes for a wall, floor, counter or cabinet'], ['Click a cabinet', 'Pick it, then drag it or its handles'],
 ];
 const SWITCHES: [string, string][] = [
   ['M', 'Rooms'], ['N', 'As it is now, or the remodel'], ['F', 'Framing'], ['O', 'Doors open'], ['H', 'Shading'], ['T', 'Time'], ...(EDITING ? [['V', 'Build or Show'], ['B', 'Buy, and back again']] as [string, string][] : []),
 ];
 const BUILDS: [string, string][] = [
-  ['E', 'Pick up or set down, under the mouse'], ['Click', 'Pick it, or set down what you hold'], ['Right click', 'Let go, or a backsplash pattern'], ['Scroll', 'Push what you hold away or closer, or the next product'], ['Shift + scroll', 'Turn what you hold'],
+  ['E', 'Pick up or set down, under the mouse'], ['Click', 'Pick it, or set down what you hold'], ['Right click', 'Let go, or finishes for what is there'], ['Scroll', 'Push what you hold away or closer, or the next product'], ['Shift + scroll', 'Turn what you hold'],
   ['R', 'Put it away, out of the house'], ['Tab', 'The build menu, or back out'], ['Arrow keys', 'Through the build menu'], ['Alt + up, down', 'The next group'], ['F', 'Favorite or not'], ['1 to 9', 'Your favorites'],
   ['Q', 'What you held before'], ['X', 'Swap left and right'], ['L', 'Lay tile another way'], ['C', 'Copy it, or pick up its finish'], ['P', 'Looks saved for this room'], ['Shift + arrows', 'Move 1 in.'], ['Shift + E', 'Set it down and keep another'], ['E twice', 'Set it down even where it doesn\'t fit'], ['Ctrl + Z, Y', 'Undo, redo'],
 ];

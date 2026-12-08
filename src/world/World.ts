@@ -152,6 +152,9 @@ export class World {
   private labels: HTMLDivElement;
   private lines: THREE.LineSegments;
   private measured: Measure[] = [];
+  /** Handles to pull on what is picked, where they are in the house. */
+  private gripEls: HTMLDivElement;
+  private gripped: { key: string; at: [number, number, number] }[] = [];
   private still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   private stopped = false;
   /** Nothing to fly from until there has been a first picture. */
@@ -182,6 +185,10 @@ export class World {
     this.labels.className = 'world-labels';
     this.labels.setAttribute('aria-hidden', 'true');
     host.append(this.labels);
+    this.gripEls = document.createElement('div');
+    this.gripEls.className = 'world-grips';
+    this.gripEls.setAttribute('aria-hidden', 'true');
+    host.append(this.gripEls);
 
     this.mats = new Materials(() => { this.made = -1; this.redraw(); }, Math.min(8, this.renderer.capabilities.getMaxAnisotropy()), phone ? 1024 : 2048, phone);
     this.files = new Files(() => { if (this.stopped || !this.project) return; this.furnish(this.project); this.cast(); this.redraw(); this.on.view(); }, this.mats);
@@ -511,6 +518,30 @@ export class World {
     while (this.labels.children.length > list.length) this.labels.lastChild!.remove();
     list.forEach((m, i) => { (this.labels.children[i] as HTMLElement).textContent = formatIn(m.length); });
     this.redraw();
+  }
+
+  /** Show handles at these places, to drag. */
+  grips(list: { key: string; at: [number, number, number] }[]) {
+    if (JSON.stringify(list) === JSON.stringify(this.gripped)) return;
+    this.gripped = list;
+    this.gripEls.replaceChildren(...list.map((g) => Object.assign(document.createElement('span'), { className: `grip grip-${g.key}` })));
+    this.redraw();
+  }
+
+  /** The handle under a point on the screen, if there is one near enough to take hold of. */
+  gripAt(x: number, y: number, reach = 16): string | undefined {
+    let best: string | undefined, far = reach;
+    for (const g of this.gripped) { const at = this.screen(...g.at), d = at ? Math.hypot(at.x - x, at.y - y) : Infinity; if (d < far) { far = d; best = g.key; } }
+    return best;
+  }
+
+  /** Where you are looking from, on the plan. */
+  standing(): { x: number; y: number } { return { x: this.camera.position.x, y: this.camera.position.z }; }
+
+  /** Whether a point in the house is on the screen. */
+  onScreen(x: number, y: number, z: number): boolean {
+    const at = this.screen(x, y, z), r = this.canvas.getBoundingClientRect();
+    return !!at && at.x >= r.left && at.x <= r.right && at.y >= r.top && at.y <= r.bottom;
   }
 
   /* ---------- Pointing ---------- */
@@ -974,6 +1005,11 @@ export class World {
     const r = this.canvas.getBoundingClientRect();
     this.measured.forEach((m, i) => {
       const el = this.labels.children[i] as HTMLElement, at = this.screen((m.from[0] + m.to[0]) / 2, (m.from[1] + m.to[1]) / 2, (m.from[2] + m.to[2]) / 2 + 0.3);
+      el.hidden = !at;
+      if (at) el.style.transform = `translate(${Math.round(at.x - r.left)}px, ${Math.round(at.y - r.top)}px) translate(-50%, -50%)`;
+    });
+    this.gripped.forEach((g, i) => {
+      const el = this.gripEls.children[i] as HTMLElement, at = this.screen(...g.at);
       el.hidden = !at;
       if (at) el.style.transform = `translate(${Math.round(at.x - r.left)}px, ${Math.round(at.y - r.top)}px) translate(-50%, -50%)`;
     });

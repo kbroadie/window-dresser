@@ -237,6 +237,19 @@ export function measures(h: House, t: Thing, lookup: Lookup): Measure[] {
   return gaps(me, around(h, t, lookup), mountOf(t) === 'floor' ? 2 : shapeOf(t) === 'skylight' ? me.z0 + 11 : (me.z0 + me.z1) / 2, t.rot % 90 === 0 && hung ? (t.rot % 180 === 0 ? 'y' : 'x') : undefined, hung);
 }
 
+/** How wide, deep and tall something is, along the edges nearest you, and how high it is off the floor when it is off it. */
+export function sizesOf(h: House, t: Thing, lookup: Lookup, eye?: { x: number; y: number }): Measure[] {
+  const s = thingSolid(h, t, lookup), near = (a: number, b: number, v?: number) => (v !== undefined && Math.abs(v - b) < Math.abs(v - a) ? b : a);
+  const x = near(s.x0, s.x1, eye?.x), y = near(s.y1, s.y0, eye?.y), cx = (s.x0 + s.x1) / 2, cy = (s.y0 + s.y1) / 2;
+  const out: Measure[] = [
+    { from: [s.x0, y, s.z1], to: [s.x1, y, s.z1], length: s.x1 - s.x0 },
+    { from: [x, s.y0, s.z1], to: [x, s.y1, s.z1], length: s.y1 - s.y0 },
+    { from: [x, y, s.z0], to: [x, y, s.z1], length: s.z1 - s.z0 },
+  ];
+  if (s.z0 > 0.4) out.push({ from: [cx, cy, 0], to: [cx, cy, s.z0], length: s.z0 });
+  return out.filter((m) => m.length > 0.05);
+}
+
 /** The same for a door or window in its wall, or for a whole wall. */
 export function measuresIn(h: House, what: { opening: Opening } | { wall: string }): Measure[] {
   if ('wall' in what) {

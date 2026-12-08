@@ -207,6 +207,8 @@ function keyboard(rig: Rig) {
       if (e.code === 'Space' && button) return;
       if (!/^(Key|Shift)/.test(e.code)) e.preventDefault();
       world.press(e.code, true);
+      // Holding Shift shows how big everything is.
+      if (/^Shift/.test(e.code)) hands.sizes(true);
       return;
     }
     if (ARROWS.has(e.code) && !button) {
@@ -253,8 +255,8 @@ function keyboard(rig: Rig) {
       case 'KeyP': s.open({ kind: 'looks', roomId: s.roomId }); break;
     }
   };
-  const up = (e: KeyboardEvent) => world.press(e.code, false);
-  const away = () => world.letGo();
+  const up = (e: KeyboardEvent) => { world.press(e.code, false); if (/^Shift/.test(e.code) || !e.shiftKey) hands.sizes(false); };
+  const away = () => { world.letGo(); hands.sizes(false); };
   addEventListener('keydown', down); addEventListener('keyup', up); addEventListener('blur', away);
   const off = useStore.subscribe((s, was) => { if (s.dialogs.length && !was.dialogs.length) away(); });
   return () => { removeEventListener('keydown', down); removeEventListener('keyup', up); removeEventListener('blur', away); off(); rigNow = undefined; };

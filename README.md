@@ -104,13 +104,20 @@ Changing any of them doesn't affect a project already saved in a browser.
 | Fly | W A S D, the way you look | Left stick | The stick at the bottom left |
 | Up, down | Space, Ctrl | RT, LT | |
 | Faster | Hold Shift | Click the left stick | Push the stick all the way |
-| Look | Drag | Right stick | Drag |
+| Every size | Hold Shift | | |
+| Look | Drag: up looks down | Right stick | Drag |
 | Doors and windows | E, in Show | A, in Show | In Show, tap one |
 | Go to another room | M | Options | Options |
 | Take the roof off | Middle click | Click the right stick | Options |
 | From above | Drag to move, right-drag to tilt, scroll to zoom | | Drag to move, pinch to zoom, twist to turn |
 
 The camera flies through walls, floors and ceilings in every direction. It has three speeds: Minus and Equals change it, and so does **Options**. Options also has the field of view and eye height, which starts at 53 in. The app never takes over the mouse pointer. Every key is listed under **Options > Keys**.
+
+While Shift is held, everything on the screen in the room you are in shows how wide, deep and tall it is, and how high it is off the floor when it is off it. From above, everything on the screen does.
+
+A right click brings up the finishes that suit what is under the mouse, and picking one puts it there: tile, concrete and planks on a floor; countertops on a counter; and on walls, patches of wall like the backsplash, and cabinets, paint, wallpaper, veneers and tile. A cabinet takes the veneers and paints made for cabinets, and all of that kind in the room change together. Paint goes on every wall in the room, and wallpaper and tile on the one wall.
+
+Click a cabinet in the walk through to pick it. Drag it to move it, or drag one of the round handles on it to make it bigger or smaller: the ends for its width, and on a wall cabinet the bottom for its height and the front for its depth. It snaps to the sizes a home center stocks, and the other side stays where it was. The end of a run changes the box at that end. Its sizes show while you drag. The numbers under **Size** snap to stock sizes too, and a long run is made up of stock boxes. Click it again, or press Esc, to let it go.
 
 Esc shuts what is open first, then puts down what you are holding, then lets go of what is picked, and only then brings up Options.
 
@@ -163,7 +170,7 @@ The keys work like a base-building game such as Fallout 4 and Fallout 76: the bu
 | Key | What it does |
 | --- | --- |
 | E | Pick up what you are looking at, set down what you hold, or pick the wall, floor or ceiling there |
-| Click, right click | Pick what is under the mouse or set down what you hold, or let go. A right click on a backsplash brings up floor and decor patterns for it |
+| Click, right click | Pick what is under the mouse or set down what you hold, or let go. A right click brings up the finishes for what is under the mouse |
 | Scroll | Push what you hold away or pull it closer. With nothing in hand, the next product |
 | Shift + scroll | Turn what you hold |
 | R | Put it away, out of the house |

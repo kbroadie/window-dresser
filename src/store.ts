@@ -4,6 +4,7 @@ import { create } from 'zustand';
 import { EDITING } from './config';
 import { asItIs, defaultProject, oldKitchen, withKitchen, withSlab } from './data/defaultProject';
 import type { Shared } from './io/share';
+import type { Part } from './modes/build/hands';
 import { FILE, isFile } from './io/address';
 import { hasFree } from './io/free';
 import { planOf } from './io/carry';
@@ -99,7 +100,7 @@ interface State {
   /** The build menu along the bottom is showing. */
   menu: boolean;
   /** Patterns for a backsplash, open where it was right-clicked. */
-  patterns: { id: string; x: number; y: number } | null;
+  patterns: { target: Target; part: Part; x: number; y: number } | null;
   /** A sample to add, or to change, asked for from Options. Rooms opens it. */
   sample: { optionId?: string } | null;
   /** Unset follows the device. */

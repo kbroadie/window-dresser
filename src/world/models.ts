@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { lightness, shade } from '../model/color';
 import { shapeOf, tierGap } from '../model/things';
+import { boxesIn, FILLER } from '../model/stock';
 import type { Lookup, Option, Shape, Textures, Thing } from '../model/types';
 import { Kit, type Hole } from './kit';
 import type { Files } from './files';
@@ -42,9 +43,8 @@ const METAL = new Set<Shape>(['faucet', 'trim', 'sconce', 'towelBar', 'paperHold
 /** Doors or drawers across a width, each close to a target size. */
 /** The stock boxes of a run of cabinets, left to right, each with whether it is a filler. A run without them, or resized since, is one box. */
 const boxesOf = (t: Thing, w: number) => {
-  const list = t.boxes && Math.abs(t.boxes.reduce((a, b) => a + b, 0) - w) < 0.5 ? t.boxes : [w];
   let at = -w / 2;
-  return list.map((bw) => { const a = at; at += bw; return { a, b: at, filler: bw < 6 }; });
+  return boxesIn(t, w).map((bw) => { const a = at; at += bw; return { a, b: at, filler: bw < FILLER }; });
 };
 const across = (w: number, target: number) => { const n = Math.max(1, Math.round(w / target)), each = w / n; return Array.from({ length: n }, (_, i) => ({ x: -w / 2 + each * (i + 0.5), w: each, i, n })); };
 

@@ -2,6 +2,7 @@ import { WALL_AREA } from '../../model/categories';
 import { useMemo } from 'react';
 import { Icon, IconButton, NumberField, Stepper } from '../../components/ui';
 import { makeLookup } from '../../model/budget';
+import { isCabinet, toStock } from '../../model/stock';
 import { middle, mountOf, thingSize } from '../../model/things';
 import type { Opening, Thing } from '../../model/types';
 import { useStore } from '../../store';
@@ -35,6 +36,8 @@ function ThingSize({ t }: { t: Thing }) {
   const size = (k: 'w' | 'd' | 'h', n: number | undefined) => n && n !== z[k] && change((x) => {
     const keep = middle(x, z.d);
     x.size = { ...z, [k]: n }; x.custom = true;
+    // Cabinets come only in stock sizes, and a long run is made up of stock boxes.
+    if (isCabinet(x)) { const s = toStock(x, x.size); x.size = s.size; if (s.boxes) x.boxes = s.boxes; else delete x.boxes; }
     // Something in the open grows from its middle, and something on a wall grows away from it.
     if (k === 'd' && mount === 'ceiling') { const m = middle(x, n); x.x += keep.x - m.x; x.y += keep.y - m.y; }
   }, k);
