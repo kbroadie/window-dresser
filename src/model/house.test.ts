@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { asItIs, defaultProject, ENTRY_CABINET, originalOf, plannedLook, SEED_OPTIONS, SLAB, withKitchen, withRemodel } from '../data/defaultProject';
+import { asItIs, defaultProject, ENTRY_CABINET, KITCHEN_MARK, originalOf, plannedLook, SEED_OPTIONS, SLAB, withKitchen, withRemodel } from '../data/defaultProject';
 import { SAMPLES } from '../data/samples';
 import { lookOf } from '../dialogs/Looks';
 import { sheetCell, tileCell } from '../textures/pattern';
@@ -9,7 +9,7 @@ import { guessCategory } from './categories';
 import { formatHsl, parseColor, toHsl, toInputColor } from './color';
 import { blockedBy, fitIssues, flipThing, measures, measuresIn, movedTo, moveWall, placeAt, placeOpening, placeWall, removeWall, rotFrom, turnThing, walkSolids, walkTo } from './place';
 import { ceilingAt, faces, facesOf, isFlat, middleOf, opensHow, roomAt, shapeArea, wallEnds, wallLine } from './structure';
-import { middle, roomOf, skylights, thingSize, thingSolid } from './things';
+import { middle, roomOf, skylights, thingSize, thingSolid, tierGap } from './things';
 import type { Project } from './types';
 
 /** The house with what is planned for the primary bath in it. */
@@ -287,8 +287,18 @@ describe('the remodel', () => {
     expect(shelf.x - shelf.size.w / 2).toBe(366);
     expect(shelf.elev + shelf.size.h).toBeLessThan(vent.elev);
     expect(p.catalog.find((o) => o.id === ENTRY_CABINET.id)?.sizeIn).toEqual({ w: 63, h: 36 });
-    // A project with the first kitchen gets the second once, with the stools gone and the cabinet kept only once.
-    const again = withKitchen({ ...p, things: p.things.filter((t) => t.id !== 'kitchen-hood') });
+    // The pantry comes out to the end of the furnace closet wall and up to the wall cabinets, with the fridge door in line with it.
+    const pantry = at('pantry')!, fridge = at('fridge')!;
+    expect(pantry.x + pantry.size.d).toBe(301.5);
+    expect(fridge.x + fridge.size.d).toBe(pantry.x + pantry.size.d);
+    expect(pantry.size.h).toBe(96);
+    // A pendant takes the fan's place, the hanging shelves are a foot apart, and the backsplash reaches the hood, the cabinet and the lower shelf.
+    expect(at('kitchen-fan')).toBeUndefined();
+    expect(at(KITCHEN_MARK)?.category).toBe('Ceiling light');
+    expect(tierGap(at('kitchen-hanging-shelf')!.size.h)).toBe(12);
+    expect(['kitchen-splash-1', 'kitchen-splash-2', 'kitchen-splash-3', 'kitchen-splash-4'].map((id) => at(id)!.elev + at(id)!.size.h)).toEqual([62, 70, 54, 70]);
+    // A project with an earlier kitchen gets the latest once, with the stools gone and the cabinet kept only once.
+    const again = withKitchen({ ...p, things: p.things.filter((t) => t.id !== KITCHEN_MARK) });
     expect(again.things.filter((t) => t.id === 'family-side-cabinets')).toHaveLength(1);
     expect(again.catalog.filter((o) => o.id === ENTRY_CABINET.id)).toHaveLength(1);
     expect(withKitchen(again)).toBe(again);

@@ -2,7 +2,7 @@ import { affected, categoriesFor, chosenOn, cover, coverOf, newThing, put } from
 import { originalOf } from '../../data/defaultProject';
 import { SAMPLES } from '../../data/samples';
 import { newId } from '../../io/schema';
-import { CATEGORIES, categoryDef, categoryRank, fits, pickableAs, RAISED_BAR, type CategoryGroup } from '../../model/categories';
+import { CATEGORIES, categoryDef, categoryRank, fits, pickableAs, RAISED_BAR, WALL_AREA, type CategoryGroup } from '../../model/categories';
 import { canFlip, canTurn, flipThing, measures, measuresIn, movedTo, moveWall, nameOf, OPENING_NAMES, OPENING_SIZE, placeAt, placeOpening, placeWall, removeWall, turnThing } from '../../model/place';
 import { faces, isFlat, opensHow, wallLine } from '../../model/structure';
 import { layoutChoices } from '../../textures/pattern';
@@ -49,7 +49,7 @@ export async function fullScreen(on: boolean) {
 const optionOf = (t: Tool | null) => (t?.kind === 'thing' ? t.thing.category + t.thing.optionId : t?.kind === 'brush' ? t.category + t.optionId : t?.kind === 'opening' ? t.opening.kind : undefined);
 
 /** Something on the screen needs the mouse: a dialog, the clock, the view from above, or a build menu or something picked while nothing is in hand. */
-const busy = (s: ReturnType<typeof S>) => !!s.dialogs.length || s.view === 'over' || (s.mode === 'build' && !s.shared && (s.list || (!s.tool && (s.menu || !!s.sel))));
+const busy = (s: ReturnType<typeof S>) => !!s.dialogs.length || !!s.patterns || s.view === 'over' || (s.mode === 'build' && !s.shared && (s.list || (!s.tool && (s.menu || !!s.sel))));
 
 export class Hands {
   private pending?: Pending;
@@ -257,6 +257,13 @@ export class Hands {
     else if (t.kind === 'wall') { s.hold(null); const f = faces(S().project).filter((x) => x.wall.id === t.wall.id).sort((a, b) => Number(b.room === s.roomId) - Number(a.room === s.roomId))[0]; if (f) this.choose({ kind: 'wall', room: f.room, face: f.id }); }
     else s.hold(null);
     return true;
+  }
+
+  /** A right click on a backsplash brings up patterns for it where you clicked. Anywhere else it puts down what is in hand. */
+  private right(x: number, y: number) {
+    const s = S(), at = s.tool || s.original || s.shared ? undefined : this.world.at(x, y)?.target;
+    if (at?.kind === 'thing' && s.project.things.find((t) => t.id === at.id)?.category === WALL_AREA) useStore.setState({ patterns: { id: at.id, x, y } });
+    else this.cancel();
   }
 
   cancel() { const s = S(); if (s.tool) s.hold(null); else if (s.sel) s.select(null); else if (s.category) s.setCategory(null); else s.setGroup(null); this.hover = undefined; this.see(); }
@@ -530,11 +537,18 @@ export class Hands {
       if (e.button === 1) { e.preventDefault(); s.setView(s.view === 'walk' ? 'over' : 'walk'); return; }
       // With something in hand, the two buttons turn it for as long as they are held.
       if (this.live && s.tool && (e.button === 0 || e.button === 2) && (s.tool.kind === 'thing' || s.tool.kind === 'wall' || s.tool.kind === 'opening')) { this.spin(e.button === 0 ? -15 : 15); return; }
-      if (e.button === 0) { const m = this.center(); this.tap(m.x, m.y, { shiftKey: e.shiftKey, altKey: e.altKey, touch: false }); } else if (e.button === 2) this.cancel();
+      const m = this.center();
+      if (e.button === 0) this.tap(m.x, m.y, { shiftKey: e.shiftKey, altKey: e.altKey, touch: false }); else if (e.button === 2) this.right(m.x, m.y);
       return;
     }
     // A click on the house puts away whatever menu is open and goes back to looking around.
-    if (e.pointerType === 'mouse' && this.takes) { useStore.setState({ menu: false, list: false }); if (!s.tool) s.select(null); this.lock(true); return; }
+    if (e.pointerType === 'mouse' && this.takes) {
+      const was = s.patterns;
+      useStore.setState({ menu: false, list: false, patterns: null });
+      // Unless it is a right click on a backsplash, which brings up its patterns there.
+      if (e.button === 2 && !was) { this.right(e.clientX, e.clientY); if (S().patterns) return; }
+      if (!s.tool) s.select(null); this.lock(true); return;
+    }
     c.setPointerCapture(e.pointerId);
     const over = this.world.view === 'over', p: Press = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, moved: false, what: over ? (e.button === 2 ? 'orbit' : 'pan') : 'look' };
     if (this.live && e.button === 0 && !this.presses.size) {
@@ -602,7 +616,7 @@ export class Hands {
     if (this.presses.size < 2) this.pinch = undefined;
     this.world.canvas.style.cursor = 'default';
     if (e.type === 'pointercancel') { if (p.drop && S().tool) S().hold(null); return; }
-    if (!p.moved) { if (e.button === 2) this.cancel(); else this.tap(p.x, p.y, { shiftKey: e.shiftKey, altKey: e.altKey, touch: e.pointerType !== 'mouse' }); return; }
+    if (!p.moved) { if (e.button === 2) this.right(p.x, p.y); else this.tap(p.x, p.y, { shiftKey: e.shiftKey, altKey: e.altKey, touch: e.pointerType !== 'mouse' }); return; }
     // Let go of something you dragged: it stays if it fits and goes back if it doesn't.
     if (p.drop && S().tool && !this.commit(false, e.altKey)) { const sel: Target | null = p.target ?? null; S().hold(null); this.choose(sel); }
   };

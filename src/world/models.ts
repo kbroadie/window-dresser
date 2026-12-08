@@ -290,15 +290,17 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
         }
       }
       const m = counter ?? flat('hsl(38, 18%, 84%)', 0.35);
-      k.slab(m, w, slab, d, 0, h - slab, d / 2, 0.15, holes);
+      k.slab(m, w, slab, d, 0, h - slab, d / 2, 0, holes);
       if (!t.through) k.box(m, w, 3.5, 0.75, 0, h, 0.375);
       break;
     }
     case 'ledge': {
-      // Round corners in front, and a narrower piece off the back of one end to make an L.
-      const r = Math.min(6.5, d / 2, w / 2), s = t.flip ? -1 : 1, x = s * (w / 2), o = new THREE.Shape();
+      // Round corners in front, unless it is cut from a countertop, and a narrower piece off the back of one end to make an L.
+      const r = t.topId ? 0 : Math.min(6.5, d / 2, w / 2), s = t.flip ? -1 : 1, x = s * (w / 2), o = new THREE.Shape();
       if (t.leg) { o.moveTo(-x, -t.leg.d); o.lineTo(-x + s * t.leg.w, -t.leg.d); o.lineTo(-x + s * t.leg.w, 0); } else o.moveTo(-x, 0);
-      o.lineTo(x, 0); o.lineTo(x, d - r); o.absarc(x - s * r, d - r, r, t.flip ? Math.PI : 0, Math.PI / 2, t.flip); o.lineTo(-x + s * r, d); o.absarc(-x + s * r, d - r, r, Math.PI / 2, t.flip ? 0 : Math.PI, t.flip); o.closePath();
+      o.lineTo(x, 0);
+      if (r) { o.lineTo(x, d - r); o.absarc(x - s * r, d - r, r, t.flip ? Math.PI : 0, Math.PI / 2, t.flip); o.lineTo(-x + s * r, d); o.absarc(-x + s * r, d - r, r, Math.PI / 2, t.flip ? 0 : Math.PI, t.flip); } else { o.lineTo(x, d); o.lineTo(-x, d); }
+      o.closePath();
       k.add(counter ?? flat(color, 0.35), new THREE.ExtrudeGeometry(o, { depth: h, bevelEnabled: false, curveSegments: 12 }).rotateX(Math.PI / 2).translate(0, h, 0));
       break;
     }

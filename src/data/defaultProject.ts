@@ -34,15 +34,20 @@ function kitchenLook(): Combo {
     Range: { optionId: S('Range', 'Steel gas range') },
   };
   // The wall cabinets go up to 96 in. The one over the range starts higher, with the hood built into its bottom, 26 in. over the burners.
+  // The pantry goes up to them too, and comes out as far as the end of the furnace closet wall beside it. The fridge door lines up with its front.
   const tall: Record<string, Partial<Thing>> = {
     'base-2': { through: true },
+    pantry: { size: { w: 26.5, d: PANTRY_DEEP, h: UPPER_TOP }, custom: true },
+    fridge: { size: { w: 33, d: PANTRY_DEEP, h: 67 }, custom: true },
     'upper-2': { elev: 54, size: { w: 12.75, d: 12.5, h: UPPER_TOP - 54 }, custom: true },
     'upper-1': { elev: 66, size: { w: 30, d: 12.5, h: UPPER_TOP - 66 }, custom: true },
   };
   // The raised bar and the microwave go, the light over the sink makes way for the shelves, and open shelves take the place of the corner cabinet and the one over the counter's end.
-  const kept = h.things.filter((t) => roomOf(h, t, lookup) === 'kitchen' && !['bar-top', 'kitchen-spot', 'upper-3', 'upper-corner', 'microwave'].includes(t.id))
+  // A pendant hangs from the ceiling fan's box.
+  const kept = h.things.filter((t) => roomOf(h, t, lookup) === 'kitchen' && !['bar-top', 'kitchen-spot', 'upper-3', 'upper-corner', 'microwave', 'kitchen-fan'].includes(t.id))
     .map((t) => ({ ...t, ...finish[t.category], ...tall[t.id] }));
-  const tile = S('Backsplash', 'White mosaic tile, 1 x 1 in., gray grout'), shelf = S('Wall shelf', 'Oak shelf on brass brackets');
+  const tile = S('Backsplash', 'White mosaic tile, 1 x 1 in., gray grout'), splash = (n: number, x: number, y: number, rot: number, w: number, up: number) =>
+    thing(WALL_AREA, x, y, rot, { id: `kitchen-splash-${n}`, name: 'Backsplash', optionId: tile, size: { w, d: 0.25, h: up - COUNTER }, custom: true, elev: COUNTER }), shelf = S('Wall shelf', 'Oak shelf on brass brackets');
   // Open shelves run along the hall wall from the cabinet beside the range, under the air vent, into the corner and along the other wall to where it stops.
   // The hanging ones carry straight on from there over the counter, at the same depth and heights: the same heights as the kitchen they come from.
   const end = 235.5, far = 288, deep = 12, corner = 392.5, from = 366, wall = 184.75, drop = (ceilingAt(h, corner - deep / 2, (end + far) / 2) ?? 96) - SHELF_LOW, gap = tierGap(drop), board = 7 - 1.25;
@@ -56,8 +61,12 @@ function kitchenLook(): Combo {
     thing('Hanging shelf', corner, (end + far) / 2, 90, { id: 'kitchen-hanging-shelf', optionId: S('Hanging shelf', 'Oak shelves on black rods, 2 tiers'), size: { w: far - end, d: deep, h: drop }, custom: true }),
     ...shelves('kitchen-shelf', (from + corner) / 2, wall, 0, corner - from),
     ...shelves('kitchen-side-shelf', corner, (wall + deep + end) / 2, 90, end - wall - deep),
-    thing(WALL_AREA, 356.5, wall, 0, { id: 'kitchen-splash-1', name: 'Backsplash', optionId: tile, size: { w: 72, d: 0.25, h: 18 }, custom: true, elev: 36 }),
-    thing(WALL_AREA, corner, 210.125, 90, { id: 'kitchen-splash-2', name: 'Backsplash', optionId: tile, size: { w: 50.75, d: 0.25, h: 18 }, custom: true, elev: 36 }),
+    thing('Ceiling light', 319, 226, 0, { id: KITCHEN_MARK, optionId: S('Ceiling light', 'Globe pendant') }),
+    // Tile fills the wall from the counter up: to the hood behind the range, to the cabinet beside it, and to the lower shelf where the shelves are.
+    splash(1, 338.25, wall, 0, 30, 62),
+    splash(2, corner, (wall + end) / 2, 90, end - wall, SHELF_LOW),
+    splash(3, 359.625, wall, 0, 12.75, 54),
+    splash(4, (from + corner) / 2, wall, 0, corner - from, SHELF_LOW),
   ];
   return {
     id: 'new-kitchen', roomId: 'kitchen', name: 'New kitchen', savedAt: '2026-12-08T12:00:00.000Z', extras: [], things: [...kept, ...added], walls: { bar: 34.5, 'bar-end': 34.5 },
@@ -65,7 +74,11 @@ function kitchenLook(): Combo {
   };
 }
 /** Where the wall cabinets stop, and where the lower shelves are, about as in the kitchen the remodel follows. The upper shelves stay under the air vent. */
-const UPPER_TOP = 96, SHELF_LOW = 64;
+const UPPER_TOP = 96, SHELF_LOW = 70, COUNTER = 36;
+/** From the wall behind the pantry to the end of the furnace closet wall beside it. */
+const PANTRY_DEEP = 301.5 - 272.75;
+/** Only the latest plan for the kitchen has this, the pendant light. */
+export const KITCHEN_MARK = 'kitchen-pendant';
 
 /** The white cabinet with drawers from the entry, kept to place again when decorating. */
 export const ENTRY_CABINET: Option = {
@@ -89,11 +102,11 @@ const GONE = new Set(['kitchen-stool-1', 'kitchen-stool-2', 'kitchen-stool-3', '
 
 /**
  * Puts the new kitchen in, unless it is there already, and keeps its shelves where the plan has them. "As it is now" shows the kitchen before it.
- * A kitchen from the first plan, without the hood in the wall cabinet, gets the second. The entry cabinet goes to your products, to place again.
+ * A kitchen from an earlier plan gets the latest. The entry cabinet goes to your products, to place again.
  */
 export function withKitchen(p: Project): Project {
   const look = kitchenLook();
-  if (!p.things.some((t) => t.id === 'kitchen-hood')) {
+  if (!p.things.some((t) => t.id === KITCHEN_MARK)) {
     const next = withCombo({ ...p, things: p.things.filter((t) => !GONE.has(t.id)) }, look);
     return p.catalog.some((o) => o.id === ENTRY_CABINET.id) ? next : { ...next, catalog: [...next.catalog, structuredClone(ENTRY_CABINET)] };
   }

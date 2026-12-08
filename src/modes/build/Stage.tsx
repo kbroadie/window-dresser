@@ -10,6 +10,7 @@ import { World } from '../../world/World';
 import { Bar } from './Bar';
 import { Hands } from './hands';
 import { ListDrawer } from './ListDrawer';
+import { Patterns } from './Patterns';
 import { RigContext, useRig, type Rig } from './rig';
 
 /** The last trip that was asked for, so coming back from Buy doesn't repeat it. */
@@ -83,6 +84,7 @@ export default function Stage() {
           {view === 'over' && <Compass turn={turned} letter={build} onTurn={(d) => rig.world.turn(d)} />}
           {view === 'walk' && <Stick />}
           {locked && <span className="reticle" aria-hidden="true" />}
+          <Patterns />
           {build && list && <ListDrawer />}
           {build && (touch || menu || sel || tool) && <Bar problem={problem} />}
         </RigContext>

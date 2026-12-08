@@ -2,7 +2,7 @@ import { categoryDef, type CategoryGroup } from './model/categories';
 import { get as idbGet, set as idbSet } from 'idb-keyval';
 import { create } from 'zustand';
 import { EDITING } from './config';
-import { asItIs, defaultProject, withKitchen, withSlab } from './data/defaultProject';
+import { asItIs, defaultProject, KITCHEN_MARK, withKitchen, withSlab } from './data/defaultProject';
 import type { Shared } from './io/share';
 import { FILE, isFile } from './io/address';
 import { hasFree } from './io/free';
@@ -98,6 +98,8 @@ interface State {
   favorites: string[];
   /** The build menu along the bottom is showing. */
   menu: boolean;
+  /** Patterns for a backsplash, open where it was right-clicked. */
+  patterns: { id: string; x: number; y: number } | null;
   /** Unset follows the device. */
   theme?: Theme;
   sel: Target | null;
@@ -214,6 +216,7 @@ export const useStore = create<State>()((set, get) => ({
   original: false,
   favorites: Array.isArray(prefs.favorites) ? prefs.favorites.filter((x) => typeof x === 'string').slice(0, 9) : [],
   menu: false,
+  patterns: null,
   theme: prefs.theme,
   sel: null,
   tool: null,
@@ -337,6 +340,7 @@ export async function startStorage() {
       useStore.getState().replaceAll(looks ? { ...kitchen, combos: [] } : kitchen, {});
       await idbSet('project', useStore.getState().project);
       if (!now.things.some((t) => t.id === 'kitchen-hood')) useStore.getState().say('The kitchen has its new shelves, taller cabinets and steel appliances. The entry cabinet is kept with your products.', true);
+      else if (!now.things.some((t) => t.id === KITCHEN_MARK)) useStore.getState().say('The kitchen has a pendant light, a taller pantry, its shelves closer together and more backsplash.', true);
       else if (withSlab(now) !== now && slab) useStore.getState().say('Every floor in the remodel is sealed concrete now.', true);
     }
     await idbSet('looks-gone', true);
