@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
-import { Dialog, download, Icon, useMedia } from '../components/ui';
-import type { IconName } from '../components/icons';
+import { Dialog, download, Icon, IconButton, useMedia } from '../components/ui';
+import { categoryIcon, type IconName } from '../components/icons';
 import { asItIs, defaultProject } from '../data/defaultProject';
 import { EDITING } from '../config';
 import { parseImport } from '../io/importer';
@@ -12,7 +12,8 @@ import { moonAt, phaseName, phasePath } from '../model/moon';
 import { daylight, moment, readClock, sayTime, writeClock } from '../model/sun';
 import type { Option, Project } from '../model/types';
 import { fullScreen } from '../modes/build/hands';
-import { KINDS } from '../modes/rooms/kinds';
+import { KINDS, kindOf } from '../modes/rooms/kinds';
+import { entriesIn, LIBRARIES, type Library } from '../model/libraries';
 import { plainView, useStore, type Mode, type OptionsTab } from '../store';
 
 const MODES = ([
@@ -35,7 +36,7 @@ export function OptionsDialog({ onClose, tab: asked }: { onClose: () => void; ta
     walk && { id: 'camera', icon: 'camera', label: 'Camera' },
     { id: 'display', icon: 'full', label: 'Display' },
     mouse && walk && { id: 'keys', icon: 'keys', label: 'Keys' },
-    !shared && { id: 'samples', icon: 'swatch', label: 'Samples' },
+    !shared && { id: 'samples', icon: 'swatch', label: 'Library' },
     { id: 'data', icon: 'folder', label: 'Data' },
   ].filter(Boolean) as { id: OptionsTab; icon: IconName; label: string }[]);
   const [tab, setTab] = useState<OptionsTab>(asked ?? lastTab);
@@ -56,7 +57,7 @@ export function OptionsDialog({ onClose, tab: asked }: { onClose: () => void; ta
         {shown === 'camera' && <CameraTab />}
         {shown === 'display' && <DisplayTab threeD={walk || mode === 'rooms'} />}
         {shown === 'keys' && <KeysTab />}
-        {shown === 'samples' && <SamplesTab then={then} />}
+        {shown === 'samples' && <LibraryTab then={then} />}
         {shown === 'data' && <DataTab onClose={onClose} />}
       </div>
     </Dialog>
@@ -193,29 +194,57 @@ function KeysTab() {
 
 const SAMPLED = new Set(KINDS.map((k) => k.category));
 
-/** The samples you have photographed: add another, or change or remove one. They are tried on in Rooms. */
-function SamplesTab({ then }: { then: (f: () => void) => () => void }) {
-  const catalog = useStore((s) => s.project.catalog), s = useStore.getState();
-  const mine = catalog.filter((o) => !o.sample && !o.isNone && SAMPLED.has(o.category)).reverse();
-  const open = (option?: Option) => then(() => { if (s.mode !== 'rooms') s.setMode('rooms'); useStore.setState({ sample: { optionId: option?.id } }); });
+/** The library and kind last looked at, so the Library opens where you left it. */
+let lastLibrary: Library = 'materials';
+const lastKind: Partial<Record<Library, string>> = {};
+
+/**
+ * The four libraries, materials, appliances, furniture and lighting, one kind at a time. Click a product to switch it off, so it isn't offered
+ * anywhere, or back on; what is already in the house stays. Yours can be changed or removed, and you can add more.
+ */
+function LibraryTab({ then }: { then: (f: () => void) => () => void }) {
+  const catalog = useStore((s) => s.project.catalog), off = useStore((s) => s.off), s = useStore.getState();
+  const [lib, setLib] = useState<Library>(lastLibrary), [asked, setKind] = useState(lastKind[lastLibrary]);
+  const kinds = useMemo(() => entriesIn(catalog, lib), [catalog, lib]), shown = kinds.find((k) => k.category === asked) ?? kinds[0];
+  useEffect(() => { lastLibrary = lib; if (shown) lastKind[lib] = shown.category; }, [lib, shown]);
+  // Samples you photograph are added and changed in Rooms, where they are tried on. Any other product has its own page.
+  const sample = (option?: Option) => then(() => { if (s.mode !== 'rooms') s.setMode('rooms'); useStore.setState({ sample: { optionId: option?.id } }); });
+  const change = (o: Option) => (SAMPLED.has(o.category) ? sample(o) : then(() => s.open({ kind: 'edit', id: o.id })));
+  const add = shown && (SAMPLED.has(shown.category) ? sample() : then(() => s.open({ kind: 'edit', id: null, category: shown.category })));
+  const label = (c: string) => kindOf(c)?.label ?? c, ids = shown?.entries.flatMap((e) => e.ids) ?? [], onCount = shown?.entries.filter((e) => e.ids.some((id) => !off.includes(id))).length ?? 0;
+  const pick = (l: Library) => { setLib(l); setKind(lastKind[l]); };
   return (
-    <div className="opt-list">
-      <p>In Rooms, tap a floor, wall, shower, counter, vanity or cabinet to try samples on it.</p>
-      <div className="opt-grid">
-        <Tile icon="camera" label="Add a sample" tip="Take a photo of a sample to try it on" onClick={open()} />
-        <Tile icon="rooms" label="Try samples" tip="Go to Rooms" on={s.mode === 'rooms'} onClick={then(() => s.setMode('rooms'))} />
+    <div className="opt-list opt-library">
+      <div className="segmented opt-switch" role="group" aria-label="Library">
+        {LIBRARIES.map((l) => <button key={l.id} aria-pressed={lib === l.id} onClick={() => pick(l.id)}><Icon name={l.icon} size={16} /> {l.label}</button>)}
       </div>
-      <h3>Yours</h3>
-      {mine.length ? (
+      <div className="opt-kinds" role="group" aria-label="Kind">
+        {kinds.map((k) => <button key={k.category} className="chip" aria-pressed={k.category === shown?.category} onClick={() => setKind(k.category)}><Icon name={categoryIcon(k.category)} size={14} />{label(k.category)}</button>)}
+      </div>
+      {shown && <>
+        <div className="opt-lib-bar">
+          <h3>{label(shown.category)} <small>{onCount} of {shown.entries.length} on</small></h3>
+          <span className="icons">
+            <IconButton icon="eye" label="Switch them all on" onClick={() => s.switchOff(ids, false)} disabled={onCount === shown.entries.length} />
+            <IconButton icon="minus" label="Switch them all off" onClick={() => s.switchOff(ids, true)} disabled={!onCount} />
+            {add && <IconButton icon={SAMPLED.has(shown.category) ? 'camera' : 'plus'} label={SAMPLED.has(shown.category) ? 'Add a sample from a photo' : `Add your own ${label(shown.category).toLowerCase()}`} onClick={add} />}
+          </span>
+        </div>
         <ul className="opt-samples">
-          {mine.map((o) => (
-            <li key={o.id}>
-              <button className="opt-sample" title={`Change ${o.name}`} onClick={open(o)}><OptionThumb option={o} /><span>{o.name}</span></button>
-              <button className="opt-sample-x" aria-label={`Remove ${o.name}`} title={`Remove ${o.name}`} onClick={() => { s.edit((p) => forget(p, o.id)); s.say(`Removed ${o.name}.`, true); }}><Icon name="close" size={14} /></button>
-            </li>
-          ))}
+          {shown.entries.map((e) => {
+            const on = e.ids.some((id) => !off.includes(id));
+            return (
+              <li key={e.name} data-off={on ? undefined : ''}>
+                <button className="opt-sample" aria-pressed={on} title={on ? `${e.name}: on. Click to switch it off` : `${e.name}: off. Click to switch it on`} onClick={() => s.switchOff(e.ids, on)}><OptionThumb option={e.option} /><span>{e.name}</span></button>
+                {e.mine && <span className="opt-sample-tools">
+                  <button aria-label={`Change ${e.name}`} title={`Change ${e.name}`} onClick={change(e.option)}><Icon name="edit" size={13} /></button>
+                  <button aria-label={`Remove ${e.name}`} title={`Remove ${e.name}`} onClick={() => { s.edit((p) => forget(p, e.option.id)); s.say(`Removed ${e.name}.`, true); }}><Icon name="close" size={13} /></button>
+                </span>}
+              </li>
+            );
+          })}
         </ul>
-      ) : <p className="meta">Nothing yet. A sample you add shows up here and in each room.</p>}
+      </>}
     </div>
   );
 }

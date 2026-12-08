@@ -5,6 +5,7 @@ import { newId } from '../../io/schema';
 import { CATEGORIES, categoryDef, categoryRank, fits, pickableAs, RAISED_BAR, WALL_AREA, type CategoryGroup } from '../../model/categories';
 import { canFlip, canTurn, flipThing, measures, measuresIn, movedTo, moveWall, nameOf, OPENING_NAMES, OPENING_SIZE, placeAt, placeOpening, placeWall, removeWall, sizesOf, turnThing, type Measure } from '../../model/place';
 import { gripAt, gripsOf, isCabinet, stretch, type Grip } from '../../model/stock';
+import { isOn } from '../../model/libraries';
 import { faces, isFlat, opensHow, roomAt, wallLine } from '../../model/structure';
 import { layoutChoices } from '../../textures/pattern';
 import { alongOf, family, middle, mountOf, roomOf, shapeOf, thingSize, thingSolid } from '../../model/things';
@@ -638,10 +639,10 @@ export class Hands {
   /** What the strip shows for a category: what is there now, your catalog, then samples. */
   static options(p: Project, category: string): (Option | null)[] {
     const at = (o: Option) => pickableAs(o, category) || (category === RAISED_BAR && o.category === 'Countertop') || (category === 'Ceiling' && o.category === 'Wall paint');
-    const kind = categoryDef(category).kind, seen = new Set<string>();
-    // The same sample tile can be under more than one kind. Show it once.
-    const samples = SAMPLES.filter((o) => at(o) && !seen.has(o.name) && !!seen.add(o.name));
-    return [...(kind === 'item' ? [] : [null]), ...p.catalog.filter((o) => at(o) && !(o.isNone && kind === 'object')), ...samples];
+    const kind = categoryDef(category).kind, seen = new Set<string>(), off = S().off;
+    // The same sample tile can be under more than one kind. Show it once. Anything switched off in its library isn't offered.
+    const samples = SAMPLES.filter((o) => at(o) && isOn(off, o) && !seen.has(o.name) && !!seen.add(o.name));
+    return [...(kind === 'item' ? [] : [null]), ...p.catalog.filter((o) => at(o) && isOn(off, o) && !(o.isNone && kind === 'object')), ...samples];
   }
 
   /** Use a product: on the selection if it fits there, or else take it in hand. */

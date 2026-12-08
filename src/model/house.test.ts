@@ -115,10 +115,10 @@ describe('placing', () => {
     expect(thing.y).toBe(face.at);
     expect(Math.sign(middle(thing, 36).y - thing.y)).toBe(face.side === '+' ? 1 : -1);
   });
-  it('moves in 6 in. steps from what is next to it, and says how far that is', () => {
+  it('moves a whole inch at a time from what is next to it, and says how far that is', () => {
     const { p, lookup } = start(), { thing } = placeAt(p, sofa(), { x: 140, y: 240, z: 0 }, lookup, { turned: true }), far = measures(p, thing, lookup);
     expect(far.length).toBeGreaterThan(1);
-    expect(far.some((m) => Math.abs(m.length / 6 - Math.round(m.length / 6)) < 0.01)).toBe(true);
+    expect(far.some((m) => Math.abs(m.length - Math.round(m.length)) < 0.01)).toBe(true);
     expect(roomOf(p, thing, lookup)).toBe('living');
   });
   it('keeps big things out of walls, and says what is in the way', () => {

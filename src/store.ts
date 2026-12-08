@@ -97,6 +97,8 @@ interface State {
   original: boolean;
   /** Products picked for the number keys, in order. */
   favorites: string[];
+  /** Products switched off in their library, so they aren't offered. What is already in the house stays. */
+  off: string[];
   /** The build menu along the bottom is showing. */
   menu: boolean;
   /** Patterns for a backsplash, open where it was right-clicked. */
@@ -139,6 +141,8 @@ interface State {
   setSpeed: (n: number) => void;
   /** Add a product to the number keys, or take it off. */
   favor: (id: string) => void;
+  /** Switch products off in their library, or back on. */
+  switchOff: (ids: string[], off: boolean) => void;
   setTheme: (t: Theme) => void;
   select: (t: Target | null) => void;
   hold: (t: Tool | null) => void;
@@ -158,14 +162,14 @@ const PREFS = 'window-dresser:view';
 /** Goes up when doors or eyes start out differently. What was saved before that only held the old start. */
 const PREFS_VERSION = 2;
 const prefs = (() => {
-  try { return JSON.parse(localStorage.getItem(PREFS) ?? '{}') as { mode?: Mode; view?: View; roomId?: string; theme?: Theme; turn?: number; doors?: boolean; shade?: boolean; sensitivity?: number; eye?: number; field?: number; speed?: number; detail?: number; framing?: boolean; favorites?: string[]; pose?: Pose; v?: number }; } catch { return {}; }
+  try { return JSON.parse(localStorage.getItem(PREFS) ?? '{}') as { mode?: Mode; view?: View; roomId?: string; theme?: Theme; turn?: number; doors?: boolean; shade?: boolean; sensitivity?: number; eye?: number; field?: number; speed?: number; detail?: number; framing?: boolean; favorites?: string[]; off?: string[]; pose?: Pose; v?: number }; } catch { return {}; }
 })();
 if (prefs.v !== PREFS_VERSION) { delete prefs.doors; delete prefs.eye; }
 let pose = prefs.pose;
 export const lastPose = () => pose;
 const savePrefs = () => {
   const s = useStore.getState();
-  try { localStorage.setItem(PREFS, JSON.stringify({ mode: s.mode, view: s.view, roomId: s.roomId, theme: s.theme, turn: s.turn, doors: s.doors, shade: s.shade, sensitivity: s.sensitivity, eye: s.eye, field: s.field, speed: s.speed, detail: s.detail, framing: s.framing, favorites: s.favorites, pose, v: PREFS_VERSION })); } catch { /* private mode */ }
+  try { localStorage.setItem(PREFS, JSON.stringify({ mode: s.mode, view: s.view, roomId: s.roomId, theme: s.theme, turn: s.turn, doors: s.doors, shade: s.shade, sensitivity: s.sensitivity, eye: s.eye, field: s.field, speed: s.speed, detail: s.detail, framing: s.framing, favorites: s.favorites, off: s.off, pose, v: PREFS_VERSION })); } catch { /* private mode */ }
 };
 /** How much a change takes in, remembered for each kind of thing. */
 /** What was open along the bar before something was picked, to go back to after. */
@@ -218,6 +222,7 @@ export const useStore = create<State>()((set, get) => ({
   framing: prefs.framing === true,
   original: false,
   favorites: Array.isArray(prefs.favorites) ? prefs.favorites.filter((x) => typeof x === 'string').slice(0, 9) : [],
+  off: Array.isArray(prefs.off) ? prefs.off.filter((x) => typeof x === 'string').slice(0, 2000) : [],
   menu: false,
   patterns: null,
   sample: null,
@@ -276,6 +281,7 @@ export const useStore = create<State>()((set, get) => ({
   setField: (field) => set({ field }),
   setSpeed: (speed) => set({ speed: Math.max(0, Math.min(2, speed)) }),
   favor: (id) => set((s) => ({ favorites: s.favorites.includes(id) ? s.favorites.filter((x) => x !== id) : [...s.favorites, id].slice(-9) })),
+  switchOff: (ids, off) => set((s) => ({ off: off ? [...new Set([...s.off, ...ids])] : s.off.filter((x) => !ids.includes(x)) })),
   setTheme: (theme) => set({ theme }),
   select: (sel) => {
     const s = get();
@@ -321,7 +327,7 @@ async function readSaved() {
 
 export async function startStorage() {
   useStore.subscribe((s, prev) => {
-    if (s.doors !== prev.doors || s.shade !== prev.shade || s.sensitivity !== prev.sensitivity || s.eye !== prev.eye || s.field !== prev.field || s.speed !== prev.speed || s.detail !== prev.detail || s.favorites !== prev.favorites || s.mode !== prev.mode || s.view !== prev.view || s.roomId !== prev.roomId || s.theme !== prev.theme || s.turn !== prev.turn || s.framing !== prev.framing) savePrefs();
+    if (s.doors !== prev.doors || s.shade !== prev.shade || s.sensitivity !== prev.sensitivity || s.eye !== prev.eye || s.field !== prev.field || s.speed !== prev.speed || s.detail !== prev.detail || s.favorites !== prev.favorites || s.off !== prev.off || s.mode !== prev.mode || s.view !== prev.view || s.roomId !== prev.roomId || s.theme !== prev.theme || s.turn !== prev.turn || s.framing !== prev.framing) savePrefs();
   });
   // Samples and what you try on are kept even while the rest of the house can't be changed.
   try {

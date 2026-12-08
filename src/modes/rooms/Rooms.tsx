@@ -6,6 +6,7 @@ import { SAMPLES } from '../../data/samples';
 import { chosenOn, put, type Scope } from '../../model/apply';
 import { makeLookup } from '../../model/budget';
 import { pickableAs, RAISED_BAR, WALL_AREA } from '../../model/categories';
+import { isOn } from '../../model/libraries';
 import { OUTSIDE } from '../../model/structure';
 import { roomOf, shapeOf, thingSize } from '../../model/things';
 import type { Option, Project, Target } from '../../model/types';
@@ -67,12 +68,12 @@ const nameOf = (p: Project, t: Target) => {
   return '';
 };
 
-/** Samples you collected come first, newest first, then the built-in ones to start with. */
-export function samplesFor(catalog: Option[], category: string) {
-  const mine = catalog.filter((o) => !o.isNone && !o.sample && pickableAs(o, category)).reverse();
+/** Samples you collected come first, newest first, then the built-in ones to start with. Any switched off in their library aren't offered. */
+export function samplesFor(catalog: Option[], category: string, off: readonly string[] = []) {
+  const mine = catalog.filter((o) => !o.isNone && !o.sample && pickableAs(o, category) && isOn(off, o)).reverse();
   // Tile made for walls comes before floor tile, and a tile that is both a backsplash and a wall tile shows once.
   const rank = (o: Option) => (WALL_TILE.has(o.category) ? 0 : 1), seen = new Set<string>();
-  const more = SAMPLES.filter((o) => !o.isNone && pickableAs(o, category)).sort((a, b) => rank(a) - rank(b)).filter((o) => !seen.has(o.name) && !!seen.add(o.name));
+  const more = SAMPLES.filter((o) => !o.isNone && pickableAs(o, category) && isOn(off, o)).sort((a, b) => rank(a) - rank(b)).filter((o) => !seen.has(o.name) && !!seen.add(o.name));
   return { mine, more };
 }
 
@@ -256,7 +257,7 @@ function Tray({ target, kinds, sheet, setSheet, onChoose, onClose, onAdd }: { ta
   const project = useStore((s) => s.project);
   const [kind, setKind] = useState(kinds[0]);
   const drag = useRef<{ y: number; id: number } | null>(null);
-  const { mine, more } = samplesFor(project.catalog, kind), now = onNow(project, target, kind), def = kindOf(kind);
+  const off = useStore((s) => s.off), { mine, more } = samplesFor(project.catalog, kind, off), now = onNow(project, target, kind), def = kindOf(kind);
   const chip = (o: Option | null) => (
     <li key={o?.id ?? 'now'}>
       <button className="rooms-chip" title={o ? o.name : 'As it is now'} aria-pressed={(o?.id ?? null) === now} onClick={() => onChoose(kind, o?.id ?? null)}>

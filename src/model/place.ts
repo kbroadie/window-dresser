@@ -7,6 +7,8 @@ import type { House, Lookup, Opening, OpeningKind, Shape, Thing, Wall } from './
 
 /** Moving and placing go in steps this big. */
 const SNAP = 6;
+/** Something placed freely moves a whole inch at a time: its gap to the wall or the next thing, and its height on a wall, are whole inches. */
+const STEP = 1;
 
 /** A spot someone is pointing at. */
 export interface Aim {
@@ -88,8 +90,8 @@ function settle(me: Solid, others: Solid[], axis: 'x' | 'y', centered = false): 
   if (Math.abs(a - lo) <= 3 && Math.abs(a - lo) <= Math.abs(b - hi)) return lo - a;
   if (Math.abs(b - hi) <= 3) return hi - b;
   if (Number.isFinite(lo) && Number.isFinite(hi) && Math.abs((lo + hi - a - b) / 2) <= (centered ? 4 : 2)) return (lo + hi - a - b) / 2;
-  if (Number.isFinite(lo) && (a - lo <= hi - b || !Number.isFinite(hi))) return lo + Math.round((a - lo) / SNAP) * SNAP - a;
-  if (Number.isFinite(hi)) return hi - Math.round((hi - b) / SNAP) * SNAP - b;
+  if (Number.isFinite(lo) && (a - lo <= hi - b || !Number.isFinite(hi))) return lo + Math.round((a - lo) / STEP) * STEP - a;
+  if (Number.isFinite(hi)) return hi - Math.round((hi - b) / STEP) * STEP - b;
   return 0;
 }
 
@@ -122,7 +124,7 @@ export function placeAt(h: House, t: Thing, aim: Aim, lookup: Lookup, { snap = t
     const base = categoryDef(t.category).elev ?? 0, tall = shapeOf(t) === 'surround' || shapeOf(t) === 'curtain';
     if (aim.face && !tall) {
       const want = aim.z - size.h / 2;
-      next.elev = snap ? (Math.abs(want - t.elev) < SNAP * 0.6 ? t.elev : Math.round(want / SNAP) * SNAP) : want;
+      next.elev = snap ? Math.round(want / STEP) * STEP : want;
     } else if (!aim.face) next.elev = t.elev ?? base;
     const top = ceilingAt(h, ...Object.values(onFace(near.face, near.c)).map((v, i) => v + (isFlat(near.face.wall) === (i === 1) ? (near.face.side === '+' ? 2 : -2) : 0)) as [number, number]) ?? near.face.wall.h ?? 120;
     next.elev = Math.max(0, Math.min(next.elev, Math.max(0, top - size.h)));
@@ -150,7 +152,7 @@ export function placeAt(h: House, t: Thing, aim: Aim, lookup: Lookup, { snap = t
       const m = middle(host, hs.d), a = alongOf(host.rot), f = { x: -a.y, y: a.x };
       // Along the counter in steps from its middle; a faucet stays at the back.
       const u0 = (aim.x - m.x) * a.x + (aim.y - m.y) * a.y, v0 = (aim.x - m.x) * f.x + (aim.y - m.y) * f.y;
-      const step = (n: number) => (snap ? Math.round(n / (SNAP / 2)) * (SNAP / 2) : n), keep = (n: number, half: number) => Math.max(-half, Math.min(half, n));
+      const step = (n: number) => (snap ? Math.round(n / STEP) * STEP : n), keep = (n: number, half: number) => Math.max(-half, Math.min(half, n));
       const u = keep(step(u0), Math.max(0, (hs.w - size.w) / 2));
       const v = sits ? -hs.d / 2 + size.d / 2 + 1.5 : shapeOf(t) === 'sink' ? -hs.d / 2 + size.d / 2 + 2 : keep(step(v0), Math.max(0, (hs.d - size.d) / 2));
       Object.assign(next, backFrom({ x: m.x + a.x * u + f.x * v, y: m.y + a.y * u + f.y * v }, size.d, host.rot), { elev: hz + hs.h, on: host.id });

@@ -6,6 +6,7 @@ import { SAMPLES } from '../../data/samples';
 import { chosenOn, put, type Scope } from '../../model/apply';
 import { makeLookup } from '../../model/budget';
 import { WALL_AREA } from '../../model/categories';
+import { isOn } from '../../model/libraries';
 import { roomOf } from '../../model/things';
 import type { Option, Project, Target } from '../../model/types';
 import { useStore } from '../../store';
@@ -23,8 +24,9 @@ interface Group { label: string; icon: ReturnType<typeof categoryIcon>; picks: P
 
 /** Each finish once, yours first and then the samples, made for these kinds of surface. */
 function finishes(p: Project, categories: string[]): Pick[] {
-  const seen = new Set<string>();
-  return categories.flatMap((category) => [...p.catalog, ...SAMPLES].filter((o) => o.category === category && !o.isNone).map((option) => ({ option, category })))
+  const seen = new Set<string>(), off = useStore.getState().off;
+  // Anything switched off in its library isn't offered.
+  return categories.flatMap((category) => [...p.catalog, ...SAMPLES].filter((o) => o.category === category && !o.isNone && isOn(off, o)).map((option) => ({ option, category })))
     .filter((x) => !seen.has(x.option.name) && !!seen.add(x.option.name));
 }
 
@@ -62,7 +64,9 @@ const close = () => useStore.setState({ patterns: null });
 
 /** Finishes for whatever was right-clicked, where it was clicked. */
 export function Patterns() {
-  const at = useStore((s) => s.patterns), project = useStore((s) => s.project), box = useRef<HTMLDivElement>(null), [spot, setSpot] = useState<{ left: number; top: number }>();
+  const at = useStore((s) => s.patterns), project = useStore((s) => s.project);
+  useStore((s) => s.off);
+  const box = useRef<HTMLDivElement>(null), [spot, setSpot] = useState<{ left: number; top: number }>();
   const target = at?.target, thing = target?.kind === 'thing' ? project.things.find((t) => t.id === target.id) : undefined;
   // Open from the click, kept on screen.
   useLayoutEffect(() => {
