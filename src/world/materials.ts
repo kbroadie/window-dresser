@@ -156,6 +156,15 @@ export class Materials {
     return this.make(key, shading, { color, roughness: rough, metalness: metal, ...more }, sort);
   }
 
+  /** Brushed stainless steel: fine streaks run across it, a little lighter and rougher one from the next, so it catches the light in lines and never mirrors the room. */
+  brushed(color: string, double = false) {
+    const key = JSON.stringify(['brushed', color, double]), had = this.cache.get(key);
+    if (had) return had;
+    const map = streaks(0.8), rough = streaks(0.55);
+    map.colorSpace = THREE.SRGBColorSpace;
+    return this.make(key, 'plain', { color, map, roughnessMap: rough, roughness: 0.5, metalness: 0.85, ...(double ? { side: THREE.DoubleSide } : {}) });
+  }
+
   /** Clear glass: `dark` is how much light it stops. */
   glass(dark = 0.07, color = 'hsl(180, 20%, 4%)') {
     return this.flat(color, 0.03, 0, { transparent: true, opacity: dark, premultipliedAlpha: true, depthWrite: false, side: THREE.DoubleSide }, 'plain', 'glass');
@@ -243,3 +252,17 @@ export class Materials {
 }
 
 export type { Tex };
+
+/** Fine lines across, each a slightly different gray, at least `floor` of white, for brushed metal. */
+function streaks(floor: number): THREE.CanvasTexture {
+  const n = 192, canvas = document.createElement('canvas');
+  canvas.width = 8; canvas.height = n;
+  const ctx = canvas.getContext('2d')!;
+  let a = 7;
+  const rnd = () => ((a = (a * 16807) % 2147483647) / 2147483647);
+  for (let y = 0; y < n; y++) { const g = Math.round(255 * (floor + (1 - floor) * (rnd() * 0.7 + rnd() * 0.3))); ctx.fillStyle = `rgb(${g}, ${g}, ${g})`; ctx.fillRect(0, y, 8, 1); }
+  const t = new THREE.CanvasTexture(canvas);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(1, 1);
+  return t;
+}

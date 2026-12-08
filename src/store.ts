@@ -340,7 +340,7 @@ export async function startStorage() {
       useStore.getState().replaceAll(looks ? { ...kitchen, combos: [] } : kitchen, {});
       await idbSet('project', useStore.getState().project);
       if (!now.things.some((t) => t.id === 'kitchen-hood')) useStore.getState().say('The kitchen has its new shelves, taller cabinets and steel appliances. The entry cabinet is kept with your products.', true);
-      else if (oldKitchen(now)) useStore.getState().say('The kitchen has its latest plan: wall cabinets as high as the hall ceiling with a shelf on top, and wall to wall over the coffee station and a shorter fridge.', true);
+      else if (oldKitchen(now)) useStore.getState().say('The kitchen has its latest plan: wall cabinets 18 in. over the counter, the hood 30 in. over the range, and brushed stainless appliances.', true);
       else if (withSlab(now) !== now && slab) useStore.getState().say('Every floor in the remodel is sealed concrete now.', true);
     }
     await idbSet('looks-gone', true);

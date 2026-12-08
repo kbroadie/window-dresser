@@ -71,7 +71,7 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
   const white = mats.flat(shape === 'toilet' || shape === 'tub' ? color : PORCELAIN, 0.14, 0, both), chrome = flat(CHROME, 0.16, 1), steel = flat(STEEL, 0.34, 0.9), dark = flat(DARK, 0.35), brass = flat(BRASS, 0.26, 0.95), black = flat(DARK, 0.08);
   const face = option && (option.gen || option.textureId || option.look?.maps) ? mats.product(option, textures, {}, undefined, 'plain') : METAL.has(shape) ? flat(color, 0.24, 0.95) : flat(color, 0.5);
   const body = flat(color, 0.5), deeper = flat(shade(color, -9), 0.6), legs = flat(option?.gen?.kind === 'wood' ? shade(color, -6) : 'hsl(24, 34%, 28%)', 0.5);
-  const metal = (c = color) => flat(c, 0.3, 0.75);
+  const brushed = !!option && /brushed/i.test(option.name), metal = (c = color) => (brushed ? mats.brushed(c) : flat(c, 0.3, 0.75));
   const counter = top ? mats.product(top, textures) : undefined;
   /** A door or drawer front, standing a little proud. */
   const front = (x: number, y: number, fw: number, fh: number, z: number, m: THREE.Material = face) => k.box(m, fw - 0.3, fh - 0.3, 0.75, x, y + 0.15, z + 0.37);
@@ -338,7 +338,7 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
       break;
     }
     case 'sink': {
-      const m = lightness(color) > 85 ? mats.flat(color, 0.15, 0, both) : mats.flat(color, 0.28, 0.9, both), two = w > 28 && option?.form !== 'single';
+      const m = brushed ? mats.brushed(color, true) : lightness(color) > 85 ? mats.flat(color, 0.15, 0, both) : mats.flat(color, 0.28, 0.9, both), two = w > 28 && option?.form !== 'single';
       const bowls: Hole[] = (two ? [-1, 1] : [0]).map((s) => ({ x: (s * w) / 4, z: d / 2 + 0.6, w: (two ? w / 2 : w) - 2.2, d: d - 4.5, r: 2.5 }));
       k.slab(m, w, 0.35, d, 0, 0, d / 2, 1.5, bowls);
       for (const b of bowls) k.bowl(m, b, 0.3, 7.5, 0.94).post(dark, 1.5, 1.5, 0.15, b.x, -7.2, b.z);
