@@ -96,7 +96,7 @@ const real = (id: string, category: string, swatch: string, w: number, h: number
   ({ ...now(id, category, swatch), look: { maps: { color: `surfaces/${id}.webp`, w, h, ...(bumps && { normal: `surfaces/${bumps}.webp` }) } } });
 const ROUGH: Record<string, number> = { 'now-carpet': 1, 'now-tile': 0.28, 'now-bath-tile': 0.32, 'now-concrete': 0.92, 'now-block': 0.92, 'now-front': 0.92, 'now-stucco': 0.92, 'now-beam': 0.9, 'now-sand': 1, 'now-popcorn': 1, 'now-gravel': 1, 
   // Plain slab is chalky, polished slab shines, and the clear coat on a sealed one is a little less glossy than a polish.
-  'sample-floor-plain-concrete-slab': 0.9, 'sample-floor-polished-concrete-slab': 0.18, 'sample-floor-sealed-concrete-slab': 0.32 };
+  'sample-floor-plain-concrete-slab': 0.9, 'sample-floor-polished-concrete-slab': 0.18, 'sample-floor-sealed-concrete-slab': 0.26 };
 
 /** What is there today, for anything without a product. */
 export const NOW_FLOOR: Record<NowFloor, Option> = {

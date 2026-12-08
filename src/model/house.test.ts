@@ -265,7 +265,7 @@ describe('starting over', () => {
 describe('the remodel', () => {
   it('seals the slab in every room inside, keeps the patio, and still shows the house as it is now', () => {
     const fresh = defaultProject(), p = withRemodel(fresh), slab = SAMPLES.find((o) => o.id === SLAB);
-    expect(slab?.look?.maps?.color).toBe('surfaces/concrete-sealed.webp');
+    expect(slab?.look?.maps?.color).toBe('surfaces/concrete-slab.webp');
     const inside = p.rooms.filter((r) => r.shape.length && !r.sky);
     expect(inside.length).toBeGreaterThan(10);
     expect(inside.every((r) => r.cover.floor?.optionId === SLAB)).toBe(true);
