@@ -120,7 +120,7 @@ export const SAMPLES: Option[] = [
   plank('Golden timber boards', 'hsl(33, 52%, 58%)', 'hsl(27, 50%, 42%)', 5.5, 72), plank('Honey pine boards', 'hsl(36, 56%, 66%)', 'hsl(30, 52%, 48%)', 5.5, 72),
   sample('Wall paint', 'Warm cream', 'hsl(40, 42%, 89%)'), sample('Wall paint', 'Ecru', 'hsl(38, 30%, 82%)'), sample('Wall paint', 'Butter yellow', 'hsl(46, 62%, 80%)'),
   sample('Wall paint', 'Soft olive', 'hsl(70, 16%, 58%)'), sample('Wall paint', 'Terracotta', 'hsl(14, 46%, 52%)'),
-  sized('Hanging shelf', 'Oak shelves on black rods, 2 tiers', OAK, 48, 12, 46, oak), sized('Hanging shelf', 'Walnut shelves on black rods, 2 tiers', WALNUT, 48, 12, 46, walnut),
+  sized('Hanging shelf', 'Oak shelves on black rods, 2 tiers', OAK, 48, 12, 46, oak), sized('Hanging shelf', 'Oak shelf on black rods', OAK, 48, 12, 30, { ...oak, form: 'single' }), sized('Hanging shelf', 'Walnut shelves on black rods, 2 tiers', WALNUT, 48, 12, 46, walnut),
   sized('Wall shelf', 'Oak shelf on brass brackets', OAK, 36, 10, 7, oak), sized('Wall shelf', 'Floating oak shelf', OAK, 36, 12, 1.25, { ...oak, form: 'floating' }), sized('Wall shelf', 'Walnut shelf on brass brackets', WALNUT, 36, 10, 7, walnut),
   sized('Chair', 'Walnut counter stool, black steel frame', WALNUT, 15, 15, 26, { ...walnut, form: 'stool' }), sized('Chair', 'Gray upholstered dining chair, walnut frame', 'hsl(210, 6%, 54%)', 19, 21, 31),
   sized('Sofa', 'Rust wool sofa', 'hsl(4, 36%, 46%)', 84, 36, 30), sized('Sofa', 'Curved mustard sofa', 'hsl(44, 56%, 62%)', 70, 34, 30), sized('Armchair', 'Rust wool armchair', 'hsl(4, 36%, 46%)', 32, 33, 30),
