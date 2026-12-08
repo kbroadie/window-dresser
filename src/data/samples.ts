@@ -82,7 +82,7 @@ export const SAMPLES: Option[] = [
   // Floors people are choosing most now. Planks are laid with their ends staggered.
   // The slab itself with the carpet and tile taken up, three ways. Plain is the light gray slab as it cured, matte and chalky.
   // Polished is ground with diamonds until the sand and small stones show, then polished to a shine. Sealed is ground the same way and given a clear coat, which darkens it a little.
-  slab('Plain concrete slab', 'concrete', 'hsl(40, 5%, 67%)'), slab('Polished concrete slab', 'concrete-polished', 'hsl(37, 10%, 63%)'), slab('Sealed concrete slab', 'concrete-slab', 'hsl(45, 6%, 45%)'),
+  slab('Plain concrete slab', 'concrete', 'hsl(40, 5%, 67%)'), slab('Polished concrete slab', 'concrete-polished', 'hsl(37, 10%, 63%)'), slab('Sealed concrete slab', 'slab-sealed', 'hsl(45, 6%, 45%)'),
   plank('White oak LVP', 'hsl(36, 30%, 72%)', 'hsl(32, 28%, 56%)'), plank('Natural oak LVP', 'hsl(34, 42%, 62%)', 'hsl(28, 40%, 45%)'), plank('Blonde Scandinavian oak LVP', 'hsl(40, 30%, 80%)', 'hsl(36, 24%, 66%)'),
   plank('Greige oak LVP', 'hsl(35, 12%, 62%)', 'hsl(30, 10%, 48%)'), plank('Gray wash LVP', 'hsl(30, 5%, 62%)', 'hsl(25, 5%, 46%)'), plank('Whitewashed oak LVP', 'hsl(40, 14%, 84%)', 'hsl(36, 12%, 70%)'),
   plank('Honey oak LVP', 'hsl(32, 55%, 52%)', 'hsl(26, 52%, 36%)'), plank('Rustic hickory LVP', 'hsl(28, 40%, 52%)', 'hsl(22, 46%, 30%)'), plank('Walnut LVP', 'hsl(24, 36%, 34%)', 'hsl(20, 40%, 20%)'), plank('Espresso LVP', 'hsl(20, 24%, 20%)', 'hsl(18, 24%, 12%)'),
