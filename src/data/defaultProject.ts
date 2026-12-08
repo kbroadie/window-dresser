@@ -49,7 +49,7 @@ function kitchenLook(): Combo {
     thing(WALL_AREA, x, y, rot, { id: `kitchen-splash-${n}`, name: 'Backsplash', optionId: tile, size: { w, d: 0.25, h: up - COUNTER }, custom: true, elev: COUNTER }), shelf = S('Wall shelf', 'Floating oak shelf');
   // Floating oak shelves, as in the kitchen the remodel follows. The lowest runs under the wall cabinets, so its front edge is the line along their bottoms, and on along the hall wall to the corner.
   // Two more run beside the cabinets to the corner, one level with their tops and one halfway up, all under the air vent.
-  // Past the end of the wall on the other side, three more hang from the ceiling over the counter at the same heights, to its end. They start at the kitchen face of the wall and reach out past the family room side.
+  // Past the end of the wall on the other side, two more hang from the ceiling over the counter at the heights of the upper two, to its end. They start at the kitchen face of the wall and reach out past the family room side.
   const end = 235.5, far = 294.25, deep = 12, corner = 392.5, from = 366, wall = 184.75, low = UPPER_LOW - BOARD, mid = (UPPER_LOW + UPPER_TOP - BOARD) / 2, high = UPPER_TOP - BOARD;
   const board = (id: string, x: number, y: number, rot: number, w: number, at: number, d = deep) => thing('Wall shelf', x, y, rot, { id, optionId: shelf, size: { w, d, h: BOARD }, custom: true, elev: at });
   const hung = S('Hanging shelf', 'Oak shelf on black rods'), roof = ceilingAt(h, corner + deep / 2, (end + far) / 2) ?? 96;
@@ -66,7 +66,7 @@ function kitchenLook(): Combo {
     board('kitchen-shelf-1', (under + corner) / 2, wall, 0, corner - under, low, UPPER_DEEP),
     board('kitchen-shelf-2', (from + corner) / 2, wall, 0, corner - from, mid),
     board('kitchen-shelf-3', (from + corner) / 2, wall, 0, corner - from, high),
-    hang(1, low), hang(2, mid), hang(3, high),
+    hang(2, mid), hang(3, high),
     thing('Base cabinets', coffee.x, coffee.y, 270, { id: 'coffee-station', name: 'Coffee station', optionId: base, topId: top, size: { w: coffee.w, d: PANTRY_DEEP, h: COUNTER }, custom: true }),
     thing('Upper cabinets', coffee.x, coffee.y, 270, { id: 'coffee-cabinet', name: 'Cabinet over the coffee station', optionId: S('Upper cabinets', 'Honey veneer slab upper cabinets, no handles'), size: { w: coffee.w, d: UPPER_DEEP, h: UPPER_TOP - UPPER_LOW }, custom: true, elev: UPPER_LOW }),
     thing('Ceiling light', 319, 226, 0, { id: 'kitchen-pendant', optionId: S('Ceiling light', 'Globe pendant') }),
@@ -105,9 +105,11 @@ export function withSlab(p: Project): Project {
 }
 const inside = (r: Project['rooms'][number]) => r.shape.length > 0 && !r.sky;
 
-const SHELVES = new Set(['kitchen-shelf-1', 'kitchen-shelf-2', 'kitchen-shelf-3', 'kitchen-hanging-shelf-1', 'kitchen-hanging-shelf-2', 'kitchen-hanging-shelf-3']);
+const SHELVES = new Set(['kitchen-shelf-1', 'kitchen-shelf-2', 'kitchen-shelf-3', 'kitchen-hanging-shelf-2', 'kitchen-hanging-shelf-3']);
 /** Things from the first plan for the kitchen that the second one takes out, wherever they ended up. */
-const GONE = new Set(['kitchen-stool-1', 'kitchen-stool-2', 'kitchen-stool-3', 'entry-cabinet']);
+const GONE = new Set(['kitchen-stool-1', 'kitchen-stool-2', 'kitchen-stool-3', 'entry-cabinet', 'kitchen-hanging-shelf-1']);
+/** A kitchen from an earlier plan: without what the latest adds, or with something it took out. */
+export const oldKitchen = (p: Project) => !p.things.some((t) => t.id === KITCHEN_MARK) || p.things.some((t) => GONE.has(t.id));
 
 /**
  * Puts the new kitchen in, unless it is there already, and keeps its shelves where the plan has them. "As it is now" shows the kitchen before it.
@@ -115,7 +117,7 @@ const GONE = new Set(['kitchen-stool-1', 'kitchen-stool-2', 'kitchen-stool-3', '
  */
 export function withKitchen(p: Project): Project {
   const look = kitchenLook();
-  if (!p.things.some((t) => t.id === KITCHEN_MARK)) {
+  if (oldKitchen(p)) {
     // A backsplash picked by a right click stays. The cabinets and shelves that reach past the kitchen go too, with any copies earlier updates left behind.
     const ids = new Set(look.things.map((t) => t.id)), ours = (id: string) => { let n = id; while (!ids.has(n) && n.endsWith('-2')) n = n.slice(0, -2); return ids.has(n); };
     const tile = p.things.find((t) => t.id === 'kitchen-splash-1' && t.optionId)?.optionId, next = withCombo({ ...p, things: p.things.filter((t) => !GONE.has(t.id) && !ours(t.id)) }, tile ? { ...look, things: look.things.map((t) => (t.id.startsWith('kitchen-splash') ? { ...t, optionId: tile } : t)) } : look);

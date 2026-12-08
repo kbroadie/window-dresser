@@ -2,7 +2,7 @@ import { categoryDef, type CategoryGroup } from './model/categories';
 import { get as idbGet, set as idbSet } from 'idb-keyval';
 import { create } from 'zustand';
 import { EDITING } from './config';
-import { asItIs, defaultProject, KITCHEN_MARK, withKitchen, withSlab } from './data/defaultProject';
+import { asItIs, defaultProject, oldKitchen, withKitchen, withSlab } from './data/defaultProject';
 import type { Shared } from './io/share';
 import { FILE, isFile } from './io/address';
 import { hasFree } from './io/free';
@@ -340,7 +340,7 @@ export async function startStorage() {
       useStore.getState().replaceAll(looks ? { ...kitchen, combos: [] } : kitchen, {});
       await idbSet('project', useStore.getState().project);
       if (!now.things.some((t) => t.id === 'kitchen-hood')) useStore.getState().say('The kitchen has its new shelves, taller cabinets and steel appliances. The entry cabinet is kept with your products.', true);
-      else if (!now.things.some((t) => t.id === KITCHEN_MARK)) useStore.getState().say('The kitchen has its latest plan: wall cabinets as high as the hall ceiling, a coffee station where the pantry was, and shallow cabinets under the counter on the family room side.', true);
+      else if (oldKitchen(now)) useStore.getState().say('The kitchen has its latest plan: wall cabinets as high as the hall ceiling, a coffee station where the pantry was, and two shelves hung over the counter on the family room side.', true);
       else if (withSlab(now) !== now && slab) useStore.getState().say('Every floor in the remodel is sealed concrete now.', true);
     }
     await idbSet('looks-gone', true);

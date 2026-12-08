@@ -295,9 +295,10 @@ describe('the remodel', () => {
     expect([side.x, side.x + side.size.d]).toEqual([395.25 + 5.5 / 2, 411]);
     expect(washer.x).toBeLessThanOrEqual(392.5);
     expect([over.x, over.x + over.size.d, over.elev + over.size.h, over.y, over.size.w, !!over.topId]).toEqual([392.5, side.x, 36, side.y, side.size.w, true]);
-    // Past the end of that wall, three more hang over the counter at the same heights, from the kitchen face of the wall out past the family room side, to the counter's end.
-    const hung = [1, 2, 3].map((n) => at(`kitchen-hanging-shelf-${n}`)!), counter = at('family-side-cabinets')!;
-    expect(hung.map((t) => ceilingAt(p, t.x + t.size.d / 2, t.y)! - t.size.h)).toEqual([1, 2, 3].map((n) => at(`kitchen-shelf-${n}`)!.elev));
+    // Past the end of that wall, two more hang over the counter at the heights of the upper two, from the kitchen face of the wall out past the family room side, to the counter's end.
+    const hung = [2, 3].map((n) => at(`kitchen-hanging-shelf-${n}`)!), counter = at('family-side-cabinets')!;
+    expect(at('kitchen-hanging-shelf-1')).toBeUndefined();
+    expect(hung.map((t) => ceilingAt(p, t.x + t.size.d / 2, t.y)! - t.size.h)).toEqual([2, 3].map((n) => at(`kitchen-shelf-${n}`)!.elev));
     for (const t of hung) {
       expect([t.x, t.x + t.size.d, t.y - t.size.w / 2, t.y + t.size.w / 2]).toEqual([392.5, 404.5, 235.5, counter.y + counter.size.w / 2]);
       expect(t.x + t.size.d).toBeGreaterThan(395.25 + 5.5 / 2);
@@ -326,7 +327,10 @@ describe('the remodel', () => {
     expect(again.things.filter((t) => t.id.startsWith('family-side-cabinets'))).toHaveLength(1);
     // A backsplash picked by a right click stays.
     expect(again.things.filter((t) => t.id.startsWith('kitchen-splash')).map((t) => t.optionId)).toEqual([tile, tile, tile]);
-    expect(again.things.filter((t) => t.id.startsWith('kitchen-hanging-shelf'))).toHaveLength(3);
+    expect(again.things.filter((t) => t.id.startsWith('kitchen-hanging-shelf'))).toHaveLength(2);
+    // A kitchen with the lowest hung shelf from the plan before gets the latest too.
+    const lowest = withKitchen({ ...p, things: [...p.things, { ...hung[0], id: 'kitchen-hanging-shelf-1' }] });
+    expect(lowest.things.filter((t) => t.id.startsWith('kitchen-hanging-shelf')).map((t) => t.id)).toEqual(['kitchen-hanging-shelf-2', 'kitchen-hanging-shelf-3']);
     expect(again.things.filter((t) => t.id === 'family-side-cabinets')).toHaveLength(1);
     expect(again.catalog.filter((o) => o.id === ENTRY_CABINET.id)).toHaveLength(1);
     expect(withKitchen(again)).toBe(again);
