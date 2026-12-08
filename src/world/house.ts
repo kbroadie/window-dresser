@@ -32,6 +32,9 @@ const CURB = 10;
 const BLOCK_TOP = 82, SET_BACK = 3;
 
 
+/** How much of a wall in the way is left standing, cut off flat, when one room is shown on its own. */
+const CUT = 8;
+
 /** Half walls, like the one under a bar, are short enough to see over. */
 const isLow = (w: Wall) => !!w.h && w.h < 60;
 export class HouseView {
@@ -50,6 +53,8 @@ export class HouseView {
   private wallMesh = new Map<string, THREE.Mesh>();
   /** Which face each wall mesh is, for deciding which walls are in the way. */
   private faceOf = new Map<string, Face>();
+  /** The foot of each wall, cut off flat, for standing in for it when it would be in the way. */
+  private stubs = new Map<string, THREE.Group>();
   private floorMesh = new Map<string, THREE.Mesh>();
   private ceilingMesh = new Map<string, THREE.Mesh>();
   private endMesh: { mesh: THREE.Mesh; wall: Wall; side: '-' | '+'; room: string }[] = [];
@@ -89,23 +94,34 @@ export class HouseView {
    * you and the room. The doors and windows in the walls left out go with them. Null shows the whole house again.
    * Returns the faces left out, so what hangs on them can go too.
    */
-  isolate(room: string | null, eye: { x: number; z: number } | null, openings: { id: string; wall: string }[]): Face[] {
-    const hidden: Face[] = [], shown = new Set<string>(), low = new Set<string>();
+  isolate(room: string | null, eye: { x: number; z: number } | null, openings: Pick<Opening, 'id' | 'wall' | 'at' | 'w'>[], middle?: { x: number; z: number }): Face[] {
+    const hidden: Face[] = [], shown = new Set<string>(), low = new Set<string>(), facing: Face[] = [];
     // A half wall can't block the view, so it stays, both sides of it, with its top.
     for (const f of this.faceOf.values()) if (f.room === room && isLow(f.wall)) low.add(f.wall.id);
     for (const [key, m] of this.wallMesh) {
       const f = this.faceOf.get(key)!, mine = room !== null && f.room === room;
-      const toward = !eye || ((isFlat(f.wall) ? eye.z : eye.x) - f.at) * (f.side === '+' ? 1 : -1) > 0;
+      // A sliver, like the end of a wall poking into a hall, would stand on its own once the walls beside it are cut down.
+      const wide = Math.max(...f.strips.map((q) => q.c1)) - Math.min(...f.strips.map((q) => q.c0)) >= 8;
+      // Only the far half of the room stands up, so nothing on the near side, like a closet's end wall, is left on its own.
+      const flat = isFlat(f.wall), mid = middle ? (flat ? middle.z : middle.x) : undefined, far = !eye || mid === undefined || ((flat ? eye.z : eye.x) - mid) * (f.at - mid) <= 0;
+      const toward = !eye || (wide && far && ((flat ? eye.z : eye.x) - f.at) * (f.side === '+' ? 1 : -1) > 0);
       m.visible = room === null || (mine && toward) || low.has(f.wall.id);
+      const stub = this.stubs.get(key);
+      if (stub) {
+        stub.visible = mine && !toward && !low.has(f.wall.id);
+        const face = stub.children[0] as THREE.Mesh | undefined;
+        if (face && stub.visible) face.material = Array.isArray(m.material) ? m.material[m.material.length - 1] : m.material;
+      }
       if (low.has(f.wall.id)) { shown.add(f.wall.id); continue; }
       if (mine && !toward) hidden.push(f);
-      if (mine && toward) shown.add(f.wall.id);
+      if (mine && toward) { shown.add(f.wall.id); facing.push(f); }
     }
     for (const e of this.endMesh) e.mesh.visible = room === null || (e.room === room && shown.has(e.wall.id)) || low.has(e.wall.id);
     for (const [id, m] of this.ledges) m.visible = room === null || low.has(id);
     for (const [id, m] of this.floorMesh) m.visible = room === null || id === room;
-    const walls = new Map(openings.map((o) => [o.id, o.wall]));
-    for (const c of this.doors.children) { const t = c.userData.target as Target | undefined; c.visible = room === null || (t?.kind === 'opening' && shown.has(walls.get(t.id) ?? '')); }
+    // A long wall runs past other rooms, so a door or window shows only where this room's side of the wall faces you.
+    const seen = new Set(openings.filter((o) => { const m = o.at + o.w / 2; return facing.some((f) => f.wall.id === o.wall && Math.min(...f.strips.map((q) => q.c0)) - 1 <= m && m <= Math.max(...f.strips.map((q) => q.c1)) + 1); }).map((o) => o.id));
+    for (const c of this.doors.children) { const t = c.userData.target as Target | undefined; c.visible = room === null || (t?.kind === 'opening' && seen.has(t.id)); }
     this.caps.visible = this.boards.visible = room === null;
     // The room floats on its own, with nothing outside to get in the way.
     this.yard.visible = room === null;
@@ -123,7 +139,7 @@ export class HouseView {
   private build(h: House) {
     for (const g of [this.shell, this.lid, this.caps, this.ledgeGroup]) { g.children.slice().forEach(discard); g.clear(); }
     this.ledges.clear();
-    this.wallMesh.clear(); this.faceOf.clear(); this.floorMesh.clear(); this.ceilingMesh.clear(); this.endMesh = [];
+    this.wallMesh.clear(); this.faceOf.clear(); this.stubs.clear(); this.floorMesh.clear(); this.ceilingMesh.clear(); this.endMesh = [];
     const put = (g: THREE.BufferGeometry, into: THREE.Group, target: Target | undefined, cast = true) => {
       const m = new THREE.Mesh(g, this.mats.product(NOW_WALL, {}, {}, undefined, 'plain'));
       m.castShadow = cast; m.receiveShadow = true; m.userData.target = target;
@@ -131,7 +147,13 @@ export class HouseView {
       return m;
     };
     const boxes = h.walls.map((w) => wallBox(w, h.walls));
-    for (const f of faces(h)) { this.wallMesh.set(`${f.room}|${f.id}`, put(this.face(f), this.shell, { kind: 'wall', room: f.room, face: f.id })); this.faceOf.set(`${f.room}|${f.id}`, f); }
+    const top = this.mats.flat('hsl(168, 10%, 24%)', 0.9);
+    for (const f of faces(h)) {
+      const key = `${f.room}|${f.id}`;
+      this.wallMesh.set(key, put(this.face(f), this.shell, { kind: 'wall', room: f.room, face: f.id })); this.faceOf.set(key, f);
+      const stub = f.room === OUTSIDE || isLow(f.wall) ? null : this.stub(f, top);
+      if (stub) { stub.visible = false; this.stubs.set(key, stub); this.shell.add(stub); }
+    }
     // Where the framing is set back over the block, the end of the wall only shows below it.
     for (const e of wallEnds(h).map((q) => (q.wall.id === 'front-block' && q.room === OUTSIDE && q.n0 >= wallLine(q.wall) + q.wall.t / 2 - SET_BACK - 0.01 ? { ...q, t0: BLOCK_TOP, t1: BLOCK_TOP } : q))) {
       const flat = isFlat(e.wall), right = flat ? -e.dir : e.dir, pos: number[] = [], uv: number[] = [];
@@ -160,6 +182,26 @@ export class HouseView {
     });
     tops.forEach((pos, i) => { if (!pos.length) return; const cap = new THREE.Mesh(geometry(pos, flats[i]), this.mats.flat(i ? 'hsl(42, 16%, 88%)' : 'hsl(168, 10%, 24%)', 0.9)); cap.receiveShadow = true; this.caps.add(cap); });
     this.roof(h);
+  }
+
+  /** The foot of one side of a wall, up to CUT, with the cut across the top of the wall. Null where nothing reaches the floor. */
+  private stub(f: Face, top: THREE.Material): THREE.Group | null {
+    const flat = isFlat(f.wall), s = f.side === '+' ? 1 : -1, right = flat ? s : -s, at = (c: number, y: number): [number, number, number] => (flat ? [c, y, f.at] : [f.at, y, c]);
+    const feet = f.strips.filter((q) => q.b0 < 0.5 && q.b1 < 0.5 && q.c1 > q.c0);
+    if (!feet.length) return null;
+    const pos: number[] = [], uv: number[] = [], cap: number[] = [], capUv: number[] = [], back = 2 * wallLine(f.wall) - f.at, [n0, n1] = [Math.min(f.at, back), Math.max(f.at, back)];
+    for (const q of feet) {
+      const p: [number, number][] = [[q.c0, 0], [q.c1, 0], [q.c1, Math.min(CUT, q.t1)], [q.c0, Math.min(CUT, q.t0)]];
+      for (const i of right > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]) { const [c, y] = p[i]; pos.push(...at(c, y)); uv.push(c * right, y); }
+      const y = Math.min(CUT, q.t0, q.t1) + 0.02, [a, b] = [q.c0, q.c1];
+      if (flat) quad(cap, capUv, [[a, y, n0], [a, y, n1], [b, y, n1], [b, y, n0]], [[0, 0], [0, 1], [1, 1], [1, 0]]);
+      else quad(cap, capUv, [[n0, y, a], [n0, y, b], [n1, y, b], [n1, y, a]], [[0, 0], [0, 1], [1, 1], [1, 0]]);
+    }
+    const g = new THREE.Group(), side = new THREE.Mesh(geometry(pos, uv), top), lid = new THREE.Mesh(geometry(cap, capUv), top);
+    side.receiveShadow = lid.receiveShadow = true;
+    side.userData.target = { kind: 'wall', room: f.room, face: f.id } satisfies Target;
+    g.add(side, lid);
+    return g;
   }
 
   private face(f: Face): THREE.BufferGeometry {

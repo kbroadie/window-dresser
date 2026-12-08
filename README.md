@@ -4,18 +4,19 @@ Walk through the house in 3D, change its finishes, add furniture and fixtures at
 
 **Open it: https://kbroadie.github.io/window-dresser/**
 
-- **Rooms** shows one room at a time, from above, with the walls nearest you cut away so they never block the view. Tap a floor, wall, shower, counter, vanity or cabinets and try samples on it. It is where the app opens on a phone.
+- **Rooms** shows one room at a time, from above, like a dollhouse: the walls on the near half of the room are cut down to a dark line at their foot, so they never block the view and the room keeps its outline. Tap a floor, wall, shower, counter, vanity or cabinets and try samples on it. It is where the app opens on a phone.
 - **Build** is the house in 3D. Fly around, pick a wall, floor, door or object to change it, and add things from the build menu (Tab).
 - **Show** is the same house for looking. Nothing can be changed there, and there are no words or measurements.
 - **Buy** is the catalog. Add, import, compare and sort products there, make textures for them, and watch the budget. Prices only show here.
 - **Drawings** are the interior design drawings: plans, elevations of every wall and schedules, to print or save.
 
-There is no menu bar. Esc, or the round button in the top corner, brings up **Options**, the way a game pauses. Every option and setting is there and nowhere else. It slides in from the side with the house still showing, so a change to the light or the camera shows as you make it (on a phone it comes up from the bottom). The mode is along the top, then tabs:
+There is no menu bar. Esc, or the round button in the top corner, brings up **Options**, the way a game pauses. Every option and setting is there and nowhere else, and every tab fits without scrolling. It slides in from the side with the house still showing, so a change to the light or the camera shows as you make it (on a phone it comes up from the bottom). The mode is along the top, then tabs:
 
 - **House**: go to a room, roof off, as it is now, framing, doors open, shading, and the date and time. In Rooms this tab is **Light**: shading and the date and time.
-- **Camera**: speed, mouse sensitivity, field of view and eye height.
+- **Camera**: speed, field of view and eye height.
 - **Display**: full screen, dark mode and detail. Until you choose light or dark, the app follows your device.
-- **Keys**: every key, and the controller buttons, with a mouse.
+- **Keys**: every key, and the controller buttons, with a mouse. On a computer they take three columns.
+- **Samples**: add a sample with a photo, and every sample you have added, to change (click it) or remove (its x). You try them on in Rooms.
 - **Data**: back up and restore.
 
 **Changing the house is switched off for now**, while its structure is worked out. The app opens to walking through the house as it is (or to Rooms on a phone), and Options has only Rooms, Walk through and Drawings. Samples you try in Rooms are still saved. Build, Buy, looks, the paint mixer and texture making are still in the code; set `EDITING` in [`src/config.ts`](src/config.ts) to `true` to bring them back.
@@ -27,11 +28,12 @@ Everything is saved in your browser. There is no account and no server, and the 
 Rooms is made for a phone in a store.
 
 - **Get around:** drag to turn, pinch to zoom, drag two fingers to move, double-tap to fit the room again. Tap a room name along the top to go there, swiping them sideways to see the rest; on a computer, the arrow buttons step through them.
-- **Try a sample:** tap a surface. A tray of samples for it comes up; tap one to put it on, or **As it is now** to take it off. Pull the tray up for all of them. A counter shows countertops and cabinets, a vanity shows vanities and its top, and a wall shows paint, backsplash and tile. Floors, paint and countertops change the whole room; cabinets change every cabinet in the room and keep their sizes.
+- **Try a sample:** tap a surface. A tray of samples for it comes up; tap one to put it on, or **As it is now** to take it off. On a phone, pull the tray up for all of them; on a computer they all show at once, at the side. A counter shows countertops and cabinets, a vanity shows vanities and its top, and a wall shows paint, backsplash and tile. Floors, paint and countertops change the whole room; cabinets change every cabinet in the room and keep their sizes.
 - **Before and after:** hold the eye button to see the room as it is now.
-- **Add a sample:** take a photo straight down at the sample in even light, with a tape measure in the picture, and say about how wide the middle square is. That square becomes the texture, at that size. Add a name, the store, the item number, the price and what it is priced by, and the tile or plank size. It goes straight onto whatever you had picked. **Samples** lists everything you have added, to change or remove.
+- **Add a sample:** take a photo straight down at the sample in even light, with a tape measure in the picture, and say about how wide the middle square is. That square becomes the texture, at that size. Add a name, the store, the item number, the price and what it is priced by, and the tile or plank size. Start one from the tray, for what you picked, or from **Options > Samples**. It goes straight onto whatever you had picked. **Options > Samples** lists everything you have added, to change or remove.
+- The three tile panels from your photos (sage sticks, terracotta flutes and the leaf print) are with your products, under **Yours**, rather than among the samples to start with.
 - Prices are kept with each sample but only show in Buy.
-- **The kitchen is planned new:** slab cabinets with no handles in a honey timber veneer, one counter at one height in a charcoal speckled quartz, small white mosaic tile, a brass globe pendant where the ceiling fan was, and warm cream walls. The wall cabinets run from 54 in., the usual 18 in. over the counter, up to the height of the hall ceiling, 84 in., which makes them the usual 30 in. tall. They sit on a floating oak shelf whose front edge is the line along their bottoms; it runs on along the hall wall to the corner. Over the gas range the cabinet starts higher, with the hood built into its bottom 30 in. over the burners, and the tile goes up to it. The floor cabinets are the usual 36 in. to the top of the counter. Another sits on top of the cabinets and runs on to the corner too, and a third runs beside the cabinets halfway between, under the air vent. All three stop at the corner where the corner cabinet was. Past the end of the wall on the sink side, two oak shelves at the heights of the upper two hang from the ceiling over the counter to its end, from the kitchen face of the wall out past the family room side. A coffee station takes the pantry's place: a floor cabinet with a counter, with tile above it. Wall cabinets run from wall to wall over it and the fridge; the one over the fridge starts at 66 in., clear of the 65 in. fridge. The counter comes out as far as the end of the furnace closet wall beside it, and the fridge door lines up with it. The tile runs from the counter up to that line on both walls, and stays when the kitchen plan is updated. The counter has square corners. The hood takes the place of the microwave. The sink is one large basin, and it, the fridge, the gas range, the hood and the dishwasher are all brushed stainless steel. The half wall under the old raised bar is cut down to 34.5 in. so the counter runs straight over it, with handle-free cabinets on the family room side, only as deep as the counter's overhang, instead of stools. The white cabinet from the entry is taken out and kept with your products, to place again later. Hold the eye button to see the kitchen as it is now. A project saved before it gets it too.
+- **The kitchen is planned new:** slab cabinets with no handles in a honey timber veneer, one counter at one height in a charcoal speckled quartz, small white mosaic tile, a brass globe pendant where the ceiling fan was, and warm cream walls. The wall cabinets run from 54 in., the usual 18 in. over the counter, up to the height of the hall ceiling, 84 in., which makes them the usual 30 in. tall. They sit on a floating oak shelf whose front edge is the line along their bottoms; it runs on along the hall wall to the corner. Over the gas range the cabinet starts higher, with the hood built into its bottom 30 in. over the burners, and the tile goes up to it. The floor cabinets are the usual 36 in. to the top of the counter. Another sits on top of the cabinets and runs on to the corner too, and a third runs beside the cabinets halfway between, under the air vent. All three stop at the corner where the corner cabinet was. Past the end of the wall on the sink side, two oak shelves at the heights of the upper two hang from the ceiling over the counter to its end, from the kitchen face of the wall out past the family room side. A coffee station takes the pantry's place: a floor cabinet with a counter, with tile above it. Wall cabinets run from wall to wall over it and the fridge; the one over the fridge starts at 66 in., clear of the 65 in. fridge. The counter comes out as far as the end of the furnace closet wall beside it, and the fridge door lines up with it. The tile runs from the counter up to that line on both walls, and stays when the kitchen plan is updated. The counter has square corners, and a 3.5 in. lip of quartz where it meets the wall, around the corner to the end of the wall on the sink side. The hood takes the place of the microwave. The sink is one large basin, and it, the fridge, the gas range, the hood and the dishwasher are all brushed stainless steel, in plain shapes: flush doors with a fine line between them, the same steel bar for each handle, a slide-in gas range as deep as the counter, with a black cooktop over the steel oven and two cast iron grates on feet whose fingers reach in over each burner for a pot to sit on, and a dishwasher with its controls out of sight along the top of the door. The end of the half wall beside the dishwasher is faced in the cabinets' veneer. The half wall under the old raised bar is cut down to 34.5 in. so the counter runs straight over it, with handle-free cabinets on the family room side, only as deep as the counter's overhang, instead of stools. The white cabinet from the entry is taken out and kept with your products, to place again later. Hold the eye button to see the kitchen as it is now. A project saved before it gets it too.
 - **The floors are sealed concrete:** every room inside has its carpet and tile taken up and the slab under it ground and sealed. Tap a floor in Rooms to try the slab three ways, first in the tray: **plain**, the light gray slab as it cured, matte and chalky; **polished**, ground until the sand and small stones show and polished to a shine; and **sealed**, ground the same way under a clear coat that darkens it a little. The patio stays as it is. A project saved before it gets it too.
 
 ## Run it on your computer
@@ -101,13 +103,13 @@ Changing any of them doesn't affect a project already saved in a browser.
 | Fly | W A S D, the way you look | Left stick | The stick at the bottom left |
 | Up, down | Space, Ctrl | RT, LT | |
 | Faster | Hold Shift | Click the left stick | Push the stick all the way |
-| Look | Click, then move the mouse | Right stick | Drag |
+| Look | Drag | Right stick | Drag |
 | Doors and windows | E, in Show | A, in Show | In Show, tap one |
 | Go to another room | M | Options | Options |
 | Take the roof off | Middle click | Click the right stick | Options |
 | From above | Drag to move, right-drag to tilt, scroll to zoom | | Drag to move, pinch to zoom, twist to turn |
 
-The camera flies through walls, floors and ceilings in every direction. It has three speeds: Minus and Equals change it, and so does **Options**. Options also has the mouse sensitivity, field of view and eye height, which starts at 53 in. Every key is listed under **Options > Keys**.
+The camera flies through walls, floors and ceilings in every direction. It has three speeds: Minus and Equals change it, and so does **Options**. Options also has the field of view and eye height, which starts at 53 in. The app never takes over the mouse pointer. Every key is listed under **Options > Keys**.
 
 Esc shuts what is open first, then puts down what you are holding, then lets go of what is picked, and only then brings up Options.
 
@@ -137,7 +139,7 @@ These settings stay on your device. They aren't part of the project, and they do
 
 ## Change finishes
 
-Look at a wall, floor, ceiling, door, window or object and press E. What it can be made of shows along the bottom, with its size, and the mouse works the menu until you let go: click the house, press Tab or press Esc to go back to looking around. Walls, floors and ceilings also show their area in square feet. One click changes it.
+Point at a wall, floor, ceiling, door, window or object and press E. What it can be made of shows along the bottom, with its size, and the mouse works the menu: press Tab or Esc to put it away. Walls, floors and ceilings also show their area in square feet. One click changes it.
 
 - **How much to change**: only this one, the whole room, or the whole house.
 - **Doors take wall paints**: pick a door and choose the paint button next to its own products. The door keeps its design.
@@ -152,16 +154,17 @@ Press Tab for the build menu, choose a kind of thing, then a product, and point 
 
 - It snaps to every 6 in., lines up with walls and neighbors, and shows how far away they are.
 - Sofas, vanities, toilets, cabinets and appliances turn their back to a wall. Lights go on the ceiling, mirrors on walls and faucets on counters.
-- Look at something and press E to pick it up. On a phone, or with the roof off, drag it.
+- Point at something and press E to pick it up. On a phone, or with the roof off, drag it.
 - The tub starts out locked, so unlock it to move it.
 
-The keys work like a base-building game such as Fallout 4 and Fallout 76: the build menu sits along the bottom when you open it, the arrows go through it, and the mouse buttons turn what you hold. The mouse either looks around or works a menu, never both.
+The keys work like a base-building game such as Fallout 4 and Fallout 76: the build menu sits along the bottom when you open it, the arrows go through it, and Shift + scroll turns what you hold. The mouse stays a pointer: drag to look around.
 
 | Key | What it does |
 | --- | --- |
 | E | Pick up what you are looking at, set down what you hold, or pick the wall, floor or ceiling there |
-| Left click, right click | With something in hand, turn it left or right, again and again while held. Otherwise pick, or let go. A right click on a backsplash brings up floor and decor patterns for it |
+| Click, right click | Pick what is under the mouse or set down what you hold, or let go. A right click on a backsplash brings up floor and decor patterns for it |
 | Scroll | Push what you hold away or pull it closer. With nothing in hand, the next product |
+| Shift + scroll | Turn what you hold |
 | R | Put it away, out of the house |
 | Tab | Show or hide the build menu, back out of a group, or let go of what is picked |
 | Arrow keys | Left and right for products, up and down for kinds. Alt with up or down for the next group |

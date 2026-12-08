@@ -5,11 +5,14 @@ import { asItIs, defaultProject } from '../data/defaultProject';
 import { EDITING } from '../config';
 import { parseImport } from '../io/importer';
 import { today } from '../io/schema';
+import { OptionThumb } from '../components/OptionThumb';
+import { forget } from '../model/apply';
 import { EYE, FIELD, SENSITIVITY } from '../model/legs';
 import { moonAt, phaseName, phasePath } from '../model/moon';
 import { daylight, moment, readClock, sayTime, writeClock } from '../model/sun';
-import type { Project } from '../model/types';
+import type { Option, Project } from '../model/types';
 import { fullScreen } from '../modes/build/hands';
+import { KINDS } from '../modes/rooms/kinds';
 import { plainView, useStore, type Mode, type OptionsTab } from '../store';
 
 const MODES = ([
@@ -32,6 +35,7 @@ export function OptionsDialog({ onClose, tab: asked }: { onClose: () => void; ta
     walk && { id: 'camera', icon: 'camera', label: 'Camera' },
     { id: 'display', icon: 'full', label: 'Display' },
     mouse && walk && { id: 'keys', icon: 'keys', label: 'Keys' },
+    !shared && { id: 'samples', icon: 'swatch', label: 'Samples' },
     { id: 'data', icon: 'folder', label: 'Data' },
   ].filter(Boolean) as { id: OptionsTab; icon: IconName; label: string }[]);
   const [tab, setTab] = useState<OptionsTab>(asked ?? lastTab);
@@ -49,9 +53,10 @@ export function OptionsDialog({ onClose, tab: asked }: { onClose: () => void; ta
       </div>
       <div className="opt-panel" id="opt-panel" role="tabpanel" aria-labelledby={`opt-${shown}`}>
         {shown === 'house' && <HouseTab walk={walk} then={then} />}
-        {shown === 'camera' && <CameraTab mouse={mouse} />}
+        {shown === 'camera' && <CameraTab />}
         {shown === 'display' && <DisplayTab threeD={walk || mode === 'rooms'} />}
         {shown === 'keys' && <KeysTab />}
+        {shown === 'samples' && <SamplesTab then={then} />}
         {shown === 'data' && <DataTab onClose={onClose} />}
       </div>
     </Dialog>
@@ -117,14 +122,13 @@ function Slider({ label, min, max, step, value, text, onChange }: { label: strin
 /** A name and a strip of choices on one line. */
 const Row = ({ label, children }: { label: string; children: ReactNode }) => <div className="opt-row"><span>{label}</span>{children}</div>;
 
-function CameraTab({ mouse }: { mouse: boolean }) {
-  const speed = useStore((s) => s.speed), eye = useStore((s) => s.eye), field = useStore((s) => s.field), sensitivity = useStore((s) => s.sensitivity), s = useStore.getState();
+function CameraTab() {
+  const speed = useStore((s) => s.speed), eye = useStore((s) => s.eye), field = useStore((s) => s.field), s = useStore.getState();
   return (
     <div className="opt-list">
       <Row label="Speed">
         <div className="segmented" role="group" aria-label="Speed">{SPEEDS.map((name, i) => <button key={name} aria-pressed={speed === i} onClick={() => s.setSpeed(i)}>{name}</button>)}</div>
       </Row>
-      {mouse && <Slider label="Mouse" min={SENSITIVITY.least} max={SENSITIVITY.most} step={0.05} value={sensitivity} text={sensitivity.toFixed(2)} onChange={s.setSensitivity} />}
       <Slider label="Field of view" min={FIELD.least} max={FIELD.most} step={1} value={field} text={`${field}°`} onChange={s.setField} />
       <Slider label="Eye height" min={EYE.least} max={EYE.most} step={1} value={eye} text={`${eye} in.`} onChange={s.setEye} />
     </div>
@@ -153,16 +157,16 @@ function DisplayTab({ threeD }: { threeD: boolean }) {
 }
 
 const MOVES: [string, string][] = [
-  ['Click', 'Take the mouse, then look around'], ['W A S D', 'Fly the way you look'], ['Space, Ctrl', 'Up, down'], ['Shift', 'Hold to go faster'], ['Minus, Equals', 'Slower, faster'], ['Page Up, Down', 'Look up, down'],
-  ['E', 'Open or shut a door or window, or press a light switch'], ['Middle click', 'Roof off, or back inside'], ['Esc', 'Shut what is open, then Options'],
+  ['Drag', 'Look around'], ['W A S D', 'Fly the way you look'], ['Space, Ctrl', 'Up, down'], ['Shift', 'Hold to go faster'], ['Minus, Equals', 'Slower, faster'], ['Page Up, Down', 'Look up, down'],
+  ['E', 'Open a door or window, or press a switch, under the mouse'], ['Middle click', 'Roof off, or back inside'], ['Esc', 'Shut what is open, then Options'],
 ];
 const SWITCHES: [string, string][] = [
   ['M', 'Rooms'], ['N', 'As it is now, or the remodel'], ['F', 'Framing'], ['O', 'Doors open'], ['H', 'Shading'], ['T', 'Time'], ...(EDITING ? [['V', 'Build or Show'], ['B', 'Buy, and back again']] as [string, string][] : []),
 ];
 const BUILDS: [string, string][] = [
-  ['E', 'Pick up what you look at, set down what you hold, or pick the wall, floor or ceiling'], ['Left click', 'Pick what you look at. Holding something, turn it left'], ['Right click', 'Let go. Holding something, turn it right'], ['Scroll', 'Push what you hold away or pull it closer, or the next product'],
-  ['R', 'Put it away, out of the house'], ['Tab', 'Show or hide the build menu, back out, or let go'], ['Arrow keys', 'Through the build menu'], ['Alt + up, down', 'The next group'], ['F', 'Favorite or not'], ['1 to 9', 'Your favorites'],
-  ['Q', 'What you held before'], ['X', 'Swap left and right'], ['L', 'Lay tile another way'], ['C', 'Copy it, or pick up its finish'], ['P', 'Looks saved for this room'], ['Shift + arrows', 'Move 1 in.'], ['Shift + E', 'Set it down and keep another'], ['E twice', 'Set it down even if something is in the way'], ['Ctrl + Z, Ctrl + Y', 'Undo, redo'],
+  ['E', 'Pick up or set down, under the mouse'], ['Click', 'Pick it, or set down what you hold'], ['Right click', 'Let go, or a backsplash pattern'], ['Scroll', 'Push what you hold away or closer, or the next product'], ['Shift + scroll', 'Turn what you hold'],
+  ['R', 'Put it away, out of the house'], ['Tab', 'The build menu, or back out'], ['Arrow keys', 'Through the build menu'], ['Alt + up, down', 'The next group'], ['F', 'Favorite or not'], ['1 to 9', 'Your favorites'],
+  ['Q', 'What you held before'], ['X', 'Swap left and right'], ['L', 'Lay tile another way'], ['C', 'Copy it, or pick up its finish'], ['P', 'Looks saved for this room'], ['Shift + arrows', 'Move 1 in.'], ['Shift + E', 'Set it down and keep another'], ['E twice', 'Set it down even where it doesn\'t fit'], ['Ctrl + Z, Y', 'Undo, redo'],
 ];
 const PAD: [string, string][] = [
   ['Sticks', 'Fly, look'], ['RT, LT', 'Up, down'], ['Click left stick', 'Faster'], ['A', 'The same as E'], ['B', 'Back, the same as Esc'], ...(EDITING ? [['X', 'Put it away'], ['Y', 'Next product'], ['LB, RB', 'Turn what you hold, or the last and next product'], ['D-pad', 'Through the build menu'], ['View', 'Hide or show the build menu']] as [string, string][] : []), ['Menu', 'Options'], ['Click right stick', 'Roof off, or back inside'],
@@ -170,16 +174,48 @@ const PAD: [string, string][] = [
 const ABOVE: [string, string][] = [['Drag', 'Move around, or move what is picked'], ['Right-drag', 'Tilt and turn'], ['Scroll', 'Zoom']];
 
 function KeysTab() {
-  const build = useStore((s) => s.mode === 'build' && !s.shared), [part, setPart] = useState<'keys' | 'pad'>('keys');
-  const list = (title: string, rows: [string, string][]) => <><h3>{title}</h3><dl className="keys">{rows.map(([k, v]) => <div key={k + v}><dt>{k}</dt><dd>{v}</dd></div>)}</dl></>;
+  const build = useStore((s) => s.mode === 'build' && !s.shared), [asked, setPart] = useState<'keys' | 'build' | 'pad'>('keys'), part = asked === 'build' && !build ? 'keys' : asked;
+  const list = (title: string, rows: [string, string][]) => <section><h3>{title}</h3><dl className="keys">{rows.map(([k, v]) => <div key={k + v}><dt>{k}</dt><dd>{v}</dd></div>)}</dl></section>;
   return (
-    <>
+    <div className="opt-keys">
       <div className="segmented opt-switch" role="group" aria-label="Controls for">
         <button aria-pressed={part === 'keys'} onClick={() => setPart('keys')}>Keyboard and mouse</button>
+        {build && <button aria-pressed={part === 'build'} onClick={() => setPart('build')}>Building</button>}
         <button aria-pressed={part === 'pad'} onClick={() => setPart('pad')}>Controller</button>
       </div>
-      {part === 'keys' ? <>{list('Getting around', MOVES)}{list('Switches', SWITCHES)}{build && list('Building', BUILDS)}{list('With the roof off', ABOVE)}</> : list('Controller', PAD)}
-    </>
+      <div className="opt-keys-cols">
+        {part === 'keys' ? <>{list('Getting around', MOVES)}{list('With the roof off', ABOVE)}{list('Switches', SWITCHES)}</> : part === 'build' ? list('Building', BUILDS) : list('Controller', PAD)}
+      </div>
+    </div>
+  );
+}
+
+const SAMPLED = new Set(KINDS.map((k) => k.category));
+
+/** The samples you have photographed: add another, or change or remove one. They are tried on in Rooms. */
+function SamplesTab({ then }: { then: (f: () => void) => () => void }) {
+  const catalog = useStore((s) => s.project.catalog), s = useStore.getState();
+  const mine = catalog.filter((o) => !o.sample && !o.isNone && SAMPLED.has(o.category)).reverse();
+  const open = (option?: Option) => then(() => { if (s.mode !== 'rooms') s.setMode('rooms'); useStore.setState({ sample: { optionId: option?.id } }); });
+  return (
+    <div className="opt-list">
+      <p>In Rooms, tap a floor, wall, shower, counter, vanity or cabinet to try samples on it.</p>
+      <div className="opt-grid">
+        <Tile icon="camera" label="Add a sample" tip="Take a photo of a sample to try it on" onClick={open()} />
+        <Tile icon="rooms" label="Try samples" tip="Go to Rooms" on={s.mode === 'rooms'} onClick={then(() => s.setMode('rooms'))} />
+      </div>
+      <h3>Yours</h3>
+      {mine.length ? (
+        <ul className="opt-samples">
+          {mine.map((o) => (
+            <li key={o.id}>
+              <button className="opt-sample" title={`Change ${o.name}`} onClick={open(o)}><OptionThumb option={o} /><span>{o.name}</span></button>
+              <button className="opt-sample-x" aria-label={`Remove ${o.name}`} title={`Remove ${o.name}`} onClick={() => { s.edit((p) => forget(p, o.id)); s.say(`Removed ${o.name}.`, true); }}><Icon name="close" size={14} /></button>
+            </li>
+          ))}
+        </ul>
+      ) : <p className="meta">Nothing yet. A sample you add shows up here and in each room.</p>}
+    </div>
   );
 }
 

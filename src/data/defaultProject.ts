@@ -4,7 +4,7 @@ import { ceilingAt } from '../model/structure';
 import { roomOf } from '../model/things';
 import type { Combo, Option, Project, Thing } from '../model/types';
 import { defaultHouse, PLAN, PLANNED_BATH, thing } from './house';
-import { sampleId as S } from './samples';
+import { PHOTO_TILES, sampleId as S } from './samples';
 import seed from './seed.json';
 
 const started = new Set<string>();
@@ -31,7 +31,7 @@ function kitchenLook(): Combo {
     'Kitchen faucet': { optionId: S('Kitchen faucet', 'Steel single-lever mixer') },
     'Kitchen sink': { optionId: S('Kitchen sink', 'Brushed stainless single-bowl sink') },
     Refrigerator: { optionId: S('Refrigerator', 'Brushed stainless fridge') },
-    Range: { optionId: S('Range', 'Brushed stainless gas range') },
+    Range: { optionId: S('Range', 'Brushed stainless gas range, black cooktop') },
     Dishwasher: { optionId: S('Dishwasher', 'Brushed stainless dishwasher') },
   };
   // The wall cabinets run from 18 in. over the counter up to the height of the hall ceiling. They sit on a shelf.
@@ -39,6 +39,8 @@ function kitchenLook(): Combo {
   // The fridge comes out as far as the end of the furnace closet wall beside it, and so does the coffee station that takes the pantry's place.
   const tall: Record<string, Partial<Thing>> = {
     'base-2': { through: true },
+    // The range comes out only as far as the counter.
+    range: { size: { w: 30, d: 24, h: 36 }, custom: true },
     // The cabinet over the fridge clears it by an inch.
     fridge: { size: { w: 33, d: PANTRY_DEEP, h: OVER_FRIDGE - 1 }, custom: true },
     'upper-2': { elev: UPPER_LOW, size: { w: 12.75, d: UPPER_DEEP, h: UPPER_TOP - UPPER_LOW }, custom: true },
@@ -79,6 +81,10 @@ function kitchenLook(): Combo {
     splash(4, (323.25 + under) / 2, wall, 0, under - 323.25, HOOD),
     splash(2, corner, (wall + end) / 2, 90, end - wall, low),
     splash(3, coffee.x, coffee.y, 270, coffee.w, UPPER_LOW),
+    // The counter along the hall wall has a lip where it meets the wall. The cabinets on the sink side run on over the half wall, so the lip there is a piece of its own, as far as the wall goes.
+    thing(RAISED_BAR, corner, (wall + end) / 2, 90, { id: 'kitchen-side-lip', name: 'Counter lip', size: { w: end - wall, d: 0.75, h: 3.5 }, custom: true, elev: COUNTER, topId: top }),
+    // The end of the half wall beside the dishwasher, under the counter, is faced in the cabinets' veneer.
+    thing(WALL_AREA, BAR_END, 291.5, 90, { id: KITCHEN_MARK, name: 'Veneer end panel', optionId: base, size: { w: HALF_WALL, d: 0.25, h: 34.5 }, custom: true, elev: 0 }),
   ];
   return {
     id: 'new-kitchen', roomId: 'kitchen', name: 'New kitchen', savedAt: '2026-12-08T12:00:00.000Z', extras: [], things: [...kept, ...added], walls: { bar: 34.5, 'bar-end': 34.5 },
@@ -95,8 +101,10 @@ const HALF_WALL = 5.5, OVERHANG = 13;
 const HOOD = 36 + 30, OVER_FRIDGE = 66;
 /** The kitchen face of its north wall. */
 const NORTH = 287.25 - 2.75;
-/** Only the latest plan for the kitchen has this, the tile behind the range. */
-export const KITCHEN_MARK = 'kitchen-splash-4';
+/** The kitchen end of the half wall beside the dishwasher. */
+const BAR_END = 368.5;
+/** Only the latest plan for the kitchen has this, the veneer on the end of the half wall. */
+export const KITCHEN_MARK = 'kitchen-end-panel';
 
 /** The white cabinet with drawers from the entry, kept to place again when decorating. */
 export const ENTRY_CABINET: Option = {
@@ -130,7 +138,9 @@ export function withKitchen(p: Project): Project {
     // A backsplash picked by a right click stays. The cabinets and shelves that reach past the kitchen go too, with any copies earlier updates left behind.
     const ids = new Set(look.things.map((t) => t.id)), ours = (id: string) => { let n = id; while (!ids.has(n) && n.endsWith('-2')) n = n.slice(0, -2); return ids.has(n); };
     const tile = p.things.find((t) => t.id === 'kitchen-splash-1' && t.optionId)?.optionId, next = withCombo({ ...p, things: p.things.filter((t) => !GONE.has(t.id) && !ours(t.id)) }, tile ? { ...look, things: look.things.map((t) => (t.id.startsWith('kitchen-splash') ? { ...t, optionId: tile } : t)) } : look);
-    return p.catalog.some((o) => o.id === ENTRY_CABINET.id) ? next : { ...next, catalog: [...next.catalog, structuredClone(ENTRY_CABINET)] };
+    // The entry cabinet and the tile panels from your photos go with your products, once each.
+    const missing = [ENTRY_CABINET, ...PHOTO_TILES].filter((o) => !p.catalog.some((q) => q.id === o.id));
+    return missing.length ? { ...next, catalog: [...next.catalog, ...missing.map((o) => structuredClone(o))] } : next;
   }
   const plan = new Map(look.things.filter((t) => SHELVES.has(t.id)).map((t) => [t.id, t]));
   let moved = false;

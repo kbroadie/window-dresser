@@ -48,8 +48,6 @@ export async function fullScreen(on: boolean) {
 }
 const optionOf = (t: Tool | null) => (t?.kind === 'thing' ? t.thing.category + t.thing.optionId : t?.kind === 'brush' ? t.category + t.optionId : t?.kind === 'opening' ? t.opening.kind : undefined);
 
-/** Something on the screen needs the mouse: a dialog, the clock, the view from above, or a build menu or something picked while nothing is in hand. */
-const busy = (s: ReturnType<typeof S>) => !!s.dialogs.length || !!s.patterns || s.view === 'over' || (s.mode === 'build' && !s.shared && (s.list || (!s.tool && (s.menu || !!s.sel))));
 
 export class Hands {
   private pending?: Pending;
@@ -61,15 +59,6 @@ export class Hands {
   private pinch?: { d: number; a: number; x: number; y: number };
   private hover?: string;
   private off: (() => void)[] = [];
-  /** Looking around with the mouse alone, aiming at the middle of the screen. */
-  locked = false;
-  /** The mouse was let go on purpose, for a menu, and not by Esc. */
-  private back = false;
-  /** Asked the browser for the mouse and waiting to hear. */
-  private asking = false;
-  private byClick = false;
-  /** Times the browser wouldn't hand over the mouse. After a few, you drag to look instead. */
-  private refused = 0;
   /** What was in hand before this. */
   private last: Tool | null = null;
 
@@ -77,55 +66,20 @@ export class Hands {
     const c = world.canvas, on = <K extends keyof HTMLElementEventMap>(t: K, f: (e: HTMLElementEventMap[K]) => void, o?: AddEventListenerOptions) => { c.addEventListener(t, f, o); this.off.push(() => c.removeEventListener(t, f)); };
     c.style.touchAction = 'none';
     on('pointerdown', this.down); on('pointermove', this.move); on('pointerup', this.up); on('pointercancel', this.up);
-    on('pointerleave', () => { if (!this.presses.size && !this.locked) { this.hover = undefined; this.remark(); } });
+    on('pointerleave', () => { if (!this.presses.size) { this.hover = undefined; this.remark(); } });
     on('wheel', this.wheel, { passive: false });
     on('contextmenu', (e) => e.preventDefault());
-    const lock = () => {
-      this.locked = world.captured = document.pointerLockElement === c;
-      this.hover = undefined; this.asking = false;
-      const ours = this.back;
-      this.back = false;
-      if (this.locked) { this.refused = -1; this.aim = this.center(); (document.activeElement as HTMLElement | null)?.blur?.(); } else world.letGo();
-      this.viewed();
-      this.lockChanged?.(this.locked);
-      // Let go by Esc and not for a menu: Esc does the rest.
-      if (!this.locked && !ours && !this.leaving) this.escaped?.(); else settle();
-    };
-    // Only a click on the house that didn't get the mouse counts against the browser.
-    const refuse = () => { this.asking = false; if (this.byClick && this.refused >= 0) this.refused++; };
-    // Ctrl + W closes a tab unless the page has the whole screen, and some browsers never give it up. While you have the mouse, they ask first.
-    const stay = (e: BeforeUnloadEvent) => { if (this.locked) e.preventDefault(); };
-    document.addEventListener('pointerlockchange', lock); document.addEventListener('pointerlockerror', refuse); addEventListener('beforeunload', stay);
-    // The mouse either looks around or works a menu, never both. Once everything has changed, give it to whichever needs it.
-    let settling = false;
-    const settle = () => {
-      if (settling) return;
-      settling = true;
-      queueMicrotask(() => {
-        settling = false;
-        if (this.leaving) return;
-        if (busy(S())) { if (this.locked) { this.back = true; document.exitPointerLock(); } return; }
-        // The browser only hands it over right after a click or a key, and Esc doesn't count. Then a click on the house takes it.
-        if (!this.locked && matchMedia('(hover: hover) and (pointer: fine)').matches && (navigator as { userActivation?: { isActive: boolean } }).userActivation?.isActive !== false) this.lock();
-      });
-    };
-    this.off.push(() => { document.removeEventListener('pointerlockchange', lock); document.removeEventListener('pointerlockerror', refuse); removeEventListener('beforeunload', stay); }, useStore.subscribe((s, was) => {
-      if (busy(s) !== busy(was)) settle();
+    this.off.push(useStore.subscribe((s, was) => {
       if (s.tool !== was.tool) this.took(was.tool);
       if (s.mode !== was.mode) this.hover = undefined;
       if (s.project !== was.project || s.textures !== was.textures || s.tool !== was.tool || s.sel !== was.sel || s.scope !== was.scope || s.category !== was.category || s.mode !== was.mode || s.shared !== was.shared || s.original !== was.original) this.see();
     }));
     this.see();
   }
-  lockChanged?: (on: boolean) => void;
-  /** The browser gave the mouse back without being asked, which is what Esc does. */
-  escaped?: () => void;
-  private leaving = false;
-
-  stop() { this.leaving = true; this.off.forEach((f) => f()); if (this.locked) document.exitPointerLock(); }
+  stop() { this.off.forEach((f) => f()); }
 
   private get live() { const s = S(); return s.mode === 'build' && !s.shared; }
-  private center() { const r = this.world.canvas.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height * (S().tool && !this.locked ? 0.56 : 0.5) }; }
+  private center() { const r = this.world.canvas.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height * (S().tool ? 0.56 : 0.5) }; }
 
   /* ---------- What you see ---------- */
 
@@ -139,13 +93,7 @@ export class Hands {
   }
 
   /** You moved, or looked somewhere else. */
-  viewed = () => {
-    if (this.locked) {
-      const m = this.center(), hit = this.world.at(m.x, m.y);
-      this.hover = this.live && !S().tool && hit?.target ? JSON.stringify(hit.target) : undefined;
-    }
-    this.see();
-  };
+  viewed = () => { this.see(); };
 
   /** Work out what the tool would do where it is aimed, and show it. */
   see = () => {
@@ -251,9 +199,8 @@ export class Hands {
     s.edit(() => p.project);
     if (t.kind === 'thing') {
       if (again && !t.from) { s.hold({ ...t, thing: { ...t.thing, ...p.project.things.find((x) => x.id === t.thing.id), id: newId('t') } }); return true; }
-      s.hold(null); if (!this.locked) this.choose({ kind: 'thing', id: t.from ?? t.thing.id });
-    } else if (t.kind === 'opening') { s.hold(null); if (!this.locked) this.choose({ kind: 'opening', id: t.opening.id }); }
-    else if (t.kind === 'wall' && this.locked) s.hold(null);
+      s.hold(null); this.choose({ kind: 'thing', id: t.from ?? t.thing.id });
+    } else if (t.kind === 'opening') { s.hold(null); this.choose({ kind: 'opening', id: t.opening.id }); }
     else if (t.kind === 'wall') { s.hold(null); const f = faces(S().project).filter((x) => x.wall.id === t.wall.id).sort((a, b) => Number(b.room === s.roomId) - Number(a.room === s.roomId))[0]; if (f) this.choose({ kind: 'wall', room: f.room, face: f.id }); }
     else s.hold(null);
     return true;
@@ -323,20 +270,9 @@ export class Hands {
     } else if (s.tool) { this.grip = { x: this.grip.x + dx, y: this.grip.y + dy, z: this.grip.z }; this.see(); }
   }
 
-  /** True where a click takes the mouse, and false where you drag to look: from above, and where the browser won't allow it. */
-  private get takes() { return S().view === 'walk' && this.refused < 3 && 'requestPointerLock' in this.world.canvas; }
-
-  /** Aim with the middle of the screen, so the mouse only looks around. Straight from the mouse, without the speeding up Windows does. */
-  lock(byClick = false) {
-    if (this.locked || this.asking || !this.takes) return;
-    this.asking = true; this.byClick = byClick;
-    const c = this.world.canvas, ask = async (o?: PointerLockOptions) => { await c.requestPointerLock(o); };
-    void ask({ unadjustedMovement: true }).catch((e: DOMException) => (e.name === 'NotSupportedError' ? ask() : undefined)).catch(() => {});
-  }
-
-  /** Open or shut the door or window in front of you, work a light switch, or pick up what you are looking at. */
+  /** Open or shut the door or window under the mouse, work a light switch, or pick up what is there. */
   grab() {
-    const s = S(), m = this.center(), hit = this.world.at(m.x, m.y), door = this.world.door(hit), t = hit?.target;
+    const s = S(), m = this.aim ?? this.center(), hit = this.world.at(m.x, m.y), door = this.world.door(hit), t = hit?.target;
     if (door) { this.world.use(door); return; }
     if (!this.live || s.tool || t?.kind !== 'thing') return;
     if (JSON.stringify(t) !== JSON.stringify(s.sel)) this.choose(t);
@@ -348,10 +284,7 @@ export class Hands {
   works(id: string) { return this.world.works(id); }
   work(id: string) { this.world.use(id); }
 
-  private spinning?: ReturnType<typeof setInterval>;
   /** Turn what is in hand now, and again and again while the button is held. */
-  private spin(by: number) { this.stopSpin(); this.turn(by); this.spinning = setInterval(() => this.turn(by), 140); }
-  private stopSpin() { clearInterval(this.spinning); this.spinning = undefined; }
 
   private tried = 0;
   /** E in Build: set down what you hold, or pick up what you are looking at, or pick the wall, floor or ceiling there. With Shift, keep another in hand. E again soon after sets it down even where something is in the way. */
@@ -359,7 +292,7 @@ export class Hands {
     const s = S();
     if (!this.live) { this.grab(); return; }
     if (s.tool) { const anyway = Date.now() - this.tried < 2000; this.tried = this.commit(again, anyway) ? 0 : Date.now(); return; }
-    const m = this.center(), t = this.world.at(m.x, m.y)?.target;
+    const m = this.aim ?? this.center(), t = this.world.at(m.x, m.y)?.target;
     if (!t) { s.select(null); return; }
     if (t.kind === 'thing' || t.kind === 'opening') { if (JSON.stringify(t) !== JSON.stringify(s.sel)) this.choose(t); this.pickUp(m); return; }
     this.choose(t);
@@ -370,7 +303,7 @@ export class Hands {
     const s = S();
     if (!this.live) return;
     if (s.tool) { if ('from' in s.tool && s.tool.from) this.remove(); else this.cancel(); return; }
-    const m = this.center(), t = this.world.at(m.x, m.y)?.target;
+    const m = this.aim ?? this.center(), t = this.world.at(m.x, m.y)?.target;
     if (t && (t.kind === 'thing' || t.kind === 'opening')) { s.select(t); this.remove(); return; }
     if (s.sel) this.remove();
   }
@@ -506,7 +439,7 @@ export class Hands {
   private tap(x: number, y: number, e: { shiftKey: boolean; altKey: boolean; touch: boolean }) {
     const s = S();
     // With nothing to build, a tap opens and shuts things, and works the switches.
-    if (!this.live) { const door = !this.locked && this.world.door(this.world.at(x, y)); if (door) this.world.use(door); return; }
+    if (!this.live) { const door = this.world.door(this.world.at(x, y)); if (door) this.world.use(door); return; }
     if (s.tool) {
       this.aim = { x, y };
       this.grip = { x: 0, y: 0, z: 0 };
@@ -532,23 +465,9 @@ export class Hands {
   private down = (e: PointerEvent) => {
     const c = this.world.canvas, s = S();
     (document.activeElement as HTMLElement | null)?.blur?.();
-    if (this.locked && e.pointerType === 'mouse') {
-      // The middle button looks down from above, the way it changes the view in a game.
-      if (e.button === 1) { e.preventDefault(); s.setView(s.view === 'walk' ? 'over' : 'walk'); return; }
-      // With something in hand, the two buttons turn it for as long as they are held.
-      if (this.live && s.tool && (e.button === 0 || e.button === 2) && (s.tool.kind === 'thing' || s.tool.kind === 'wall' || s.tool.kind === 'opening')) { this.spin(e.button === 0 ? -15 : 15); return; }
-      const m = this.center();
-      if (e.button === 0) this.tap(m.x, m.y, { shiftKey: e.shiftKey, altKey: e.altKey, touch: false }); else if (e.button === 2) this.right(m.x, m.y);
-      return;
-    }
-    // A click on the house puts away whatever menu is open and goes back to looking around.
-    if (e.pointerType === 'mouse' && this.takes) {
-      const was = s.patterns;
-      useStore.setState({ menu: false, list: false, patterns: null });
-      // Unless it is a right click on a backsplash, which brings up its patterns there.
-      if (e.button === 2 && !was) { this.right(e.clientX, e.clientY); if (S().patterns) return; }
-      if (!s.tool) s.select(null); this.lock(true); return;
-    }
+    // The middle button looks down from above, or back into the room.
+    if (e.pointerType === 'mouse' && e.button === 1) { e.preventDefault(); s.setView(s.view === 'walk' ? 'over' : 'walk'); return; }
+    if (e.pointerType === 'mouse' && (s.menu || s.list || s.patterns)) useStore.setState({ menu: false, list: false, patterns: null });
     c.setPointerCapture(e.pointerId);
     const over = this.world.view === 'over', p: Press = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, moved: false, what: over ? (e.button === 2 ? 'orbit' : 'pan') : 'look' };
     if (this.live && e.button === 0 && !this.presses.size) {
@@ -572,11 +491,9 @@ export class Hands {
 
   private move = (e: PointerEvent) => {
     const { world } = this;
-    if (this.locked && e.pointerType === 'mouse') { world.aim(e.movementX, e.movementY, S().sensitivity); return; }
     const p = this.presses.get(e.pointerId);
     if (!p) {
       if (e.pointerType !== 'mouse') return;
-      if (this.takes) { world.canvas.style.cursor = 'crosshair'; return; }
       this.aim = { x: e.clientX, y: e.clientY };
       if (!this.live) return;
       if (S().tool) { this.grip = { x: 0, y: 0, z: 0 }; this.see(); return; }
@@ -609,7 +526,6 @@ export class Hands {
   };
 
   private up = (e: PointerEvent) => {
-    if (e.pointerType === 'mouse') this.stopSpin();
     const p = this.presses.get(e.pointerId);
     if (!p) return;
     this.presses.delete(e.pointerId);

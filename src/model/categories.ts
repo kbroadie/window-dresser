@@ -96,7 +96,7 @@ export const CATEGORIES: CategoryDef[] = [
   { name: 'Window', group: 'Doors & windows', kind: 'opening', unit: 'each', hints: /window/ },
   { name: 'Hardware', group: 'Doors & windows', kind: 'item', unit: 'each', hints: /knob|pull|handle|towel|robe hook|hardware/ },
 
-  { name: 'Decor', group: 'Furniture', kind: 'object', unit: 'each', shape: 'box', mount: 'top', size: { w: 8, d: 8, h: 10 }, elev: 30, hints: /(vase|candle|clock|figurine|sculpture|bowl|basket)/ },
+  { name: 'Decor', group: 'Furniture', kind: 'object', unit: 'each', shape: 'box', mount: 'top', size: { w: 8, d: 8, h: 10 }, elev: 30, hints: /\b(vase|candle|clock|figurine|sculpture|bowl|basket)\b/ },
 
   { name: 'Other', group: 'Other', kind: 'object', unit: 'each', shape: 'box', mount: 'floor', size: { w: 18, d: 18, h: 18 }, elev: 0 },
 ];

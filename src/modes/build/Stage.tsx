@@ -24,7 +24,6 @@ export default function Stage() {
   const [open, setOpen] = useState(false);
   const [problem, setProblem] = useState<string>();
   const [turned, setTurned] = useState<number>(useStore.getState().turn);
-  const [locked, setLocked] = useState(false);
   const menu = useStore((s) => s.menu), sel = useStore((s) => s.sel), tool = useStore((s) => s.tool), mode = useStore((s) => s.mode), view = useStore((s) => s.view), goto = useStore((s) => s.goto), shared = useStore((s) => s.shared), list = useStore((s) => s.list);
   const doors = useStore((s) => s.doors), shade = useStore((s) => s.shade), sun = useStore((s) => s.sun), eye = useStore((s) => s.eye), field = useStore((s) => s.field), live = useStore((s) => s.live), speed = useStore((s) => s.speed), detail = useStore((s) => s.detail), framing = useStore((s) => s.framing);
   const build = mode === 'build' && !shared, touch = !useMedia('(hover: hover) and (pointer: fine)');
@@ -41,8 +40,6 @@ export default function Stage() {
     // The first picture already has the doors and the light as they should be.
     world.setDoors(s.doors); world.setBody(s.eye, s.field); world.setLight(s.sun, s.shade);
     hands = new Hands(world, setProblem);
-    hands.lockChanged = setLocked;
-    hands.escaped = escape;
     camera.shot = () => { const url = world.shot(); hands!.see(); return url; };
     if (!pose) world.goto(s.roomId);
     world.turn(s.turn);
@@ -83,7 +80,6 @@ export default function Stage() {
           {!build && <LookTools />}
           {view === 'over' && <Compass turn={turned} letter={build} onTurn={(d) => rig.world.turn(d)} />}
           {view === 'walk' && <Stick />}
-          {locked && <span className="reticle" aria-hidden="true" />}
           <Patterns />
           {build && list && <ListDrawer />}
           {build && (touch || menu || sel || tool) && <Bar problem={problem} />}
@@ -199,14 +195,13 @@ function keyboard(rig: Rig) {
   const { world, hands } = rig;
   rigNow = rig;
   const down = (e: KeyboardEvent) => {
-    const s = useStore.getState(), on = e.target as HTMLElement, aiming = hands.locked;
+    const s = useStore.getState(), on = e.target as HTMLElement;
     // A slider only needs the keys that move it, so you can walk around while you change the light.
     const slider = on.closest?.('input[type="range"]');
     if (s.dialogs.length || (slider ? !/^(Key|Shift)/.test(e.code) : on.closest?.('input, textarea'))) return;
     // Ctrl alone takes you down. With another key it belongs to the browser and to undo.
     if (e.metaKey || (e.ctrlKey && !/^Control/.test(e.code))) return;
-    if (aiming && !/^F\d/.test(e.code)) e.preventDefault();
-    const build = s.mode === 'build' && !s.shared, button = !aiming && on.closest?.('button, a, summary, [role="button"]');
+    const build = s.mode === 'build' && !s.shared, button = on.closest?.('button, a, summary, [role="button"]');
     if (e.code === 'Escape') { e.preventDefault(); escape(); return; }
     if (HELD.has(e.code)) {
       if (e.code === 'Space' && button) return;
@@ -226,7 +221,7 @@ function keyboard(rig: Rig) {
       return;
     }
     if (e.repeat) return;
-    if (e.code === 'Tab' && build && (aiming || !button)) {
+    if (e.code === 'Tab' && build && !button) {
       e.preventDefault();
       // Let go of what is picked, or back out of a group, then hide the menu, then bring it back.
       if (s.sel && !s.tool) s.select(null);

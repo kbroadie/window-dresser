@@ -137,8 +137,6 @@ export class World {
   private field = FIELD.start;
   /** Time that hasn't been walked yet. */
   private aimed = false;
-  /** The mouse is only for looking, so doors wait for you to open them. */
-  captured = false;
 
   private frame = 0;
   private last = 0;
@@ -776,18 +774,21 @@ export class World {
     // Over a half wall you can see what stands just the other side, like stools at a counter.
     const low = this.iso ? faces(p).filter((f) => f.room === this.iso && f.wall.h && f.wall.h < 60).map((f) => f.wall) : [];
     const byLow = (x: number, y: number) => low.some((w) => { const [ax, ay] = w.a, dx = w.b[0] - ax, dy = w.b[1] - ay, q = clamp(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1), 0, 1); return Math.hypot(x - ax - q * dx, y - ay - q * dy) < 30; });
+    const q = this.isoBox, inBox = (x: number, y: number) => x > q.x0 - 8 && x < q.x1 + 8 && y > q.y0 - 8 && y < q.y1 + 8;
     for (const b of this.things.values()) {
       // A shower's back panel goes with the wall behind it, and its ends stay to be seen and tapped.
       const backs: THREE.Object3D[] = [];
       if (shapeOf(b.thing) === 'surround') b.node.traverse((o) => { if (o.userData.back) backs.push(o); });
       for (const o of backs) o.visible = true;
-      if (!this.iso) { b.node.visible = true; continue; }
+      if (!this.iso) { b.node.visible = true; b.node.traverse((o) => { if (o.userData.away) { o.visible = true; o.userData.away = false; } }); continue; }
       const t = b.thing, host = t.on ? p.things.find((q) => q.id === t.on) : undefined, base = host ?? t;
       let room = roomOfIt.get(base.id);
       if (!room) { room = roomOf(p, base, this.lookup); roomOfIt.set(base.id, room); }
       const hung = mountOf(t) === 'wall' || mountOf(base) === 'wall';
       const onHidden = hung && hidden.some((f) => { const along = isFlat(f.wall) ? t.x : t.y, across = isFlat(f.wall) ? t.y : t.x; return Math.abs(across - f.at) < 16 && f.strips.some((q) => along >= q.c0 - 2 && along <= q.c1 + 2); });
       // What hangs from the ceiling is left out, so it doesn't block the view down, except shelves that hang low enough to matter.
+      // What sticks out the far side of a wall, like the box of a cooler, is outdoors or in the next room.
+      if (hung && !backs.length) { b.node.updateMatrixWorld(true); b.node.traverse((o) => { if ((o as THREE.Mesh).isMesh) { const m = o as THREE.Mesh; m.geometry.boundingBox ?? m.geometry.computeBoundingBox(); const c = m.geometry.boundingBox!.getCenter(new THREE.Vector3()).applyMatrix4(m.matrixWorld); if (inBox(c.x, c.z)) { if (m.userData.away) { m.visible = true; m.userData.away = false; } } else if (m.visible) { m.visible = false; m.userData.away = true; } } }); }
       b.node.visible = (room === this.iso || (mountOf(t) === 'floor' && byLow(t.x, t.y))) && (mountOf(t) !== 'ceiling' || shapeOf(t) === 'hangingShelf') && (!onHidden || backs.length > 0);
       if (onHidden) for (const o of backs) o.visible = false;
     }
@@ -910,7 +911,7 @@ export class World {
     if (camera.fov !== f) { camera.fov = f; camera.updateProjectionMatrix(); }
     const above = (camera.position.y > 96 && (this.view === 'over' || !!this.fly)) || !!this.iso;
     if (this.iso && this.project) {
-      const hidden = this.house.isolate(this.iso, { x: camera.position.x, z: camera.position.z }, this.project.openings), key = hidden.map((f) => f.room + f.id).join();
+      const hidden = this.house.isolate(this.iso, { x: camera.position.x, z: camera.position.z }, this.project.openings, { x: (this.isoBox.x0 + this.isoBox.x1) / 2, z: (this.isoBox.y0 + this.isoBox.y1) / 2 }), key = hidden.map((f) => f.room + f.id).join();
       if (key !== this.isoKey) { this.isoKey = key; this.showThings(hidden); this.cast(); }
     }
     if (this.house.lid.visible === (above || this.framed)) {
@@ -926,7 +927,7 @@ export class World {
     this.last = now;
     const moved = this.step(dt), flying = !!this.fly;
     if (moved) this.changed();
-    const doors = this.house.swing(this.view === 'walk' && !flying ? this.walk : null, dt, !!(this.glide.x || this.glide.y || this.vel.x || this.vel.y), this.captured);
+    const doors = this.house.swing(this.view === 'walk' && !flying ? this.walk : null, dt, !!(this.glide.x || this.glide.y || this.vel.x || this.vel.y), false);
     if (doors) this.cast(); else if (this.ajar) this.trace();
     this.ajar = doors;
     // A little of the light is worked out between pictures.

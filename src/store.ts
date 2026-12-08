@@ -25,7 +25,7 @@ const ALWAYS: Mode[] = ['rooms', 'docs'];
 export type View = 'walk' | 'over';
 export type Theme = 'light' | 'dark';
 /** The parts of Options. */
-export type OptionsTab = 'house' | 'camera' | 'display' | 'keys' | 'data';
+export type OptionsTab = 'house' | 'camera' | 'display' | 'keys' | 'samples' | 'data';
 export type DialogState =
   | { kind: 'edit'; id: string | null; category?: string }
   | { kind: 'texture'; id: string }
@@ -100,6 +100,8 @@ interface State {
   menu: boolean;
   /** Patterns for a backsplash, open where it was right-clicked. */
   patterns: { id: string; x: number; y: number } | null;
+  /** A sample to add, or to change, asked for from Options. Rooms opens it. */
+  sample: { optionId?: string } | null;
   /** Unset follows the device. */
   theme?: Theme;
   sel: Target | null;
@@ -217,6 +219,7 @@ export const useStore = create<State>()((set, get) => ({
   favorites: Array.isArray(prefs.favorites) ? prefs.favorites.filter((x) => typeof x === 'string').slice(0, 9) : [],
   menu: false,
   patterns: null,
+  sample: null,
   theme: prefs.theme,
   sel: null,
   tool: null,
@@ -340,7 +343,7 @@ export async function startStorage() {
       useStore.getState().replaceAll(looks ? { ...kitchen, combos: [] } : kitchen, {});
       await idbSet('project', useStore.getState().project);
       if (!now.things.some((t) => t.id === 'kitchen-hood')) useStore.getState().say('The kitchen has its new shelves, taller cabinets and steel appliances. The entry cabinet is kept with your products.', true);
-      else if (oldKitchen(now)) useStore.getState().say('The kitchen has its latest plan: wall cabinets 18 in. over the counter, the hood 30 in. over the range, and brushed stainless appliances.', true);
+      else if (oldKitchen(now)) useStore.getState().say('The kitchen has its latest plan: simpler steel appliances, a gas range as deep as the counter with a black cooktop, a counter lip in the corner, and veneer on the end of the half wall. The tile panels from your photos are with your products.', true);
       else if (withSlab(now) !== now && slab) useStore.getState().say('Every floor in the remodel is sealed concrete now.', true);
     }
     await idbSet('looks-gone', true);

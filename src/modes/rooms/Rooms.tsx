@@ -3,7 +3,7 @@ import { OptionThumb } from '../../components/OptionThumb';
 import { Icon, IconButton } from '../../components/ui';
 import { asItIs } from '../../data/defaultProject';
 import { SAMPLES } from '../../data/samples';
-import { chosenOn, forget, put, type Scope } from '../../model/apply';
+import { chosenOn, put, type Scope } from '../../model/apply';
 import { makeLookup } from '../../model/budget';
 import { pickableAs, RAISED_BAR, WALL_AREA } from '../../model/categories';
 import { OUTSIDE } from '../../model/structure';
@@ -12,7 +12,7 @@ import type { Option, Project, Target } from '../../model/types';
 import { clockAt } from '../../model/sun';
 import { useStore } from '../../store';
 import { World } from '../../world/World';
-import { KINDS, kindOf } from './kinds';
+import { kindOf } from './kinds';
 import { SampleSheet } from './SampleSheet';
 import './rooms.css';
 
@@ -88,7 +88,14 @@ export default function Rooms() {
   const [before, setBefore] = useState(false);
   const [sheet, setSheet] = useState<'peek' | 'open'>('peek');
   const [adding, setAdding] = useState<{ category?: string; option?: Option } | null>(null);
-  const [library, setLibrary] = useState(false);
+  // Options asks for a sample to add or change, and it opens here.
+  const asked = useStore((s) => s.sample);
+  useEffect(() => {
+    if (!asked) return;
+    const option = asked.optionId ? useStore.getState().project.catalog.find((o) => o.id === asked.optionId) : undefined;
+    setAdding(option ? { option } : {});
+    useStore.setState({ sample: null });
+  }, [asked]);
   const plain = useMemo(() => (before ? asItIs(project) : null), [before, project]);
 
   useEffect(() => {
@@ -97,7 +104,7 @@ export default function Rooms() {
       w = new World(host.current!, { room: () => {}, moved: () => {}, view: () => {}, opened: () => setOpen(true), turned: () => {} });
     } catch (e) { console.error(e); setFailed(true); return; }
     const s = useStore.getState();
-    w.setDoors(true); w.setBody(s.eye, s.field); w.setLight(s.sun, s.shade);
+    w.setDoors(false); w.setBody(s.eye, s.field); w.setLight(s.sun, s.shade);
     w.show(s.project, s.textures);
     w.focus((s.project.rooms.find((r) => r.id === s.roomId && r.shape.length && r.id !== OUTSIDE) ?? s.project.rooms[0]).id, -0.75);
     setWorld(w);
@@ -186,8 +193,9 @@ export default function Rooms() {
   // Keep the room in the part of the screen the panels along the bottom, or at the side, leave free.
   const main = useRef<HTMLElement>(null);
   useEffect(() => {
-    const el = main.current?.querySelector<HTMLElement>('.rooms-tray, .rooms-dock');
-    if (!world || !el) return;
+    const el = main.current?.querySelector<HTMLElement>('.rooms-tray');
+    if (!world) return;
+    if (!el) { world.setInset(0, 0); return; }
     let wait: ReturnType<typeof setTimeout> | undefined;
     const measure = () => { clearTimeout(wait); wait = setTimeout(() => { const wide = matchMedia('(min-width: 900px)').matches; const r = el.getBoundingClientRect(); world.setInset(wide ? 0 : Math.max(0, innerHeight - r.top), wide && el.classList.contains('rooms-tray') ? Math.max(0, innerWidth - r.left) : 0); }, 80); };
     const watch = new ResizeObserver(measure);
@@ -227,19 +235,7 @@ export default function Rooms() {
         <IconButton className="rooms-round" size={22} icon="right" label="Next room" onClick={() => go(1)} />
       </div>
 
-      {sel ? (
-        <Tray key={JSON.stringify(sel.target)} target={sel.target} kinds={sel.kinds} sheet={sheet} setSheet={setSheet} onChoose={choose} onClose={() => setSel(null)} onAdd={(category) => setAdding({ category })} />
-      ) : (
-        <div className="rooms-dock">
-          <p className="rooms-hint">Tap a floor, wall, shower, counter, vanity or cabinet to try samples on it.</p>
-          <div className="rooms-dock-row">
-            <button className="rooms-pill" onClick={() => setLibrary(true)}><Icon name="swatch" size={20} /> Samples</button>
-            <button className="rooms-pill primary" onClick={() => setAdding({})}><Icon name="camera" size={20} /> Add a sample</button>
-          </div>
-        </div>
-      )}
-
-      {library && <Library onClose={() => setLibrary(false)} onEdit={(option) => setAdding({ option })} />}
+      {sel && <Tray key={JSON.stringify(sel.target)} target={sel.target} kinds={sel.kinds} sheet={sheet} setSheet={setSheet} onChoose={choose} onClose={() => setSel(null)} onAdd={(category) => setAdding({ category })} />}
       {adding && (
         <SampleSheet
           category={adding.category ?? sel?.kinds[0]} option={adding.option} onClose={() => setAdding(null)}
@@ -263,7 +259,7 @@ function Tray({ target, kinds, sheet, setSheet, onChoose, onClose, onAdd }: { ta
   const { mine, more } = samplesFor(project.catalog, kind), now = onNow(project, target, kind), def = kindOf(kind);
   const chip = (o: Option | null) => (
     <li key={o?.id ?? 'now'}>
-      <button className="rooms-chip" aria-pressed={(o?.id ?? null) === now} onClick={() => onChoose(kind, o?.id ?? null)}>
+      <button className="rooms-chip" title={o ? o.name : 'As it is now'} aria-pressed={(o?.id ?? null) === now} onClick={() => onChoose(kind, o?.id ?? null)}>
         {o ? <OptionThumb option={o} /> : <span className="thumb as-now"><Icon name="house" size={22} /></span>}
         <span>{o ? o.name : 'As it is now'}</span>
       </button>
@@ -289,33 +285,6 @@ function Tray({ target, kinds, sheet, setSheet, onChoose, onClose, onAdd }: { ta
       </ul>
       {sheet === 'open' && more.length > 0 && <><h3 className="rooms-more">To start with</h3><ul className="rooms-chips grid">{more.map(chip)}</ul></>}
       {sheet === 'peek' && more.length > 0 && <ul className="rooms-chips">{more.slice(0, 12).map(chip)}</ul>}
-    </section>
-  );
-}
-
-/** Every sample you have collected, to look over, change or remove. */
-function Library({ onClose, onEdit }: { onClose: () => void; onEdit: (o: Option) => void }) {
-  const catalog = useStore((s) => s.project.catalog);
-  const groups = KINDS.map((k) => ({ k, list: catalog.filter((o) => !o.sample && !o.isNone && o.category === k.category).reverse() })).filter((g) => g.list.length);
-  return (
-    <section className="rooms-sheet" role="dialog" aria-modal="true" aria-label="Your samples">
-      <div className="rooms-sheet-head"><h2>Your samples</h2><IconButton size={22} icon="close" label="Close" onClick={onClose} /></div>
-      {!groups.length && <p className="rooms-empty">Nothing yet. Add a sample with a photo, and it shows up here and in each room.</p>}
-      {groups.map(({ k, list }) => (
-        <div key={k.category}>
-          <h3 className="rooms-more">{k.label}</h3>
-          <ul className="rooms-list">
-            {list.map((o) => (
-              <li key={o.id}>
-                <OptionThumb option={o} />
-                <div><strong>{o.name}</strong><span>{[o.store, o.model].filter(Boolean).join(' · ')}</span>{o.notes && <small>{o.notes}</small>}</div>
-                <IconButton size={20} icon="edit" label={`Change ${o.name}`} onClick={() => onEdit(o)} />
-                <IconButton size={20} icon="trash" className="danger" label={`Remove ${o.name}`} onClick={() => { useStore.getState().edit((p) => forget(p, o.id)); useStore.getState().say(`Removed ${o.name}.`, true); }} />
-              </li>
-            ))}
-          </ul>
-        </div>
-      ))}
     </section>
   );
 }

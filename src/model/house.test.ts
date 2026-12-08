@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { asItIs, defaultProject, ENTRY_CABINET, KITCHEN_MARK, originalOf, plannedLook, SEED_OPTIONS, SLAB, withKitchen, withRemodel } from '../data/defaultProject';
-import { SAMPLES } from '../data/samples';
+import { PHOTO_TILES, SAMPLES } from '../data/samples';
 import { lookOf } from '../dialogs/Looks';
 import { sheetCell, tileCell } from '../textures/pattern';
 import { affected, categoriesFor, newThing, put, putInRoom, usedIn } from './apply';
@@ -285,7 +285,18 @@ describe('the remodel', () => {
     expect([low.elev + low.size.h, low.x - low.size.w / 2, low.x + low.size.w / 2, low.size.d]).toEqual([54, at('upper-2')!.x - at('upper-2')!.size.w / 2, 392.5, at('upper-2')!.size.d]);
     const hood = at('kitchen-hood')!;
     expect([hood.elev - at('range')!.size.h, hood.elev + hood.size.h]).toEqual([30, at('upper-1')!.elev]);
-    expect(['kitchen-splash-1', 'kitchen-splash-2', KITCHEN_MARK].map((id) => at(id)!.elev + at(id)!.size.h)).toEqual([low.elev, low.elev, hood.elev]);
+    expect(['kitchen-splash-1', 'kitchen-splash-2', 'kitchen-splash-4'].map((id) => at(id)!.elev + at(id)!.size.h)).toEqual([low.elev, low.elev, hood.elev]);
+    // The end of the half wall beside the dishwasher is faced in the cabinets' veneer, from the floor up to the counter over it.
+    const end = at(KITCHEN_MARK)!, cap = at('counter-over-wall')!, bar = p.walls.find((w) => w.id === 'bar-end')!;
+    expect([end.x, end.y, end.rot, end.size.w, end.elev, end.size.h, end.optionId]).toEqual([Math.min(bar.a[0], bar.b[0]), bar.a[1], 90, bar.t, 0, cap.elev, at('base-2')!.optionId]);
+    // The gas range comes out only as far as the counter, with a black cooktop over the steel oven.
+    const range = at('range')!, base = at('base-1')!;
+    expect([range.y + range.size.d, SAMPLES.find((o) => o.id === range.optionId)?.name]).toEqual([base.y + base.size.d, 'Brushed stainless gas range, black cooktop']);
+    // A lip of counter stands at the wall on the sink side too, as far as the wall goes.
+    const lip = at('kitchen-side-lip')!;
+    expect([lip.x, lip.y - lip.size.w / 2, lip.y + lip.size.w / 2, lip.elev, lip.size.h, lip.topId]).toEqual([392.5, 184.75, 235.5, 36, 3.5, at('base-1')!.topId]);
+    // The tile panels from your photos are with your products.
+    for (const o of PHOTO_TILES) expect(p.catalog.find((q) => q.id === o.id)?.sample).toBe(false);
     // Every appliance is brushed stainless steel.
     for (const id of ['fridge', 'range', 'dishwasher', 'sink', 'kitchen-hood']) expect(SAMPLES.find((o) => o.id === at(id)!.optionId)?.name).toMatch(/^Brushed stainless /);
     // The top shelf sits on the cabinets and runs on to the corner, and one is halfway between. All three stop at the corner.

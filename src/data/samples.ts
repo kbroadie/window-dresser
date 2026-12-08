@@ -70,7 +70,7 @@ export const SAMPLES: Option[] = [
   sized('Refrigerator', 'Steel fridge', STEEL, 33, 30, 67), sized('Refrigerator', 'Mint fridge', 'hsl(160, 30%, 74%)', 30, 28, 66), sized('Range', 'Steel range', STEEL, 30, 26, 36), sized('Range', 'White range', WHITE, 30, 26, 36), sized('Range hood', 'Steel hood', STEEL, 30, 18, 20),
   sized('Range', 'Steel gas range', STEEL, 30, 27, 36), sized('Kitchen sink', 'Steel single-bowl sink', STEEL, 33, 21, 9, { form: 'single' }), sized('Range hood', 'Steel insert built into a cabinet', STEEL, 30, 12, 4),
   sized('Dishwasher', 'Steel dishwasher', STEEL, 24, 24, 34),
-  sized('Refrigerator', 'Brushed stainless fridge', BRUSHED, 33, 30, 67), sized('Range', 'Brushed stainless gas range', BRUSHED, 30, 27, 36), sized('Dishwasher', 'Brushed stainless dishwasher', BRUSHED, 24, 24, 34),
+  sized('Refrigerator', 'Brushed stainless fridge', BRUSHED, 33, 30, 67), sized('Range', 'Brushed stainless gas range', BRUSHED, 30, 27, 36), sized('Range', 'Brushed stainless gas range, black cooktop', BRUSHED, 30, 24, 36), sized('Dishwasher', 'Brushed stainless dishwasher', BRUSHED, 24, 24, 34),
   sized('Range hood', 'Brushed stainless insert built into a cabinet', BRUSHED, 30, 12, 4), sized('Kitchen sink', 'Brushed stainless single-bowl sink', BRUSHED, 33, 21, 9, { form: 'single' }), sized('Kitchen sink', 'Steel sink', STEEL, 30, 21, 9), sized('Kitchen sink', 'White sink', WHITE, 30, 21, 9), sized('Washer', 'White washer', WHITE, 27, 30, 39), sized('Dryer', 'White dryer', WHITE, 27, 30, 39),
 
   sample('Interior door', 'White door', 'hsl(45, 16%, 95%)'), sample('Interior door', 'Walnut door', WALNUT, walnut), sample('Interior door', 'Teal door', 'hsl(184, 38%, 34%)'), sample('Interior door', 'Orange door', 'hsl(18, 66%, 50%)'), sample('Interior door', 'Yellow door', 'hsl(44, 76%, 56%)'),
@@ -98,11 +98,6 @@ export const SAMPLES: Option[] = [
   tile('Zellige-look tile, white, 4 x 4 in.', 'hsl(45, 18%, 92%)', 4, 4, gen('plaster', 8, 2, 'hsl(45, 18%, 94%)', 'hsl(40, 16%, 80%)')),
   tile('Cement-look tile, sage, 8 x 8 in.', 'hsl(110, 12%, 60%)', 8, 8, gen('plaster', 16, 4, 'hsl(110, 12%, 62%)', 'hsl(110, 10%, 52%)')),
   sample('Floor', 'Berber carpet, oatmeal', 'hsl(38, 22%, 72%)', { gen: gen('carpet', 10, 0.3, 'hsl(38, 22%, 74%)', 'hsl(34, 18%, 58%)') }), sample('Floor', 'Plush carpet, gray', 'hsl(30, 4%, 58%)', { gen: gen('carpet', 10, 0.15, 'hsl(30, 4%, 60%)', 'hsl(30, 4%, 46%)') }),
-
-  // Tile panels photographed in a store and flattened to their real size, for showers, walls and backsplashes.
-  shot('Sage stick tile, 8 in. wide', 'tile-sage-sticks', 'hsl(42, 7%, 73%)', { w: 8, h: 8 }, 15.88, 23.16, true),
-  shot('Terracotta fluted tile, 8 x 24 in.', 'tile-terracotta-flutes', 'hsl(32, 22%, 65%)', { w: 24, h: 8 }, 23.6, 23.64, true),
-  shot('Sage leaf print tile, 24 x 48 in.', 'tile-leaf-print', 'hsl(54, 7%, 72%)', { w: 24, h: 48 }, 23.6, 47.25),
 
   tile('White subway tile, 3 x 6 in.', 'hsl(45, 12%, 95%)', 6, 3, undefined, 'Backsplash'), tile('Long subway tile, sage, 3 x 12 in.', 'hsl(110, 14%, 62%)', 12, 3, undefined, 'Backsplash'),
   tile('Zellige tile, white, 4 x 4 in.', 'hsl(45, 18%, 92%)', 4, 4, gen('plaster', 8, 2, 'hsl(45, 18%, 94%)', 'hsl(40, 16%, 80%)'), 'Backsplash'), tile('Zellige tile, green, 4 x 4 in.', 'hsl(155, 30%, 40%)', 4, 4, gen('plaster', 8, 2, 'hsl(155, 30%, 42%)', 'hsl(158, 34%, 28%)'), 'Backsplash'),
@@ -183,6 +178,16 @@ function tile(name: string, swatch: string, w: number, h: number, g?: GenTexture
 function shot(name: string, file: string, swatch: string, sizeIn: { w: number; h: number }, w: number, h: number, bumps = false): Option {
   return sample('Backsplash', name, swatch, { sizeIn, look: { maps: { color: `surfaces/${file}.webp`, w, h, ...(bumps && { normal: `surfaces/${file}-bumps.webp` }) } } });
 }
+/**
+ * Tile panels from your own photos, taken in a store and flattened to their real size, for showers, walls and backsplashes.
+ * They are yours rather than samples to start with, so they are kept with your products, and keep the ids they had as samples.
+ */
+export const PHOTO_TILES: Option[] = [
+  shot('Sage stick tile, 8 in. wide', 'tile-sage-sticks', 'hsl(42, 7%, 73%)', { w: 8, h: 8 }, 15.88, 23.16, true),
+  shot('Terracotta fluted tile, 8 x 24 in.', 'tile-terracotta-flutes', 'hsl(32, 22%, 65%)', { w: 24, h: 8 }, 23.6, 23.64, true),
+  shot('Sage leaf print tile, 24 x 48 in.', 'tile-leaf-print', 'hsl(54, 7%, 72%)', { w: 24, h: 48 }, 23.6, 47.25),
+].map((o) => ({ ...o, sample: false, store: '', notes: 'From your photo of a panel in a store.' }));
+
 function bed(size: string, w: number, d: number, bedding = 'white', swatch = 'hsl(44, 18%, 95%)'): Option {
   return sized('Bed', `${size} mattress on a metal platform, ${bedding} bedding`, swatch, w, d, 24, { form: 'platform' });
 }

@@ -73,6 +73,12 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
   const body = flat(color, 0.5), deeper = flat(shade(color, -9), 0.6), legs = flat(option?.gen?.kind === 'wood' ? shade(color, -6) : 'hsl(24, 34%, 28%)', 0.5);
   const brushed = !!option && /brushed/i.test(option.name), metal = (c = color) => (brushed ? mats.brushed(c) : flat(c, 0.3, 0.75));
   const counter = top ? mats.product(top, textures) : undefined;
+  /** An appliance handle: a steel bar from one point on the front to another, on a post at each end. */
+  const bar = (x0: number, y0: number, x1: number, y1: number) => {
+    const z = d + 1.1, r = 0.4, inset = x0 === x1 ? [0, Math.sign(y1 - y0) * 0.8] : [Math.sign(x1 - x0) * 0.8, 0];
+    k.rod(steel, r, [x0, y0, z], [x1, y1, z]);
+    for (const [x, y, s] of [[x0, y0, 1], [x1, y1, -1]] as const) k.rod(steel, 0.3, [x + s * inset[0], y + s * inset[1], d], [x + s * inset[0], y + s * inset[1], z]);
+  };
   /** A door or drawer front, standing a little proud. */
   const front = (x: number, y: number, fw: number, fh: number, z: number, m: THREE.Material = face) => k.box(m, fw - 0.3, fh - 0.3, 0.75, x, y + 0.15, z + 0.37);
   const knobs = !option && shape.startsWith('cabinet'), cream = flat('hsl(42, 30%, 85%)', 0.35);
@@ -353,37 +359,52 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
       break;
     }
     case 'fridge': {
-      const split = h * 0.66, m = option ? (/steel|silver|gray/i.test(option.name + option.swatch) || lightness(color) < 80 && lightness(color) > 55 ? metal() : flat(color, 0.35)) : flat(color, 0.4);
-      k.box(dark, w - 1, 2, d - 4, 0, 0, (d - 4) / 2).box(m, w, h - 2.5, d - 3.2, 0, 2, (d - 3.2) / 2).soft(m, w, h - split - 0.6, 2.8, 0, split + 0.3, d - 1.5, 0.6).soft(m, w, split - 2.4, 2.8, 0, 2, d - 1.5, 0.6);
-      k.rod(steel, 0.45, [-w / 2 + 2.5, split + 3, d + 1.2], [-w / 2 + 2.5, Math.min(h - 3, split + 15), d + 1.2]).rod(steel, 0.45, [-w / 2 + 2.5, split - 3, d + 1.2], [-w / 2 + 2.5, split - 22, d + 1.2]);
+      // One plain block with flush doors, a fine line where they meet, and a long bar on each door.
+      const split = h * 0.64, m = option ? (/steel|silver|gray/i.test(option.name + option.swatch) || lightness(color) < 80 && lightness(color) > 55 ? metal() : flat(color, 0.35)) : flat(color, 0.4);
+      k.box(dark, w - 2, 3, d - 4, 0, 0, (d - 4) / 2).soft(m, w, h - 3, d, 0, 3, d / 2, 0.5).box(dark, w - 0.6, 0.3, 0.1, 0, split, d + 0.01);
+      bar(-w / 2 + 2.5, split + 3, -w / 2 + 2.5, Math.min(h - 3, split + 16)); bar(-w / 2 + 2.5, split - 3, -w / 2 + 2.5, Math.max(8, split - 26));
       break;
     }
     case 'range': {
-      const m = option && lightness(color) < 80 ? metal() : flat(color, 0.35);
-      const gas = !option || /\bgas\b/i.test(option.name);
-      k.box(dark, w, 3, d - 3, 0, 0, (d - 3) / 2).box(m, w, h - 3.6, d - 1.5, 0, 3, (d - 1.5) / 2).box(gas ? m : black, w, 0.5, d - 0.5, 0, h - 0.6, (d - 0.5) / 2).box(m, w, 5, 1.6, 0, h, 0.8);
-      for (const x of [-w * 0.24, w * 0.24]) for (const [z, r] of [[d * 0.3, 3.2], [d * 0.7, 4.1]] as const) if (gas) {
-        // A burner under a grate.
-        const iron = flat('hsl(215, 4%, 18%)', 0.6), g = Math.min(w * 0.2, d * 0.18);
-        k.post(iron, 1.5, 1.7, 0.6, x, h - 0.1, z);
-        for (const q of [-1, 1]) k.box(iron, g * 2, 0.4, 0.4, x, h + 0.8, z + q * g).box(iron, 0.4, 0.4, g * 2, x + q * g, h + 0.8, z).box(iron, g * 0.7, 0.4, 0.4, x + q * g * 0.65, h + 0.8, z).box(iron, 0.4, 0.4, g * 0.7, x, h + 0.8, z + q * g * 0.65);
-        for (const q of [-1, 1]) for (const v of [-1, 1]) k.box(iron, 0.4, 0.9, 0.4, x + q * g, h - 0.1, z + v * g);
-      } else k.add(flat('hsl(215, 5%, 34%)', 0.4), new THREE.RingGeometry(r - 0.25, r, 32).rotateX(-Math.PI / 2).translate(x, h - 0.07, z));
-      k.box(m, w - 0.6, h * 0.56, 1.4, 0, 8, d - 0.9).box(black, w * 0.6, h * 0.26, 0.2, 0, 8 + h * 0.16, d - 0.15).box(m, w - 0.6, 4.6, 1.4, 0, 3, d - 0.9);
-      k.rod(steel, 0.42, [-w / 2 + 3, 8 + h * 0.5, d + 1.2], [w / 2 - 3, 8 + h * 0.5, d + 1.2]);
-      for (const x of [-0.38, -0.2, 0, 0.2, 0.38]) k.rod(dark, 0.8, [x * w, h - 3.4, d - 1.2], [x * w, h - 3.4, d + 0.3]);
+      // A slide-in range, no deeper than the counter beside it. Two cast iron grates stand on feet over the burners, from end to end,
+      // with fingers that reach in over each burner for a pot to sit on. A black cooktop can go over the steel oven.
+      const m = option && lightness(color) < 80 ? metal() : flat(color, 0.35), gas = !option || /\bgas\b/i.test(option.name), iron = flat('hsl(215, 4%, 14%)', 0.6);
+      const cooktop = option && /black cooktop/i.test(option.name) ? flat('hsl(220, 5%, 9%)', 0.3) : gas ? m : black;
+      k.box(dark, w - 1, 3, d - 3, 0, 0, (d - 3) / 2).box(m, w, h - 3.4, d - 1, 0, 3, (d - 1) / 2).box(cooktop, w, 0.4, d - 1, 0, h - 0.4, (d - 1) / 2);
+      const gd = d - 4, gz = (d - 1) / 2, gw = w / 2 - 0.8, rib = 0.55, up = h + 1.1, gap = 2.4;
+      for (const s of [-1, 1]) {
+        const gx = (s * w) / 4, burners = [gz - gd / 4, gz + gd / 4];
+        if (!gas) { for (const [z, r] of [[burners[0], 3.2], [burners[1], 4.1]] as const) k.add(flat('hsl(215, 5%, 34%)', 0.4), new THREE.RingGeometry(r - 0.25, r, 32).rotateX(-Math.PI / 2).translate(gx, h + 0.01, z)); continue; }
+        // The grate: a frame, a rib between the front and back burners, and a foot at each corner.
+        k.box(iron, gw, rib, rib, gx, up, gz - gd / 2).box(iron, gw, rib, rib, gx, up, gz + gd / 2).box(iron, gw, rib, rib, gx, up, gz).box(iron, rib, rib, gd, gx - gw / 2, up, gz).box(iron, rib, rib, gd, gx + gw / 2, up, gz);
+        for (const [fx, fz] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) k.box(iron, rib, up - h, rib, gx + (fx * (gw - rib)) / 2, h, gz + (fz * (gd - rib)) / 2);
+        for (const z of burners) {
+          // The burner, its cap, and four fingers in from the grate to just short of the flame.
+          k.post(flat('hsl(215, 4%, 30%)', 0.5), 2, 2.2, 0.5, gx, h, z).post(iron, 1.5, 1.5, 0.35, gx, h + 0.5, z);
+          const edge = gd / 4 - rib / 2;
+          k.box(iron, gw / 2 - gap, rib, rib, gx - (gw / 2 + gap) / 2, up, z).box(iron, gw / 2 - gap, rib, rib, gx + (gw / 2 + gap) / 2, up, z);
+          k.box(iron, rib, rib, edge - gap, gx, up, z - (edge + gap) / 2).box(iron, rib, rib, edge - gap, gx, up, z + (edge + gap) / 2);
+        }
+      }
+      const door = h - 13;
+      k.box(m, w - 0.6, door, 1, 0, 8, d - 0.5).box(black, w * 0.6, door * 0.42, 0.1, 0, 8 + door * 0.22, d + 0.01).box(m, w - 0.6, 4.4, 1, 0, 3.2, d - 0.5);
+      bar(-w / 2 + 3, 8 + door - 1.6, w / 2 - 3, 8 + door - 1.6);
+      for (const x of [-0.38, -0.19, 0, 0.19, 0.38]) k.rod(dark, 0.7, [x * w, h - 2.4, d - 1], [x * w, h - 2.4, d + 0.2]);
       break;
     }
     case 'hood': {
       const m = option ? metal() : flat(color, 0.4);
-      if (h < 12) k.box(m, w, h * 0.5, d, 0, 0, d / 2).box(m, w, h * 0.5, d * 0.7, 0, h * 0.5, d * 0.35);
+      // Built into a cabinet, only a plain panel shows, with the filters under it.
+      if (h < 12) k.box(m, w, h, d, 0, 0, d / 2);
       else k.box(m, w, 2, d, 0, 0, d / 2).box(m, Math.min(12, w * 0.4), h - 2, Math.min(11, d * 0.6), 0, 2, Math.min(11, d * 0.6) / 2).box(m, w * 0.7, 2.4, d * 0.78, 0, 2, d * 0.39).box(m, w * 0.52, 2, d * 0.66, 0, 4.4, d * 0.33);
       k.box(dark, w - 3, 0.1, d - 3, 0, -0.05, d / 2);
       break;
     }
     case 'dishwasher': {
+      // A flush door with the controls along its top edge, out of sight, and a bar to pull it open.
       const m = option && lightness(color) < 80 ? metal() : flat(color, 0.35);
-      k.box(dark, w, 4, d - 3, 0, 0, (d - 3) / 2).box(m, w, h - 4, d - 1, 0, 4, (d - 1) / 2).box(m, w - 0.4, h - 4.4, 1.2, 0, 4.2, d - 0.6).rod(steel, 0.42, [-w / 2 + 3, h - 3.5, d + 1.2], [w / 2 - 3, h - 3.5, d + 1.2]);
+      k.box(dark, w - 1, 4, d - 3, 0, 0, (d - 3) / 2).box(m, w, h - 4, d, 0, 4, d / 2).box(dark, w - 0.6, 0.25, 0.1, 0, h - 4.5, d + 0.01);
+      bar(-w / 2 + 3, h - 7, w / 2 - 3, h - 7);
       break;
     }
     case 'washer': case 'dryer': {
