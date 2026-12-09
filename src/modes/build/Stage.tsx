@@ -8,7 +8,8 @@ import { clockAt } from '../../model/sun';
 import { EDITING } from '../../config';
 import type { RoomType } from '../../model/types';
 import { lastPose, savePose, useStore } from '../../store';
-import { World } from '../../world/World';
+import { World, type Step } from '../../world/World';
+import { Loading } from '../../components/Loading';
 import { Bar } from './Bar';
 import { Hands } from './hands';
 import { ListDrawer } from './ListDrawer';
@@ -24,6 +25,7 @@ export default function Stage() {
   const [rig, setRig] = useState<Rig | null>(null);
   const [failed, setFailed] = useState(false);
   const [open, setOpen] = useState(false);
+  const [steps, setSteps] = useState<Step[]>([]);
   const [problem, setProblem] = useState<string>();
   const [turned, setTurned] = useState<number>(useStore.getState().turn);
   const menu = useStore((s) => s.menu), sel = useStore((s) => s.sel), tool = useStore((s) => s.tool), mode = useStore((s) => s.mode), view = useStore((s) => s.view), goto = useStore((s) => s.goto), shared = useStore((s) => s.shared), list = useStore((s) => s.list);
@@ -35,7 +37,7 @@ export default function Stage() {
     let hands: Hands | undefined, world: World;
     try {
       world = new World(host.current!, {
-        room: (roomId) => useStore.setState({ roomId }), moved: savePose, view: () => hands?.viewed(), opened: () => setOpen(true),
+        room: (roomId) => useStore.setState({ roomId }), moved: savePose, view: () => hands?.viewed(), opened: () => setOpen(true), loading: setSteps,
         lit: (all) => { if (all !== useStore.getState().lightsOn) useStore.setState({ lightsOn: all }); },
         turned: (deg) => { setTurned(deg); const t = asTurn(deg); if (t !== useStore.getState().turn) useStore.getState().setTurn(t); },
       }, pose);
@@ -74,7 +76,7 @@ export default function Stage() {
   return (
     <main className={`world${build ? ' building' : ''}`} data-view={view}>
       <div className="world-view" ref={host} role="img" aria-label={view === 'walk' ? 'The house in 3D, from where you are standing' : 'The house from above, with the roof off'} />
-      {!open && !failed && <p className="loading" role="status">Opening the house…</p>}
+      {!open && !failed && <Loading steps={steps} />}
       {failed && <div className="no-world"><h2>3D isn't available here</h2><p>This browser or device has 3D graphics turned off. Try another browser, or turn on hardware acceleration in its settings. Your project is safe, and Buy still works.</p></div>}
       {rig && (
         <RigContext value={rig}>
@@ -188,7 +190,8 @@ function escape() {
   escAt = Date.now();
   const s = useStore.getState();
   if (s.dialogs.length) return;
-  if (s.list) useStore.setState({ list: false });
+  if (rigNow?.hands.tapeOut) rigNow.hands.tapeMeasure(false);
+  else if (s.list) useStore.setState({ list: false });
   else if (s.tool) rigNow?.hands.cancel();
   else if (s.sel) s.select(null);
   else if (s.menu && s.mode === 'build') useStore.setState({ menu: false });
@@ -210,7 +213,8 @@ function keyboard(rig: Rig) {
     if (e.metaKey || e.ctrlKey) return;
     const build = s.mode === 'build' && !s.shared, button = on.closest?.('button, a, summary, [role="button"]');
     // Esc while the pointer is held at the middle only gives it back. The next Esc goes on as usual.
-    if (e.code === 'Escape') { e.preventDefault(); if (!hands.locked && Date.now() - hands.freedAt > 400) escape(); return; }
+    // Where the browser keeps Esc for the app, in full screen, it gives the pointer back here instead.
+    if (e.code === 'Escape') { e.preventDefault(); if (hands.locked) hands.release(); else if (Date.now() - hands.freedAt > 400) escape(); return; }
     if (HELD.has(e.code)) {
       if (e.code === 'Space' && button) return;
       if (!/^(Key|Shift)/.test(e.code)) e.preventDefault();
@@ -246,6 +250,7 @@ function keyboard(rig: Rig) {
       case 'KeyF': if (!build) { useStore.setState({ framing: !s.framing }); return; } break;
       case 'KeyN': useStore.setState({ original: !s.original }); return;
       case 'KeyM': s.open({ kind: 'rooms' }); return;
+      case 'KeyK': hands.tapeMeasure(); return;
       case 'KeyO': s.setDoors(!s.doors); return;
       case 'KeyG': camera.lights?.(!s.lightsOn); return;
       case 'KeyH': s.setShade(!s.shade); return;

@@ -3,11 +3,11 @@ import { originalOf } from '../../data/defaultProject';
 import { SAMPLES } from '../../data/samples';
 import { newId } from '../../io/schema';
 import { CATEGORIES, categoryDef, categoryRank, fits, pickableAs, RAISED_BAR, WALL_AREA, type CategoryGroup } from '../../model/categories';
-import { blockedBy, canFlip, canTurn, flipThing, measures, measuresIn, movedTo, moveWall, nameOf, OPENING_NAMES, OPENING_SIZE, placeAt, placeOpening, placeWall, removeWall, faceMeasures, sizesOf, turnThing, type Measure } from '../../model/place';
+import { blockedBy, canFlip, canTurn, flipThing, measures, measuresIn, movedTo, moveWall, nameOf, OPENING_NAMES, OPENING_SIZE, placeAt, placeOpening, placeWall, removeWall, faceMeasures, roomMeasures, sizesOf, tape, type TapeEnd, turnThing, type Measure } from '../../model/place';
 import { CUT, gripAt, gripsOf, isStocked, stretch, toStock, type Grip } from '../../model/stock';
 import { categoryOfPiece, pieceById, usualFit } from '../../model/pieces';
 import { isOn } from '../../model/libraries';
-import { faces, isFlat, opensHow, wallLine } from '../../model/structure';
+import { faces, formatIn, isFlat, opensHow, wallLine } from '../../model/structure';
 import { layoutChoices } from '../../textures/pattern';
 import { alongOf, elevOf, family, middle, mountOf, shapeOf, thingSize } from '../../model/things';
 import type { Area, Cover, Opening, OpeningKind, Option, Project, Target, Thing } from '../../model/types';
@@ -50,17 +50,7 @@ const nextWay = (o: Opening) => {
   return WAYS[(at + 1) % WAYS.length];
 };
 
-/** Keys a browser keeps for itself, like Ctrl + W, unless the page has the whole screen. */
-const OURS = ['Escape', 'Tab', 'Space', ...'WASDERFGQBCVMTOHZYNXLP'.split('').map((k) => `Key${k}`), ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `Digit${n}`)];
-type Keyboard = { lock?: (codes: string[]) => Promise<void>; unlock?: () => void };
-/** Take the whole screen, and those keys with it where the browser allows that, or give it back. Only ever when you ask. */
-export async function fullScreen(on: boolean) {
-  const k = (navigator as Navigator & { keyboard?: Keyboard }).keyboard;
-  if (!on) { k?.unlock?.(); if (document.fullscreenElement) await document.exitFullscreen(); return; }
-  if (!document.fullscreenEnabled) return;
-  if (!document.fullscreenElement) await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
-  await k?.lock?.(OURS);
-}
+export { fullScreen } from '../../fullscreen';
 const optionOf = (t: Tool | null) => (t?.kind === 'thing' ? t.thing.category + t.thing.optionId : t?.kind === 'brush' ? t.category + t.optionId : t?.kind === 'opening' ? t.opening.kind : undefined);
 
 
@@ -130,8 +120,8 @@ export class Hands {
   /** Where clicks land while the pointer is held: the middle, or off it while a handle is being dragged. */
   private virtual = { x: 0, y: 0 };
   private middle() { const r = this.world.canvas.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
-  /** Any menu, list, dialog or picker that needs the pointer. */
-  private menusUp(s: ReturnType<typeof S>) { return s.dialogs.length > 0 || s.menu || s.list || !!s.patterns || !!s.sample; }
+  /** Any menu, list, dialog or picker that needs the pointer, and anything picked, whose menu comes up along the bottom. Something in hand keeps the pointer in the middle, to aim it. */
+  private menusUp(s: ReturnType<typeof S>) { return s.dialogs.length > 0 || s.menu || s.list || !!s.patterns || !!s.sample || (!!s.sel && !s.tool); }
   private noLock = false;
   private canLock(s = S()) { return !this.noLock && this.world.view === 'walk' && s.view === 'walk' && !this.menusUp(s) && matchMedia('(pointer: fine)').matches; }
   /** Give the pointer back, for a menu. */
@@ -182,7 +172,7 @@ export class Hands {
   }
 
   /** You moved, or looked somewhere else. */
-  viewed = () => { this.see(); if (this.locked && !this.presses.size && !S().tool) { const m = this.middle(); this.pointAt(m.x, m.y, false); } };
+  viewed = () => { if (this.taping?.from) this.stretchTape(); this.see(); if (this.locked && !this.presses.size && !S().tool) { const m = this.middle(); this.pointAt(m.x, m.y, false); } };
 
   /** Where the pointer is, looked at once a picture however often the mouse reports, since finding what is under it takes a while. */
   private pointing?: { x: number; y: number; ctrl: boolean };
@@ -197,6 +187,50 @@ export class Hands {
     if (h !== this.hover) { this.hover = h; this.remark(); }
   }
 
+  /* ---------- The tape measure ---------- */
+
+  /** The tape measure is out, and where its first end is. */
+  private taping?: { from?: TapeEnd };
+  /** What it measured, shown until the next measure or until it is put away. */
+  private taped: Measure[] = [];
+  get tapeOut() { return !!this.taping; }
+  /** Take the tape measure out, or put it away. */
+  tapeMeasure(on = !this.taping) {
+    this.taping = on ? {} : undefined; this.taped = [];
+    S().say(on ? 'Tape measure: click a wall and then the wall across from it, or the floor and then the ceiling, or any two spots. K or Esc puts it away.' : 'Tape measure put away.');
+    this.see();
+  }
+  /** Where a click lands, as an end of the tape. */
+  private endAt(x: number, y: number): TapeEnd | undefined {
+    const hit = this.world.at(x, y);
+    if (!hit) return undefined;
+    const t = hit.target, on = t?.kind === 'wall' || t?.kind === 'floor' || t?.kind === 'ceiling' ? t.kind : 'other';
+    return { x: hit.aim.x, y: hit.aim.y, z: hit.aim.z, on, face: on === 'wall' || on === 'other' ? hit.aim.face : undefined };
+  }
+  private tapeAt(x: number, y: number) {
+    const end = this.endAt(x, y), t = this.taping;
+    if (!end || !t) return;
+    if (!t.from) { t.from = end; this.taped = []; S().say('Now the other end.'); this.see(); return; }
+    const m = tape(t.from, end);
+    this.taped = [m]; t.from = undefined;
+    const how = m.from[0] === m.to[0] && m.from[1] === m.to[1] ? 'high' : m.from[2] === m.to[2] ? 'across' : 'apart';
+    S().say(`${formatIn(m.length)} ${how}, or ${Math.floor(m.length / 12)}' ${formatIn(m.length % 12)}. Click again to measure something else.`);
+    this.see();
+  }
+  /** While only one end is down, the tape runs to wherever you point. */
+  private stretching = false;
+  private stretchTape() {
+    if (this.stretching) return;
+    this.stretching = true;
+    requestAnimationFrame(() => {
+      this.stretching = false;
+      const from = this.taping?.from, m = this.aim ?? this.center(), end = from && this.endAt(m.x, m.y);
+      if (!from || !end) return;
+      this.taped = [tape(from, end)];
+      this.world.measure(this.taped);
+    });
+  }
+
   /** Work out what the tool would do where it is aimed, and show it. */
   see = () => {
     const s = S();
@@ -207,7 +241,7 @@ export class Hands {
     const t = s.tool, held = t?.kind === 'thing' && this.pending?.project.things.find((x) => x.id === t.thing.id);
     const q = this.pending?.project, o = t?.kind === 'opening' && this.pending?.on ? q?.openings.find((x) => x.id === t.opening.id) : undefined, wall = this.wallIn(t);
     const pulled = this.pulling && shown.things.find((x) => x.id === this.pulling);
-    this.world.measure(this.sizing ? this.allSizes(shown) : pulled ? sizesOf(shown, pulled, this.world.lookup, this.world.standing()) : held ? measures(q!, held, this.world.lookup) : o ? measuresIn(q!, { opening: o }) : wall ? measuresIn(q!, { wall }) : []);
+    this.world.measure(this.taping ? this.taped : this.sizing ? this.allSizes(shown) : pulled ? sizesOf(shown, pulled, this.world.lookup, this.world.standing()) : held ? measures(q!, held, this.world.lookup) : o ? measuresIn(q!, { opening: o }) : wall ? measuresIn(q!, { wall }) : []);
     this.world.grips(this.gripsOn(shown));
     this.problem(t && this.live ? this.pending?.problem : undefined);
   };
@@ -228,6 +262,8 @@ export class Hands {
     }
     if (at?.kind === 'opening') { const o = p.openings.find((x) => x.id === at.id); return o ? measuresIn(p, { opening: o }) : []; }
     if (at?.kind === 'wall') return faceMeasures(p, at.room, at.face);
+    // A floor or ceiling: every wall of the room along the floor, and how high the ceiling is at each corner.
+    if (at?.kind === 'floor' || at?.kind === 'ceiling') return roomMeasures(p, at.room);
     return [];
   }
 
@@ -609,6 +645,7 @@ export class Hands {
 
   /** Click in the open: pick something, set down what you hold, or use the brush. */
   private tap(x: number, y: number, e: { shiftKey: boolean; altKey: boolean; ctrlKey: boolean; touch: boolean }) {
+    if (this.taping) { this.tapeAt(x, y); return; }
     const s = S();
     // In the walk through a click picks a cabinet, or lets it go, and otherwise opens and shuts doors and works switches. With Ctrl it adds one, or takes it out.
     if (this.walkEdits && !s.tool) {
@@ -665,7 +702,7 @@ export class Hands {
     if (e.pointerType === 'mouse' && (s.menu || s.list || s.patterns)) useStore.setState({ menu: false, list: false, patterns: null });
     if (!this.locked) c.setPointerCapture(e.pointerId);
     const over = this.world.view === 'over', p: Press = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, moved: false, what: over ? (e.button === 2 ? 'orbit' : 'pan') : 'look' };
-    if ((this.live || (this.walkEdits && s.sel?.kind === 'wall')) && e.button === 0 && !this.presses.size) {
+    if ((this.live || (this.walkEdits && s.sel?.kind === 'wall')) && e.button === 0 && !this.presses.size && !this.taping) {
       const at = this.world.at(e.clientX, e.clientY)?.target, t = s.tool;
       p.target = at;
       // Take hold of what you are already holding, or of what is selected.
@@ -711,6 +748,7 @@ export class Hands {
     if (!p) {
       if (e.pointerType !== 'mouse') return;
       this.aim = { x: e.clientX, y: e.clientY };
+      if (this.taping?.from) this.stretchTape();
       if (this.sizing && !S().sel) this.remeasure();
       if (!this.live && !this.walkEdits) return;
       if (S().tool) { this.grip = { x: 0, y: 0, z: 0 }; this.see(); return; }

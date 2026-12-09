@@ -167,7 +167,7 @@ export interface Opening {
   /** How a window opens: half of it slides, or two panes swing out from its ends. */
   opens?: 'fixed' | 'slide' | 'pair';
   optionId?: string | null;
-  /** A wall paint on the door itself, over the color its product comes in. */
+  /** A wall paint on the door itself, over the color its product comes in. On an open doorway, the paint, paper or tile on its sides and top. */
   paintId?: string | null;
 }
 

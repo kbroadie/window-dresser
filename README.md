@@ -106,6 +106,8 @@ Changing any of them doesn't affect a project already saved in a browser.
 | Zoom | Scroll | RT, LT | |
 | Faster | Hold Shift | Click the left stick | Push the stick all the way |
 | Sizes of what is picked or under the mouse | Hold Shift | | |
+| Tape measure | K, then click two spots | | |
+| Full screen, or back | Alt + Enter | | Options |
 | Look | Click, then move the mouse | Right stick | Drag |
 | Doors, windows, switches and lamps | E, in Show | A, in Show | In Show, tap one |
 | Every light on or off | G | Options | Options |
@@ -115,7 +117,11 @@ Changing any of them doesn't affect a project already saved in a browser.
 
 Walking keeps your eyes at the same height the whole time, however far up or down you look, and goes straight through walls. Zooming in or out doesn't move you; it stays as it is until you zoom back. To see the house from above, use the view from above. Walking has three speeds: Minus and Equals change it, and so does **Options**. Options also has the field of view and eye height, which starts at 53 in.
 
-Walking with a mouse, click the view and the pointer stays at its middle, as a small dot: moving the mouse looks around, and a click, a right click or E works on whatever is at the dot. Whenever a menu, list or dialog comes up, the pointer comes back, and clicking the view takes it again. Esc gives the pointer back without shutting anything, for the room buttons in Show, and Esc again goes on as usual. From above, and on a phone or tablet, the pointer stays free. Every key is listed under **Options > Keys**.
+Walking with a mouse, click the view and the pointer stays at its middle, as a small dot: moving the mouse looks around, and a click, a right click or E works on whatever is at the dot. Whenever a menu, list or dialog comes up, or you pick something and its menu comes up along the bottom, the pointer comes back, and clicking the view takes it again. Esc gives the pointer back without shutting anything, for the room buttons in Show, and Esc again goes on as usual. From above, and on a phone or tablet, the pointer stays free.
+
+Holding Shift shows sizes: a thing's width, depth and height, a wall along the floor with the ceiling at its ends, or, over a floor or ceiling, every wall of the room and the ceiling height at each corner. For anything else there is the **tape measure**: press K and click two spots. Two walls that face each other are measured straight across from the first spot. A floor or ceiling and anything but a wall, such as the floor and the ceiling or the top of a table and the ceiling, are measured straight up. Anything else is measured from spot to spot. The line and its length stay up until the next measure, and K or Esc puts the tape away.
+
+While the house opens, it lists what it is doing: the graphics card, the walls, rooms, doors and windows it built, the things it placed, the pictures for finishes as they come in, the materials being readied, the light being worked out, and the first picture. Every key is listed under **Options > Keys**.
 
 While Shift is held, what is picked shows how wide, deep and tall it is, and how high it is off the floor when it is off it; with nothing picked, whatever is under the mouse does, and it follows the mouse. A picked or pointed-at side of a wall shows how long it is along the floor, corner to corner, and how high the ceiling is at each end, and a door or window shows its size and where it is in its wall.
 
@@ -133,7 +139,7 @@ Click a cabinet, cupboard, appliance, fixture or shelf in the walk through to pi
 
 Esc shuts what is open first, then puts down what you are holding, then lets go of what is picked, and only then brings up Options.
 
-The app never goes to full screen by itself, and never leaves it by itself. Turn it on and off in **Options**. While it is on, Chrome and Edge let the page have Ctrl + W and Esc, so hold Esc to leave from the keyboard.
+The app never goes to full screen by itself, and never leaves it by itself. Turn it on and off with Alt + Enter, or in **Options**. While it is on, Chrome and Edge let the page have Ctrl + W and Esc, so Esc gives the pointer back and opens Options without leaving full screen. Hold Esc to leave from the keyboard.
 
 Without a mouse, the arrow keys move and turn in Show, and Page Up and Page Down look up and down.
 
@@ -218,7 +224,7 @@ The keys follow those games' published control lists. They don't publish everyth
 
 They are under **Doors & windows** in the bar along the bottom.
 
-- **Add** a door, sliding door, closet door, window, open doorway or wall, then point at where it goes.
+- **Add** a door, sliding door, closet door, window, open doorway or wall, then point at where it goes. The sides and top of an open doorway take wall paint, wallpaper or wall tile of their own: right click inside it, or pick it.
 - **Slide a wall**: click it, then the arrows button. The rooms on both sides change size, and whatever stands against the wall goes with it.
 - **Take out a wall** with the red button next to it.
 

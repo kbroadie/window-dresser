@@ -1,4 +1,6 @@
 import { closestCenter, DndContext, DragOverlay, MouseSensor, pointerWithin, TouchSensor, useSensor, useSensors, type CollisionDetection, type DragEndEvent } from '@dnd-kit/core';
+import { fullScreen } from './fullscreen';
+import { Loading } from './components/Loading';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { FundsBar } from './components/FundsBar';
 import { RoomPanel } from './components/HouseMap';
@@ -105,8 +107,11 @@ export function App() {
       e.preventDefault();
       if (k === 'y' || e.shiftKey) s.redo(); else s.undo();
     };
+    // Alt + Enter goes in and out of full screen, anywhere in the app.
+    const whole = (e: KeyboardEvent) => { if (e.altKey && e.code === 'Enter' && !e.repeat && document.fullscreenEnabled) { e.preventDefault(); e.stopPropagation(); void fullScreen(!document.fullscreenElement); } };
+    addEventListener('keydown', whole, true);
     addEventListener('keydown', key);
-    return () => removeEventListener('keydown', key);
+    return () => { removeEventListener('keydown', key); removeEventListener('keydown', whole, true); };
   }, []);
 
   useEffect(() => {
@@ -132,7 +137,7 @@ export function App() {
     return () => removeEventListener('keydown', key);
   }, []);
 
-  if (!ready) return <p className="loading">Opening your project…</p>;
+  if (!ready) return <Loading title="Opening your project…" steps={[{ text: 'Reading your project from this device', done: false }]} />;
   const dragged = catalog.find((o) => o.id === dragId);
 
   return (
@@ -144,7 +149,7 @@ export function App() {
     >
       <div className={`app${dragId ? ' is-dragging' : ''}`}>
         {saveError && <p className="save-error" role="alert">{saveError}</p>}
-        {mode === 'buy' ? <BuyMode /> : mode === 'rooms' ? <Suspense fallback={<main className="world"><p className="loading">Opening the house…</p></main>}><Rooms /></Suspense> : mode === 'docs' ? <Suspense fallback={<p className="loading">Drawing the sheets…</p>}><Docs /></Suspense> : <Suspense fallback={<main className="world"><p className="loading">Opening the house…</p></main>}><Stage /></Suspense>}
+        {mode === 'buy' ? <BuyMode /> : mode === 'rooms' ? <Suspense fallback={<main className="world"><Loading steps={[{ text: 'Loading the 3D view', done: false }]} /></main>}><Rooms /></Suspense> : mode === 'docs' ? <Suspense fallback={<p className="loading">Drawing the sheets…</p>}><Docs /></Suspense> : <Suspense fallback={<main className="world"><Loading steps={[{ text: 'Loading the 3D view', done: false }]} /></main>}><Stage /></Suspense>}
         {mode !== 'build' && mode !== 'showroom' && mode !== 'rooms' && <IconButton className="hud menu-button" size={22} icon="menu" label="Options (Esc)" onClick={() => open({ kind: 'options' })} />}
         {mode === 'buy' && <FundsBar />}
       </div>

@@ -13,10 +13,13 @@ export type Shading = 'wall' | 'floor' | 'ceiling' | 'plain' | 'roof';
 const JOINT = 0.16;
 
 const pictures = new Map<string, Promise<HTMLImageElement>>();
+/** How many pictures for finishes have been asked for, and how many have come in or failed, for the loading screen. */
+export const pictured = { asked: 0, done: 0 };
 function picture(src: string): Promise<HTMLImageElement> {
   let p = pictures.get(src);
   if (!p) {
-    p = new Promise((ok, no) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => ok(i); i.onerror = (e) => { pictures.delete(src); no(e); }; i.src = src; });
+    pictured.asked++;
+    p = new Promise((ok, no) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => { pictured.done++; ok(i); }; i.onerror = (e) => { pictured.done++; pictures.delete(src); no(e); }; i.src = src; });
     pictures.set(src, p);
   }
   return p;

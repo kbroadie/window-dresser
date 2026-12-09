@@ -12,7 +12,8 @@ import { roomOf, shapeOf, thingSize } from '../../model/things';
 import type { Option, Project, Target } from '../../model/types';
 import { clockAt } from '../../model/sun';
 import { useStore } from '../../store';
-import { World } from '../../world/World';
+import { World, type Step } from '../../world/World';
+import { Loading } from '../../components/Loading';
 import { kindOf } from './kinds';
 import { SampleSheet } from './SampleSheet';
 import './rooms.css';
@@ -81,6 +82,7 @@ export default function Rooms() {
   const host = useRef<HTMLDivElement>(null);
   const [world, setWorld] = useState<World | null>(null);
   const [open, setOpen] = useState(false);
+  const [steps, setSteps] = useState<Step[]>([]);
   const [failed, setFailed] = useState(false);
   const project = useStore((s) => s.project), textures = useStore((s) => s.textures), roomId = useStore((s) => s.roomId), sun = useStore((s) => s.sun), shade = useStore((s) => s.shade);
   const rooms = useMemo(() => project.rooms.filter((r) => r.shape.length && r.id !== OUTSIDE), [project.rooms]);
@@ -102,7 +104,7 @@ export default function Rooms() {
   useEffect(() => {
     let w: World;
     try {
-      w = new World(host.current!, { room: () => {}, moved: () => {}, view: () => {}, opened: () => setOpen(true), turned: () => {} });
+      w = new World(host.current!, { room: () => {}, moved: () => {}, view: () => {}, opened: () => setOpen(true), turned: () => {}, loading: setSteps });
     } catch (e) { console.error(e); setFailed(true); return; }
     const s = useStore.getState();
     w.setDoors(false); w.setBody(s.eye, s.field); w.setLight(s.sun, s.shade);
@@ -211,7 +213,7 @@ export default function Rooms() {
   return (
     <main className="rooms" ref={main} data-sheet={sel ? sheet : 'none'}>
       <div className="rooms-view" ref={host} role="img" aria-label={`${room?.name ?? 'A room'}, from above, with the ceiling off`} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onContextMenu={(e) => e.preventDefault()} />
-      {!open && !failed && <p className="loading" role="status">Opening the house…</p>}
+      {!open && !failed && <Loading steps={steps} />}
       {failed && <div className="no-world"><h2>3D isn't available here</h2><p>This browser has 3D graphics turned off. Try another browser, or turn on hardware acceleration in its settings.</p></div>}
 
       <header className="rooms-top">

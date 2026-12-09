@@ -12,7 +12,7 @@ import { EYE, FIELD, SENSITIVITY } from '../model/legs';
 import { moonAt, phaseName, phasePath } from '../model/moon';
 import { daylight, moment, readClock, sayTime, writeClock } from '../model/sun';
 import type { Option, Project } from '../model/types';
-import { fullScreen } from '../modes/build/hands';
+import { fullScreen } from '../fullscreen';
 import { camera } from './Looks';
 import { KINDS, kindOf } from '../modes/rooms/kinds';
 import { entriesIn, LIBRARIES, type Library } from '../model/libraries';
@@ -164,11 +164,11 @@ function DisplayTab({ threeD }: { threeD: boolean }) {
 
 const MOVES: [string, string][] = [
   ['Click', 'Hold the pointer at the middle, then move the mouse to look around'], ['W A S D', 'Walk, at eye height'], ['Scroll', 'Zoom in or out'], ['Shift', 'Hold to go faster and see sizes'], ['Minus, Equals', 'Slower, faster'], ['Page Up, Down', 'Look up, down'],
-  ['E', 'Open a door or window, press a switch, or turn a lamp on or off, at the middle'], ['Middle click', 'Roof off, or back inside'], ['Esc', 'Give the pointer back, shut what is open, then Options'],
+  ['E', 'Open a door or window, press a switch, or turn a lamp on or off, at the middle'], ['Middle click', 'Roof off, or back inside'], ['K', 'Tape measure: two walls, the floor and the ceiling, or any two spots'], ['Esc', 'Give the pointer back, shut what is open, then Options'],
   ['Right click', 'Finishes, swap it, or add a cabinet'], ['Click a cabinet', 'Pick it, drag it or its handles, or Delete it'], ['Ctrl + click', 'Pick more than one, to move together'], ['Ctrl + Z, Ctrl + Y', 'Undo, redo'],
 ];
 const SWITCHES: [string, string][] = [
-  ['M', 'Rooms'], ['N', 'As it is now, or the remodel'], ['F', 'Framing'], ['O', 'Doors open'], ['G', 'Every light on or off'], ['H', 'Shading'], ['T', 'Time'], ...(EDITING ? [['V', 'Build or Show'], ['B', 'Buy, and back again']] as [string, string][] : []),
+  ['M', 'Rooms'], ['Alt + Enter', 'Full screen, or back'], ['N', 'As it is now, or the remodel'], ['F', 'Framing'], ['O', 'Doors open'], ['G', 'Every light on or off'], ['H', 'Shading'], ['T', 'Time'], ...(EDITING ? [['V', 'Build or Show'], ['B', 'Buy, and back again']] as [string, string][] : []),
 ];
 const BUILDS: [string, string][] = [
   ['E', 'Pick up or set down, under the mouse'], ['Click', 'Pick it, or set down what you hold'], ['Right click', 'Let go, or finishes for what is there'], ['Scroll', 'Push what you hold away or closer, or else zoom'], ['Shift + scroll', 'Turn what you hold'],

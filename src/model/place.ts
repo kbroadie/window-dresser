@@ -500,3 +500,22 @@ function measureFace(h: House, f: Face, seen: Set<string>): Measure[] {
   }
   return out;
 }
+
+/** One end of a tape measure: where it is, and on what. */
+export interface TapeEnd { x: number; y: number; z: number; on?: 'wall' | 'floor' | 'ceiling' | 'other'; face?: Face }
+
+/**
+ * A tape measure between two spots. Two walls that face each other are measured straight across from the first spot, a floor or ceiling and anything but a wall
+ * straight up or down from it, and anything else from one spot to the other.
+ */
+export function tape(a: TapeEnd, b: TapeEnd): Measure {
+  const from: [number, number, number] = [a.x, a.y, a.z];
+  if (a.face && b.face && isFlat(a.face.wall) === isFlat(b.face.wall)) {
+    const flat = isFlat(a.face.wall), across = flat ? b.y - a.y : b.x - a.x;
+    return { from, to: flat ? [a.x, b.y, a.z] : [b.x, a.y, a.z], length: Math.abs(across) };
+  }
+  // A floor or ceiling and anything but a wall, such as the top of a table, is measured straight up or down.
+  const level = (e: TapeEnd) => e.on === 'floor' || e.on === 'ceiling';
+  if ((level(a) || level(b)) && a.on !== 'wall' && b.on !== 'wall' && Math.abs(b.z - a.z) > 0.5) return { from, to: [a.x, a.y, b.z], length: Math.abs(b.z - a.z) };
+  return { from, to: [b.x, b.y, b.z], length: Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) };
+}

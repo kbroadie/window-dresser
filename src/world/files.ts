@@ -93,6 +93,9 @@ export class Files {
     return out;
   }
 
+  /** How many models have been asked for, and how many have come in or failed. */
+  count() { let done = 0; for (const r of this.all.values()) if (r.scene || r.failed) done++; return { asked: this.all.size, done }; }
+
   private read(url: string, textures: Textures) {
     const entry: Read = {};
     this.all.set(url, entry);

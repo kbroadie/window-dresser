@@ -422,7 +422,15 @@ export class HouseView {
       if (o.sill > 0) quad(pos, uv, [[-hw, o.sill, z0], [-hw, o.sill, z1], [hw, o.sill, z1], [hw, o.sill, z0]], z4);
       k.add(m, geometry(pos, uv));
     };
-    if (w.id === 'front' || over) { line4(mats.product(NOW_FRAME, {}), -deep / 2, z); line4(mats.product(NOW_FRAME_OUT, {}), z, deep / 2 - (over ? SET_BACK : 0)); } else line4(reveal, -deep / 2, deep / 2);
+    // An open doorway can have its own finish on its sides and top, laid in inches like a wall's.
+    const lined = o.kind === 'cased' ? lookup(o.paintId) : undefined;
+    if (lined) {
+      const pos: number[] = [], uv: number[] = [], z0 = -deep / 2, z1 = deep / 2, rise = top1 - top0;
+      quad(pos, uv, [[-hw, o.sill, z1], [-hw, o.sill, z0], [-hw, top0, z0], [-hw, top0, z1]], [[z1, o.sill], [z0, o.sill], [z0, top0], [z1, top0]]);
+      quad(pos, uv, [[hw, o.sill, z0], [hw, o.sill, z1], [hw, top1, z1], [hw, top1, z0]], [[z0, o.sill], [z1, o.sill], [z1, top1], [z0, top1]]);
+      quad(pos, uv, [[-hw, top0, z1], [-hw, top0, z0], [hw, top0 + rise, z0], [hw, top0 + rise, z1]], [[-hw, z1], [-hw, z0], [hw, z0], [hw, z1]]);
+      k.add(mats.product(lined, textures, {}, undefined, 'wall'), geometry(pos, uv));
+    } else if (w.id === 'front' || over) { line4(mats.product(NOW_FRAME, {}), -deep / 2, z); line4(mats.product(NOW_FRAME_OUT, {}), z, deep / 2 - (over ? SET_BACK : 0)); } else line4(reveal, -deep / 2, deep / 2);
     if (!outer && way && o.kind !== 'garage' && o.kind !== 'cased' || (outer && o.kind === 'door')) for (const s of outer ? [w.id === 'back' ? 1 : -1] : [-1, 1]) {
       // Casing around the doorway.
       const c = 1.5, z = s * (w.t / 2 + 0.3), head = o.sill + tall;

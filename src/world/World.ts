@@ -21,7 +21,7 @@ import { lightAt, moonlight, Sky, skyAt } from './light';
 import { room, made } from './shade';
 import { discard, type Hole } from './kit';
 import { Marks, type Mark } from './marks';
-import { Materials } from './materials';
+import { Materials, pictured } from './materials';
 import { Files, letIn } from './files';
 import { buildThing, showGrounding, type Well } from './models';
 
@@ -42,7 +42,12 @@ export interface WorldEvents {
   turned: (deg: number) => void;
   /** Whether every lamp in the house is on. */
   lit?: (all: boolean) => void;
+  /** Until the first picture is up, what has been done and what is being done, one step a line. */
+  loading?: (steps: Step[]) => void;
 }
+
+/** A step of opening the house, for the loading screen. */
+export interface Step { text: string; done: boolean }
 
 const TAU = Math.PI * 2;
 /** Lamps come on when there is less light than this outside, in thousands of lux. */
@@ -1007,6 +1012,7 @@ export class World {
   private tick = (now: number) => {
     if (this.stopped) return;
     this.frame = requestAnimationFrame(this.tick);
+    if (!this.drawn) this.report();
     const took = (now - this.last) / 1000, dt = Math.min(0.05, took);
     this.last = now;
     const moved = this.step(dt), flying = !!this.fly;
@@ -1069,6 +1075,26 @@ export class World {
     const first = due.find((l) => l instanceof THREE.PointLight && l.shadow.camera.position.distanceToSquared(l.position) > 0.25) ?? due[0], held = due.filter((l) => l !== first);
     for (const l of held) l.shadow.needsUpdate = false;
     return held;
+  }
+
+  private told = '';
+  private gpu?: string;
+  /** Say what opening the house has got to, while there is still nothing to see. */
+  private report() {
+    const p = this.project, r = this.renderer, gl = r.getContext(), models = this.files.count(), shading = this.waiting || this.made !== made.count;
+    if (this.gpu === undefined) { const x = gl.getExtension('WEBGL_debug_renderer_info'); this.gpu = String((x && gl.getParameter(x.UNMASKED_RENDERER_WEBGL)) || gl.getParameter(gl.RENDERER) || 'the graphics card').replace(/^ANGLE \((.*)\)$/, '$1').split(', ').find((_, i, all) => i === Math.min(1, all.length - 1))!.replace(/\s*\(0x[0-9a-f]+\).*$/i, '').replace(/\s+(Direct3D|vs_|ps_).*$/, ''); }
+    const steps: Step[] = [
+      { text: `Graphics: ${this.gpu}, at ${this.canvas.width} by ${this.canvas.height} pixels`, done: true },
+      p ? { text: `Built ${p.walls.length} walls around ${p.rooms.filter((q) => q.shape.length).length} rooms, with ${p.openings.length} doors and windows`, done: true } : { text: 'Building the walls, floors and roof', done: false },
+    ];
+    if (p) steps.push({ text: `Placed ${p.things.length} things`, done: true });
+    if (pictured.asked) steps.push({ text: `Pictures for finishes: ${pictured.done} of ${pictured.asked}`, done: pictured.done >= pictured.asked });
+    if (models.asked) steps.push({ text: `Your own models: ${models.done} of ${models.asked}`, done: models.done >= models.asked });
+    if (p) steps.push({ text: shading ? `Getting materials ready for the graphics card, ${r.info.programs?.length ?? 0} so far` : `Got ${r.info.programs?.length ?? 0} materials ready for the graphics card`, done: !shading });
+    if (p && this.lit.shade) steps.push({ text: this.inside.busy || !this.inside.plan ? 'Working out how the light bounces around each room' : 'Worked out how the light bounces around each room', done: !this.inside.busy && !!this.inside.plan });
+    if (p) steps.push({ text: 'Taking the first picture', done: false });
+    const key = JSON.stringify(steps);
+    if (key !== this.told) { this.told = key; this.on.loading?.(steps); }
   }
 
   private tag() {

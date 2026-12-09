@@ -12,6 +12,8 @@ export type Scope = 'one' | 'room' | 'house';
 
 const OPENING_CATEGORY: Record<OpeningKind, string | null> = { door: 'Interior door', closet: 'Closet door', window: 'Window', slider: 'Window', cased: null, garage: null };
 export const openingCategory = (o: Opening) => OPENING_CATEGORY[o.kind];
+/** What can go on the sides and top of an open doorway, kept as its `paintId`. */
+const REVEAL = ['Wall paint', 'Accent wallpaper', 'Wall tile'];
 
 export function openingRooms(h: House, o: Opening): string[] {
   const w = h.walls.find((x) => x.id === o.wall);
@@ -29,7 +31,12 @@ export function categoriesFor(p: Project, t: Target): string[] {
     case 'floor': return ['Floor'];
     case 'ceiling': return ['Ceiling', 'Wall paint', 'Accent wallpaper'];
     case 'wall': return ['Wall paint', 'Accent wallpaper', 'Wainscoting', 'Wall tile', 'Backsplash', 'Baseboard & trim'];
-    case 'opening': { const o = p.openings.find((x) => x.id === t.id), c = o && openingCategory(o); return c ? (o.kind === 'window' ? [c] : [c, 'Wall paint']) : []; }
+    case 'opening': {
+      const o = p.openings.find((x) => x.id === t.id), c = o && openingCategory(o);
+      // The sides and top of an open doorway take paint or paper, like a wall.
+      if (o?.kind === 'cased') return REVEAL;
+      return c ? (o.kind === 'window' ? [c] : [c, 'Wall paint']) : [];
+    }
     case 'thing': {
       const x = p.things.find((q) => q.id === t.id);
       if (!x) return [];
@@ -49,7 +56,7 @@ const onTop = (kind: string, x?: Thing) => kind === 'top' || (kind === 'surface'
 export function chosenOn(p: Project, t: Target, category: string): string | null {
   const kind = categoryDef(category).kind;
   if (t.kind === 'thing') { const x = p.things.find((q) => q.id === t.id); return (onTop(kind, x) ? x?.topId : x?.optionId) ?? null; }
-  if (t.kind === 'opening') { const o = p.openings.find((x) => x.id === t.id); return (category === 'Wall paint' ? o?.paintId : o?.optionId) ?? null; }
+  if (t.kind === 'opening') { const o = p.openings.find((x) => x.id === t.id); return (category === 'Wall paint' || (o?.kind === 'cased' && REVEAL.includes(category)) ? o?.paintId : o?.optionId) ?? null; }
   const room = p.rooms.find((r) => r.id === t.room);
   if (!room) return null;
   if (kind === 'trim') return room.trimId ?? null;
@@ -77,7 +84,9 @@ export function affected(p: Project, t: Target, scope: Scope, category?: string)
       const o = p.openings.find((x) => x.id === t.id);
       if (!o) return [];
       const mine = openingRooms(p, o);
-      return p.openings.filter((x) => openingCategory(x) && openingCategory(x) === openingCategory(o) && (scope === 'house' || openingRooms(p, x).some((r) => r !== OUTSIDE && mine.includes(r)) || x.id === o.id)).map((x) => ({ kind: 'opening', id: x.id }));
+      // An open doorway goes with the other open doorways, and a door with the other doors like it.
+      const alike = (x: Opening) => (o.kind === 'cased' ? x.kind === 'cased' : !!openingCategory(x) && openingCategory(x) === openingCategory(o));
+      return p.openings.filter((x) => alike(x) && (scope === 'house' || openingRooms(p, x).some((r) => r !== OUTSIDE && mine.includes(r)) || x.id === o.id)).map((x) => ({ kind: 'opening', id: x.id }));
     }
     case 'thing': {
       const x = p.things.find((q) => q.id === t.id), lookup = makeLookup(p.catalog);
@@ -115,7 +124,7 @@ export function put(p: Project, t: Target, scope: Scope, category: string, optio
   }
   if (t.kind === 'opening') {
     const ids = new Set(all.map((x) => (x as { id: string }).id));
-    return { ...p, openings: p.openings.map((o) => (ids.has(o.id) ? (category === 'Wall paint' ? { ...o, paintId: optionId } : { ...o, optionId }) : o)) };
+    return { ...p, openings: p.openings.map((o) => (ids.has(o.id) ? (category === 'Wall paint' || o.kind === 'cased' ? { ...o, paintId: optionId } : { ...o, optionId }) : o)) };
   }
   if (kind === 'trim') {
     const ids = new Set(all.map((x) => (x as { room: string }).room));
