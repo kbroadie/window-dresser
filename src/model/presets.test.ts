@@ -50,7 +50,7 @@ describe('whole-house presets', () => {
     expect(fitIssues(project, project.things, lookup)).toEqual([]);
     // Every piece stands in a room of the house.
     for (const t of project.things.filter(isFurnishing)) expect(roomAt(project.rooms.filter((r) => !r.sky), t.x, t.y), t.id).toBeDefined();
-    expect(project.things.filter((t) => t.category === 'Bookcase')).toHaveLength(7);
+    expect(project.things.filter((t) => t.category === 'Bookcase')).toHaveLength(4);
   });
 
   it('lights rooms from what the light falls on, warm where people rest, with no ceiling lights in the bedrooms and no checkerboard floors', () => {
@@ -58,13 +58,16 @@ describe('whole-house presets', () => {
     for (const id of ['primary-bedroom-light', 'bedroom-2-light', 'bedroom-3-light']) expect(lookup(project.things.find((t) => t.id === id)!.optionId)?.isNone, id).toBe(true);
     const lit = project.things.filter((t) => ['Strip light', 'Picture light', 'Uplight'].includes(t.category));
     expect(lit.length).toBeGreaterThanOrEqual(14);
-    for (const t of [...lit, ...project.things.filter((x) => ['Floor lamp', 'Table lamp'].includes(x.category))]) {
+    // The cove in the hall bath is colored light, for the sky.
+    for (const t of [...lit, ...project.things.filter((x) => ['Floor lamp', 'Table lamp'].includes(x.category))].filter((x) => lookup(x.optionId)?.form !== 'cove')) {
       const k = lookup(t.optionId)!.kelvin!;
       expect(k, t.id).toBeGreaterThanOrEqual(2700);
       expect(k, t.id).toBeLessThanOrEqual(3000);
     }
     for (const r of Object.values(look.rooms)) expect(lookup(r.cover.floor.optionId)?.gen?.kind).not.toBe('checker');
-    expect(project.things.find((t) => t.id === 'coffee-cabinet')!.piece).toBe('wall-glass');
+    // No marble anywhere.
+    const used = [...Object.values(look.rooms).flatMap((r) => Object.values(r.cover).flatMap((c) => [c.optionId, c.altOptionId])), ...project.things.flatMap((t) => [t.optionId, t.topId])];
+    for (const id of used) expect(lookup(id)?.gen?.kind, id ?? '').not.toBe('marble');
     expect(project.things.find((t) => t.id === 'hall-surround')!.topId).toBe(look.things['hall-surround'].topId);
   });
 

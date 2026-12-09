@@ -60,7 +60,7 @@ export const draftSchema = z.object({
     kind: z.enum(GENS), colors: z.array(z.string()).min(1).max(8).transform((c) => c.map((x) => toHsl(x))),
     widthIn: pos.min(0.5).max(240), featureIn: pos.min(0.1).max(240), seed: z.number().finite(),
   }).optional().catch(undefined),
-  look: lookSchema, form: text, bedding: z.string().max(60).transform((c) => toHsl(c)).optional(), kelvin: z.number().min(1500).max(7000).optional(), sample: bool,
+  look: lookSchema, form: text, bedding: z.string().max(60).transform((c) => toHsl(c)).optional(), kelvin: z.number().min(1500).max(7000).optional(), crown: z.number().min(1).max(12).optional(), sample: bool,
   scaleVerified: bool, checker: bool, isNone: bool, needsDetails: bool,
   status: z.enum(['considering', 'chosen', 'ordered', 'installed']).optional().catch(undefined),
   tags: list, setIds: list,
@@ -180,7 +180,7 @@ export function parseProject(raw: unknown): Project {
       id, name: z.string().max(80), savedAt: z.string().max(40),
       look: z.object({
         rooms: z.record(id, z.object({ cover: z.record(z.string(), coverSchema), trimId: id.optional() })),
-        things: z.record(id, z.object({ optionId: id.nullable(), topId: id.optional(), piece: z.string().max(40).optional() })),
+        things: z.record(id, z.object({ optionId: id.nullable(), topId: id.optional(), piece: z.string().max(40).optional() })), kitchen: z.array(thingSchema).max(200).optional(),
         doors: z.record(id, z.object({ optionId: id.nullable(), paintId: id.nullable().optional() })),
         furnish: z.array(thingSchema).max(400),
       }),

@@ -1,5 +1,5 @@
 import { makeLookup } from '../model/budget';
-import { categoryDef, WALL_AREA } from '../model/categories';
+import { categoryDef, RAISED_BAR, WALL_AREA } from '../model/categories';
 import { lookOf } from '../model/presets';
 import { faces } from '../model/structure';
 import { shapeOf } from '../model/things';
@@ -26,6 +26,8 @@ interface Spec {
   tops?: Record<string, string>;
   pieces?: Record<string, string>;
   furnish: Thing[];
+  /** The kitchen built again, in place of the one there. */
+  kitchen?: Thing[];
 }
 
 /** Put a spec on what the house has. Parts it says nothing about keep what the house has. */
@@ -60,11 +62,14 @@ function built(p: Project, spec: Spec): HouseLook {
     if (o.kind === 'closet') look.doors[o.id] = { optionId: spec.doors.closet };
   }
   look.furnish = spec.furnish;
+  if (spec.kitchen) look.kitchen = spec.kitchen;
   return look;
 }
 
 /** A sample by its kind and name. */
 const S = (category: string, name: string) => sampleId(category, name);
+/** Colonial baseboard with crown molding to match, in a color. */
+const TRIM = (color: string) => S('Baseboard & trim', `Colonial baseboard, 7-1/4 in., and 5 in. crown, ${color}`);
 
 /** Sizes of the pieces placed here, so they can be set down by their middle. */
 const SIZES: Record<string, { w: number; d: number; h: number }> = {};
@@ -84,86 +89,96 @@ function piece(id: string, category: string, name: string, x: number, y: number,
 }
 
 sizes([
-  ['Bookcase', 'Dark walnut library bookcase, 84 in.', 36, 14, 84], ['Bookcase', 'Dark walnut record shelf, 48 in.', 48, 16, 36],
+  ['Bookcase', 'Dark walnut library bookcase, 84 in.', 32, 12, 84],
   ['Rug', 'Oxblood Persian rug, 9 x 6 ft', 108, 72, 0.5], ['Rug', 'Oxblood Persian rug, 8 x 5 ft', 96, 60, 0.5], ['Rug', 'Navy Persian rug, 8 x 5 ft', 96, 60, 0.5],
   ['Rug', 'Green Persian rug, 8 x 5 ft', 96, 60, 0.5], ['Rug', 'Blush Persian rug, 6 x 4 ft', 72, 48, 0.5], ['Rug', 'Rust Persian runner, 8 x 2.5 ft', 96, 30, 0.5],
-  ['Coffee table', 'Dark walnut trunk coffee table', 48, 26, 18], ['Coffee table', 'Dark walnut drum side table', 20, 20, 24], ['Sofa', 'Chesterfield sofa, oxblood leather', 88, 38, 30],
-  ['Armchair', 'Leather club chair, cognac', 33, 35, 31], ['Armchair', 'Velvet wingback chair, forest green', 31, 34, 42], ['Armchair', 'Velvet wingback chair, oxblood', 31, 34, 42],
+  ['Coffee table', 'Dark walnut coffee table, 44 in.', 44, 22, 16], ['Coffee table', 'Dark walnut round side table', 16, 16, 22], ['Sofa', 'Leather camelback sofa, oxblood', 78, 33, 31],
+  ['Armchair', 'Leather club chair, cognac', 28, 30, 30], ['Armchair', 'Velvet wingback chair, forest green', 27, 29, 40], ['Armchair', 'Velvet wingback chair, oxblood', 27, 29, 40],
   ['Floor lamp', 'Aged brass floor lamp', 15, 15, 62], ['Table lamp', 'Aged brass column lamp', 12, 12, 24], ['Table lamp', 'Brass desk lamp', 10, 10, 18], ['Table lamp', 'Crystal table lamp', 11, 11, 20],
   ['Plant', 'Fiddle leaf fig', 26, 26, 72], ['Plant', 'Tall leafy plant', 28, 28, 66], ['Hanging plant', 'Hanging Boston fern', 18, 18, 34], ['Hanging plant', 'Hanging pothos', 14, 14, 40],
   ['Curtains', 'Velvet curtains, forest green', 84, 4, 90], ['Curtains', 'Velvet curtains, oxblood', 84, 4, 90], ['Curtains', 'Velvet curtains, ink navy', 84, 4, 90], ['Curtains', 'Velvet curtains, blush', 84, 4, 90],
   ['Wall art', 'Landscape oil painting, 40 x 28 in.', 40, 1.5, 28], ['Wall art', 'Portrait oil painting, 24 x 30 in.', 24, 1.5, 30], ['Wall art', 'Botanical print, 14 x 18 in.', 14, 1.2, 18],
-  ['Dresser', 'Dark walnut hall chest', 40, 15, 32], ['Dresser', 'Dark walnut sideboard', 60, 18, 34], ['Dresser', 'Dark walnut media console, 60 in.', 60, 18, 24], ['Dresser', 'Dark walnut record console, 60 in.', 60, 18, 26],
-  ['Dresser', 'Ivory closet island, 48 x 22 in.', 48, 22, 36], ['Desk', 'Ivory dressing table, 42 in.', 42, 20, 30],
-  ['Dining table', 'Dark walnut dining table, 60 x 36 in.', 60, 36, 30], ['Chair', 'Dark walnut dining chair', 19, 20, 36],
-  ['Bed', 'Dark walnut panel bed, queen, oxblood bedding', 64, 86, 50], ['Nightstand', 'Dark walnut nightstand', 20, 16, 26], ['Desk', 'Dark walnut library desk, 54 in.', 54, 26, 30],
-  ['TV', 'Picture-frame 55 in. TV', 49, 2, 28.5], ['Speaker', 'Walnut floor-standing speaker', 10, 13, 40], ['Decor', 'Walnut turntable', 17, 14, 5],
-  ['Decor', 'Decanter and bottles on a brass tray', 12, 12, 13], ['Decor', 'Coupe glasses on a brass tray', 12, 12, 5],
-  ['Ottoman', 'Tufted leather ottoman, cognac', 24, 18, 16], ['Ottoman', 'Blush velvet tufted stool, round', 17, 17, 18], ['Bar cart', 'Aged brass bar cart', 30, 17, 32],
+  ['Dresser', 'Dark walnut console table', 44, 13, 30], ['Dresser', 'Dark walnut sideboard', 56, 16, 32], ['Dresser', 'Dark walnut record console, 56 in.', 56, 15, 24],
+  ['Dresser', 'Dark walnut tall chest of drawers', 34, 17, 50], ['Dresser', 'Ivory closet island, 42 x 20 in.', 42, 20, 36], ['Desk', 'Ivory dressing table, 38 in.', 38, 18, 30],
+  ['Dining table', 'Dark walnut dining table, 60 x 36 in.', 60, 36, 30], ['Chair', 'Dark walnut dining chair', 18, 19, 34],
+  ['Bed', 'Dark walnut panel bed, queen, oxblood bedding', 62, 84, 46], ['Nightstand', 'Dark walnut nightstand', 18, 14, 25], ['Desk', 'Dark walnut writing desk, 48 in.', 48, 22, 30],
+  ['TV', 'Picture-frame 55 in. TV on a walnut easel', 49, 24, 62], ['Speaker', 'Walnut floor-standing speaker', 8, 10, 40], ['Decor', 'Walnut turntable', 17, 14, 5],
+  ['Decor', 'Decanter and bottles on a brass tray', 12, 12, 13],
+  ['Ottoman', 'Tufted leather ottoman, cognac', 22, 16, 15], ['Ottoman', 'Blush velvet tufted stool, round', 17, 17, 18], ['Bar cart', 'Aged brass bar cart', 30, 17, 32],
   ['Closet system', 'Ivory closet, double hanging', 36, 24, 84], ['Closet system', 'Ivory closet, long hanging', 30, 24, 84], ['Closet system', 'Ivory closet, shoe shelves', 30, 16, 84],
   ['Closet system', 'Ivory closet, bags and sweaters', 48, 16, 84], ['Floor mirror', 'Brass full-length floor mirror', 30, 1.5, 68], ['Floor mirror', 'Gilded oval mirror', 24, 1.5, 32],
-  ['Strip light', 'Warm LED strip under cupboards', 36, 1.2, 0.6], ['Strip light', 'Warm LED uplight strip', 34, 1.2, 0.6],
+  ['Strip light', 'Warm LED strip under cupboards', 36, 1.2, 0.6], ['Strip light', 'Warm LED uplight strip', 34, 1.2, 0.6], ['Strip light', 'Violet cove light', 36, 4, 3],
   ['Picture light', 'Aged brass picture light, 16 in.', 16, 6, 5], ['Picture light', 'Aged brass picture light, 24 in.', 24, 6, 5], ['Uplight', 'Bronze floor uplight', 6, 6, 5],
   ['Tub door', 'Sheer linen shower curtain, ivory', 60, 2, 60], ['Tub door', 'Aged brass framed glass shower door', 60, 2, 58],
 ]);
 
-const BOOKS = 'Dark walnut library bookcase, 84 in.', LAMP = 'Aged brass column lamp', FLOOR_LAMP = 'Aged brass floor lamp', CHAIR = 'Dark walnut dining chair';
-const LANDSCAPE = 'Landscape oil painting, 40 x 28 in.', PORTRAIT = 'Portrait oil painting, 24 x 30 in.', PRINT = 'Botanical print, 14 x 18 in.';
-const ART_LIGHT = 'Aged brass picture light, 24 in.', SMALL_ART_LIGHT = 'Aged brass picture light, 16 in.', UNDER = 'Warm LED strip under cupboards', UP = 'Warm LED uplight strip';
+const BOOKS = 'Dark walnut library bookcase, 84 in.', LAMP = 'Aged brass column lamp', FLOOR_LAMP = 'Aged brass floor lamp', CHAIR = 'Dark walnut dining chair', CLUB = 'Leather club chair, cognac';
+const LANDSCAPE = 'Landscape oil painting, 40 x 28 in.', PORTRAIT = 'Portrait oil painting, 24 x 30 in.', PRINT = 'Botanical print, 14 x 18 in.', CONSOLE = 'Dark walnut console table', SIDE = 'Dark walnut round side table';
+const ART_LIGHT = 'Aged brass picture light, 24 in.', SMALL_ART_LIGHT = 'Aged brass picture light, 16 in.', UNDER = 'Warm LED strip under cupboards', UP = 'Warm LED uplight strip', COVE = 'Violet cove light';
+
+/** A bookcase against a wall with a strip on top washing the ceiling, by the middle of its back. */
+const lit = (id: string, x: number, y: number, rot: number): Thing[] => {
+  const t = piece(id, 'Bookcase', BOOKS, x, y, rot, { onWall: true }), across = rot % 180 === 0;
+  return [t, piece(`${id}-light`, 'Strip light', UP, across ? x : x + (rot === 90 ? -2 : 2), across ? y + (rot === 0 ? 2 : -2) : y, rot, { elev: 84, on: id, w: 30 })];
+};
 
 /**
  * Light comes first from what it falls on: strips washing up the bookcases and under the kitchen shelves, lights over the paintings, cans in the corners and lamps,
  * with the ceiling lights left for when they are wanted, and none in the bedrooms.
+ * Pieces are slim and up on legs, paths through each room stay 3 ft. wide or more, nothing stands in front of a window or a door,
+ * and what stands between you and the view is low. Height comes from bookcases, art hung high, a tall chest and hanging plants.
  */
 const ACADEMIA_FURNISH: Thing[] = [
-  // Living room: a conversation first, a sofa and two club chairs across a trunk with two wingbacks at its end, before a wall of books lit from above.
-  // The TV hangs on the west wall over a low console, where the wingbacks face it and the sofa can turn to it.
-  ...[24, 60, 96, 132, 168, 204].flatMap((x, i) => [
-    piece(`da-books-${i + 1}`, 'Bookcase', BOOKS, x, 191.75, 0),
-    piece(`da-books-light-${i + 1}`, 'Strip light', UP, x, 194, 0, { elev: 84, on: `da-books-${i + 1}` }),
-  ]),
-  piece('da-living-rug', 'Rug', 'Oxblood Persian rug, 9 x 6 ft', 118, 266, 0),
-  piece('da-trunk', 'Coffee table', 'Dark walnut trunk coffee table', 118, 266, 0),
-  piece('da-sofa', 'Sofa', 'Chesterfield sofa, oxblood leather', 118, 316, 180),
-  piece('da-club-1', 'Armchair', 'Leather club chair, cognac', 89, 218, 0),
-  piece('da-club-2', 'Armchair', 'Leather club chair, cognac', 147, 218, 0),
-  piece('da-drum', 'Coffee table', 'Dark walnut drum side table', 118, 212, 0),
-  piece('da-drum-lamp', 'Table lamp', LAMP, 118, 212, 0, { elev: 24, on: 'da-drum' }),
-  piece('da-wing-1', 'Armchair', 'Velvet wingback chair, forest green', 198, 246, 90),
-  piece('da-wing-2', 'Armchair', 'Velvet wingback chair, forest green', 198, 286, 90),
-  piece('da-living-lamp-1', 'Floor lamp', FLOOR_LAMP, 62, 322, 0),
-  piece('da-living-lamp-2', 'Floor lamp', FLOOR_LAMP, 224, 266, 0),
-  piece('da-tv-console', 'Dresser', 'Dark walnut media console, 60 in.', 5.5, 265, 270, { onWall: true }),
-  piece('da-tv', 'TV', 'Picture-frame 55 in. TV', 5.5, 265, 270, { elev: 40, onWall: true }),
-  piece('da-living-plant', 'Plant', 'Fiddle leaf fig', 22, 334, 0),
-  piece('da-living-uplight', 'Uplight', 'Bronze floor uplight', 22, 316, 0),
-  piece('da-living-art', 'Wall art', LANDSCAPE, 267.25, 236, 90, { elev: 50, onWall: true }),
-  piece('da-living-art-light', 'Picture light', ART_LIGHT, 267.25, 236, 90, { elev: 79, onWall: true }),
+  // Living room: a sofa facing a screen on an easel across a low table, two club chairs at the ends, its back to the path from the door to the hall with a console behind it.
+  // Two bookcases frame a lit landscape over a chair, and a wingback reads in the corner by the window.
+  ...lit('da-books-1', 40, 184.75, 0), ...lit('da-books-2', 132, 184.75, 0),
+  piece('da-living-art', 'Wall art', LANDSCAPE, 86, 184.75, 0, { elev: 48, onWall: true }),
+  piece('da-living-art-light', 'Picture light', ART_LIGHT, 86, 184.75, 0, { elev: 77, onWall: true }),
+  piece('da-living-rug', 'Rug', 'Oxblood Persian rug, 9 x 6 ft', 98, 258, 90),
+  piece('da-coffee-table', 'Coffee table', 'Dark walnut coffee table, 44 in.', 98, 258, 90),
+  piece('da-sofa', 'Sofa', 'Leather camelback sofa, oxblood', 150, 258, 90),
+  piece('da-club-1', 'Armchair', CLUB, 86, 214, 0),
+  piece('da-club-2', 'Armchair', CLUB, 86, 302, 180),
+  piece('da-side', 'Coffee table', SIDE, 112, 206, 0),
+  piece('da-side-lamp', 'Table lamp', LAMP, 112, 206, 0, { elev: 22, on: 'da-side' }),
+  piece('da-tv', 'TV', 'Picture-frame 55 in. TV on a walnut easel', 20, 258, 270),
+  piece('da-console', 'Dresser', CONSOLE, 173.5, 258, 90),
+  piece('da-console-lamp-1', 'Table lamp', LAMP, 173.5, 242, 90, { elev: 30, on: 'da-console' }),
+  piece('da-console-lamp-2', 'Table lamp', LAMP, 173.5, 274, 90, { elev: 30, on: 'da-console' }),
+  piece('da-wing', 'Armchair', 'Velvet wingback chair, forest green', 21, 330, 270),
+  piece('da-living-lamp', 'Floor lamp', FLOOR_LAMP, 24, 302, 0),
+  piece('da-living-plant', 'Plant', 'Fiddle leaf fig', 60, 334, 0),
+  piece('da-living-uplight', 'Uplight', 'Bronze floor uplight', 40, 344, 0),
+  piece('da-living-pothos', 'Hanging plant', 'Hanging pothos', 128, 336, 0),
+  piece('da-living-art-2', 'Wall art', LANDSCAPE, 267.25, 236, 90, { elev: 50, onWall: true }),
+  piece('da-living-art-light-2', 'Picture light', ART_LIGHT, 267.25, 236, 90, { elev: 79, onWall: true }),
+  piece('da-living-print-1', 'Wall art', PRINT, 267.25, 272, 90, { elev: 40, onWall: true }),
+  piece('da-living-print-2', 'Wall art', PRINT, 267.25, 272, 90, { elev: 64, onWall: true }),
   piece('da-living-curtains-1', 'Curtains', 'Velvet curtains, forest green', 170, 351, 180, { w: 110, h: 90, onWall: true }),
   piece('da-living-curtains-2', 'Curtains', 'Velvet curtains, forest green', 244.5, 351, 180, { w: 62, h: 90, onWall: true }),
-  // Kitchen, for cocktails: the coffee station becomes a bar under a glass-front cupboard, lit from under it, and a light under the open shelves.
-  piece('da-bar-light', 'Strip light', UNDER, 283, 239.3, 270, { elev: 53.4, w: 22 }),
-  piece('da-bar-bottles', 'Decor', 'Decanter and bottles on a brass tray', 281, 233.5, 270, { elev: 36, on: 'coffee-station', w: 11 }),
-  piece('da-bar-glasses', 'Decor', 'Coupe glasses on a brass tray', 281, 245, 270, { elev: 36, on: 'coffee-station', w: 11 }),
-  piece('da-shelf-light', 'Strip light', UNDER, 374.5, 195, 0, { elev: 52.1, w: 34 }),
-  // Entry: a chest under a lit portrait, with a lamp, a runner inside the door and a palm in the corner.
-  piece('da-hall-chest', 'Dresser', 'Dark walnut hall chest', 384, 343.5, 180),
-  piece('da-hall-chest-lamp', 'Table lamp', LAMP, 370, 343.5, 180, { elev: 32, on: 'da-hall-chest' }),
+  // Kitchen: light under the cupboards and the lower shelves.
+  piece('da-kitchen-light-1', 'Strip light', UNDER, 383, 215.125, 90, { elev: 53.4, w: 38 }),
+  piece('da-kitchen-light-2', 'Strip light', UNDER, 329.25, 191, 0, { elev: 54.1, w: 10, on: 'kitchen-open-shelf-1' }),
+  piece('da-kitchen-light-3', 'Strip light', UNDER, 381.875, 191, 0, { elev: 54.1, w: 19, on: 'kitchen-open-shelf-2' }),
+  // Entry: a slim console under a lit portrait, with a lamp, a runner inside the door and a palm in the corner.
+  piece('da-entry-console', 'Dresser', CONSOLE, 384, 351, 180, { onWall: true }),
+  piece('da-entry-lamp', 'Table lamp', LAMP, 368, 344.5, 180, { elev: 30, on: 'da-entry-console' }),
   piece('da-entry-art', 'Wall art', PORTRAIT, 392, 351, 180, { elev: 46, onWall: true }),
   piece('da-entry-art-light', 'Picture light', SMALL_ART_LIGHT, 392, 351, 180, { elev: 77, onWall: true }),
   piece('da-entry-runner', 'Rug', 'Rust Persian runner, 8 x 2.5 ft', 345, 318, 0),
   piece('da-entry-plant', 'Plant', 'Tall leafy plant', 420, 334, 0),
-  // Family room, for dining: a walnut table on a green rug, a sideboard under a lit landscape, a bar cart, and velvet at the slider.
+  // Family room, for dining: a walnut table on a green rug, a sideboard with a decanter under a lit landscape, a bar cart, and velvet at the slider.
   piece('da-dining-rug', 'Rug', 'Green Persian rug, 8 x 5 ft', 493, 276, 0),
   piece('da-table', 'Dining table', 'Dark walnut dining table, 60 x 36 in.', 493, 276, 0),
   piece('da-chair-1', 'Chair', CHAIR, 478, 247, 0), piece('da-chair-2', 'Chair', CHAIR, 508, 247, 0),
   piece('da-chair-3', 'Chair', CHAIR, 478, 305, 180), piece('da-chair-4', 'Chair', CHAIR, 508, 305, 180),
   piece('da-chair-5', 'Chair', CHAIR, 452, 276, 270),
-  piece('da-sideboard', 'Dresser', 'Dark walnut sideboard', 493, 342, 180),
-  piece('da-sideboard-lamp-1', 'Table lamp', LAMP, 470, 342, 180, { elev: 34, on: 'da-sideboard' }),
-  piece('da-sideboard-lamp-2', 'Table lamp', LAMP, 516, 342, 180, { elev: 34, on: 'da-sideboard' }),
-  piece('da-dining-art', 'Wall art', LANDSCAPE, 493, 351, 180, { elev: 44, onWall: true }),
-  piece('da-dining-art-light', 'Picture light', ART_LIGHT, 493, 351, 180, { elev: 73, onWall: true }),
+  piece('da-sideboard', 'Dresser', 'Dark walnut sideboard', 493, 351, 180, { onWall: true }),
+  piece('da-sideboard-lamp-1', 'Table lamp', LAMP, 471, 343, 180, { elev: 32, on: 'da-sideboard' }),
+  piece('da-sideboard-lamp-2', 'Table lamp', LAMP, 515, 343, 180, { elev: 32, on: 'da-sideboard' }),
+  piece('da-decanter', 'Decor', 'Decanter and bottles on a brass tray', 493, 343, 180, { elev: 32, on: 'da-sideboard' }),
+  piece('da-dining-art', 'Wall art', LANDSCAPE, 493, 351, 180, { elev: 46, onWall: true }),
+  piece('da-dining-art-light', 'Picture light', ART_LIGHT, 493, 351, 180, { elev: 75, onWall: true }),
   piece('da-bar-cart', 'Bar cart', 'Aged brass bar cart', 540, 234, 90),
   piece('da-slider-curtains', 'Curtains', 'Velvet curtains, oxblood', 548.5, 300, 90, { w: 112, h: 90, onWall: true }),
   // Hall: a runner and two prints between the doors.
@@ -171,37 +186,37 @@ const ACADEMIA_FURNISH: Thing[] = [
   piece('da-hall-print-1', 'Wall art', PRINT, 240, 141.75, 0, { elev: 52, onWall: true }),
   piece('da-hall-print-2', 'Wall art', PRINT, 272, 141.75, 0, { elev: 52, onWall: true }),
   // Primary bedroom, now a study and listening room: a record console between speakers under a lit landscape, a club chair and ottoman across from them,
-  // a desk under the window, and records on the west wall.
+  // a desk under the window, and two lit bookcases on the west wall.
   piece('da-music-rug', 'Rug', 'Navy Persian rug, 8 x 5 ft', 495, 92, 90),
-  piece('da-record-console', 'Dresser', 'Dark walnut record console, 60 in.', 548.5, 92, 90, { onWall: true }),
-  piece('da-turntable', 'Decor', 'Walnut turntable', 539.5, 80, 90, { elev: 26, on: 'da-record-console' }),
-  piece('da-speaker-1', 'Speaker', 'Walnut floor-standing speaker', 541.5, 50, 90),
-  piece('da-speaker-2', 'Speaker', 'Walnut floor-standing speaker', 541.5, 134, 90),
-  piece('da-music-art', 'Wall art', LANDSCAPE, 548.5, 92, 90, { elev: 50, onWall: true }),
-  piece('da-music-art-light', 'Picture light', ART_LIGHT, 548.5, 92, 90, { elev: 79, onWall: true }),
-  piece('da-music-chair', 'Armchair', 'Leather club chair, cognac', 470, 92, 270),
+  piece('da-record-console', 'Dresser', 'Dark walnut record console, 56 in.', 548.5, 92, 90, { onWall: true }),
+  piece('da-turntable', 'Decor', 'Walnut turntable', 541, 80, 90, { elev: 24, on: 'da-record-console' }),
+  piece('da-speaker-1', 'Speaker', 'Walnut floor-standing speaker', 543.5, 55, 90),
+  piece('da-speaker-2', 'Speaker', 'Walnut floor-standing speaker', 543.5, 129, 90),
+  piece('da-music-art', 'Wall art', LANDSCAPE, 548.5, 92, 90, { elev: 48, onWall: true }),
+  piece('da-music-art-light', 'Picture light', ART_LIGHT, 548.5, 92, 90, { elev: 77, onWall: true }),
+  piece('da-music-chair', 'Armchair', CLUB, 470, 92, 270),
   piece('da-music-ottoman', 'Ottoman', 'Tufted leather ottoman, cognac', 500, 92, 270),
-  piece('da-music-drum', 'Coffee table', 'Dark walnut drum side table', 470, 122, 0),
-  piece('da-music-lamp', 'Table lamp', LAMP, 470, 122, 0, { elev: 24, on: 'da-music-drum' }),
+  piece('da-music-side', 'Coffee table', SIDE, 470, 118, 0),
+  piece('da-music-lamp', 'Table lamp', LAMP, 470, 118, 0, { elev: 22, on: 'da-music-side' }),
   piece('da-music-floor-lamp', 'Floor lamp', FLOOR_LAMP, 456, 64, 0),
-  piece('da-records', 'Bookcase', 'Dark walnut record shelf, 48 in.', 397.75, 92, 270, { onWall: true }),
-  piece('da-study-desk', 'Desk', 'Dark walnut library desk, 54 in.', 448, 18.5, 0),
-  piece('da-study-chair', 'Chair', CHAIR, 448, 42, 180),
-  piece('da-study-lamp', 'Table lamp', 'Brass desk lamp', 468, 14, 0, { elev: 30, on: 'da-study-desk' }),
-  piece('da-music-plant', 'Plant', 'Tall leafy plant', 532, 24, 0),
-  piece('da-music-uplight', 'Uplight', 'Bronze floor uplight', 512, 12, 0),
+  ...lit('da-study-books-1', 397.75, 64, 270), ...lit('da-study-books-2', 397.75, 100, 270),
+  piece('da-study-desk', 'Desk', 'Dark walnut writing desk, 48 in.', 448, 5.5, 0, { onWall: true }),
+  piece('da-study-chair', 'Chair', CHAIR, 448, 37, 180),
+  piece('da-study-lamp', 'Table lamp', 'Brass desk lamp', 466, 12, 0, { elev: 30, on: 'da-study-desk' }),
+  piece('da-music-plant', 'Plant', 'Tall leafy plant', 520, 24, 0),
+  piece('da-music-uplight', 'Uplight', 'Bronze floor uplight', 500, 12, 0),
   piece('da-primary-curtains', 'Curtains', 'Velvet curtains, ink navy', 448, 5.5, 0, { w: 108, h: 90, onWall: true }),
-  // Bedroom 2, for guests: a queen bed on the west wall under a lit landscape, a chest across from the window, and a wingback by it.
+  // Bedroom 2, for guests: a queen bed on the west wall under a lit landscape, a tall chest across from the window, and a wingback by it.
   piece('da-guest-rug', 'Rug', 'Oxblood Persian rug, 8 x 5 ft', 70, 100, 90),
-  piece('da-guest-bed', 'Bed', 'Dark walnut panel bed, queen, oxblood bedding', 48.5, 100, 270),
-  piece('da-guest-stand-1', 'Nightstand', 'Dark walnut nightstand', 13.5, 57, 270),
-  piece('da-guest-stand-2', 'Nightstand', 'Dark walnut nightstand', 13.5, 143, 270),
-  piece('da-guest-lamp-1', 'Table lamp', LAMP, 13.5, 57, 270, { elev: 26, on: 'da-guest-stand-1' }),
-  piece('da-guest-lamp-2', 'Table lamp', LAMP, 13.5, 143, 270, { elev: 26, on: 'da-guest-stand-2' }),
-  piece('da-guest-bed-art', 'Wall art', LANDSCAPE, 5.5, 100, 270, { elev: 56, onWall: true }),
-  piece('da-guest-art-light', 'Picture light', ART_LIGHT, 5.5, 100, 270, { elev: 85, onWall: true }),
-  piece('da-guest-chest', 'Dresser', 'Dark walnut chest of drawers', 70, 169.75, 180),
-  piece('da-guest-chair', 'Armchair', 'Velvet wingback chair, oxblood', 96, 23, 0),
+  piece('da-guest-bed', 'Bed', 'Dark walnut panel bed, queen, oxblood bedding', 5.5, 100, 270, { onWall: true }),
+  piece('da-guest-stand-1', 'Nightstand', 'Dark walnut nightstand', 5.5, 59, 270, { onWall: true }),
+  piece('da-guest-stand-2', 'Nightstand', 'Dark walnut nightstand', 5.5, 141, 270, { onWall: true }),
+  piece('da-guest-lamp-1', 'Table lamp', LAMP, 12.5, 59, 270, { elev: 25, on: 'da-guest-stand-1' }),
+  piece('da-guest-lamp-2', 'Table lamp', LAMP, 12.5, 141, 270, { elev: 25, on: 'da-guest-stand-2' }),
+  piece('da-guest-bed-art', 'Wall art', LANDSCAPE, 5.5, 100, 270, { elev: 54, onWall: true }),
+  piece('da-guest-art-light', 'Picture light', ART_LIGHT, 5.5, 100, 270, { elev: 83, onWall: true }),
+  piece('da-guest-chest', 'Dresser', 'Dark walnut tall chest of drawers', 70, 179.25, 180, { onWall: true }),
+  piece('da-guest-chair', 'Armchair', 'Velvet wingback chair, oxblood', 96, 21, 0),
   piece('da-guest-floor-lamp', 'Floor lamp', FLOOR_LAMP, 68, 15, 0),
   piece('da-guest-curtains', 'Curtains', 'Velvet curtains, oxblood', 99, 5.5, 0, { w: 76, h: 90, onWall: true }),
   // Bedroom 3, a walk-in closet: rails and shoe shelves down the east wall, bags and sweaters in the alcove, a dressing table by the slider,
@@ -211,69 +226,105 @@ const ACADEMIA_FURNISH: Thing[] = [
   piece('da-closet-long', 'Closet system', 'Ivory closet, long hanging', 287.75, 91, 90, { onWall: true }),
   piece('da-closet-shoes', 'Closet system', 'Ivory closet, shoe shelves', 287.75, 121, 90, { onWall: true }),
   piece('da-closet-shelves', 'Closet system', 'Ivory closet, bags and sweaters', 146.5, 107, 270, { onWall: true }),
-  piece('da-closet-island', 'Dresser', 'Ivory closet island, 48 x 22 in.', 222, 92, 90),
-  piece('da-dressing-table', 'Desk', 'Ivory dressing table, 42 in.', 175.75, 40, 270, { onWall: true }),
+  piece('da-closet-island', 'Dresser', 'Ivory closet island, 42 x 20 in.', 222, 92, 90),
+  piece('da-dressing-table', 'Desk', 'Ivory dressing table, 38 in.', 175.75, 40, 270, { onWall: true }),
   piece('da-dressing-mirror', 'Floor mirror', 'Gilded oval mirror', 175.75, 40, 270, { elev: 42, onWall: true }),
-  piece('da-dressing-lamp', 'Table lamp', 'Crystal table lamp', 185, 25, 270, { elev: 30, on: 'da-dressing-table' }),
-  piece('da-dressing-stool', 'Ottoman', 'Blush velvet tufted stool, round', 206, 40, 270),
+  piece('da-dressing-lamp', 'Table lamp', 'Crystal table lamp', 184.75, 27, 270, { elev: 30, on: 'da-dressing-table' }),
+  piece('da-dressing-stool', 'Ottoman', 'Blush velvet tufted stool, round', 204, 40, 270),
   piece('da-closet-mirror', 'Floor mirror', 'Brass full-length floor mirror', 245, 136.25, 180, { onWall: true }),
   piece('da-closet-curtains', 'Curtains', 'Velvet curtains, blush', 234, 5.5, 0, { w: 84, h: 90, onWall: true }),
-  // Hall bath: a sky painted on the ceiling around the skylight, ferns hung where the light falls, blush plaster and zellige, and a sheer curtain at the tub.
+  // Hall bath, a skyspace: the skylight cut into a plain ceiling with no frame, and a cove around the top of the walls that washes the ceiling violet, so the sky looks deeper.
   piece('da-hall-curtain', 'Tub door', 'Sheer linen shower curtain, ivory', 366.25, 106.25, 90, { elev: 16, w: 58, h: 62, onWall: true }),
-  piece('da-hall-fern', 'Hanging plant', 'Hanging Boston fern', 308, 86, 0, { h: 24 }),
-  piece('da-hall-pothos', 'Hanging plant', 'Hanging pothos', 384, 84, 0, { h: 26 }),
-  // Ensuite: bottle green tile, black marble and brass, behind a framed glass door.
+  piece('da-cove-1', 'Strip light', COVE, 342.75, 76.25, 0, { elev: 96, w: 95, onWall: true }),
+  piece('da-cove-2', 'Strip light', COVE, 342.75, 136.25, 180, { elev: 96, w: 95, onWall: true }),
+  piece('da-cove-3', 'Strip light', COVE, 293.25, 106.25, 270, { elev: 96, w: 52, onWall: true }),
+  piece('da-cove-4', 'Strip light', COVE, 392.25, 106.25, 90, { elev: 96, w: 52, onWall: true }),
+  // Ensuite: bottle green tile, charcoal slate and brass, behind a framed glass door.
   piece('da-primary-door', 'Tub door', 'Aged brass framed glass shower door', 319.25, 35.5, 270, { elev: 16, w: 58, h: 58, onWall: true }),
 ];
+
+/** A kitchen fixture by the middle of its back, at its own size. */
+const fixture = (id: string, category: string, optionId: string | null, x: number, y: number, rot: number, w: number, d: number, h: number, more: Partial<Thing> = {}): Thing =>
+  ({ id, category, optionId, x, y, rot, elev: 0, size: { w, d, h }, custom: true, ...more });
+
+/**
+ * The kitchen taken back to the walls and built again: library green shaker cabinets under honed soapstone, a plaster hood over the range with walnut shelves either side,
+ * cupboards and a pantry up to 96 in., and cream tile behind the counters. The sink, dishwasher and fridge stay where their pipes are; the range moves 12 in. to have counter both sides.
+ * Over the sink the half wall stays open to the dining room, with a ledge on that side for a drink.
+ */
+function academiaKitchen(): Thing[] {
+  const top = S('Countertop', 'Honed soapstone'), base = S('Cabinets', 'Library green shaker cabinets'), upper = S('Cupboards', 'Library green shaker cupboards');
+  const tile = S('Backsplash', 'Aged cream subway tile, 3 x 6 in.'), shelf = S('Wall shelf', 'Dark walnut shelf on brass brackets'), counter = { topId: top, through: true };
+  // The wall to the hall, the one to the dining room, and the one to the living room.
+  const HALL = 184.75, DINING = 392.5, LIVING = 272.75;
+  return [
+    fixture('kitchen-drawers', 'Cabinets', base, 330.75, HALL, 0, 15, 24, 36, { piece: 'base-drawers', ...counter }),
+    fixture('range', 'Range', S('Range', 'Brushed stainless gas range, black cooktop'), 353.25, HALL, 0, 30, 27, 36),
+    fixture('kitchen-hood', 'Range hood', S('Range hood', 'Parchment plaster mantel hood'), 353.25, HALL, 0, 36, 20, 30, { elev: 66 }),
+    ...[49, 65].flatMap((elev, i) => [
+      fixture(`kitchen-open-shelf-${i * 2 + 1}`, 'Wall shelf', shelf, 329.25, HALL, 0, 12, 10, 7, { elev }),
+      fixture(`kitchen-open-shelf-${i * 2 + 2}`, 'Wall shelf', shelf, 381.875, HALL, 0, 21.25, 10, 7, { elev }),
+    ]),
+    fixture('kitchen-splash-1', WALL_AREA, tile, 357.875, HALL, 0, 69.25, 0.25, 30, { elev: 36, name: 'Backsplash' }),
+    fixture('kitchen-corner', 'Cabinets', base, DINING, 205.75, 90, 42, 24, 36, { piece: 'base-blind', corner: true, flip: true, ...counter }),
+    fixture('kitchen-sink-run', 'Cabinets', base, DINING, 257.75, 90, 62, 24, 36, { piece: 'base-sink', boxes: [36, 2, 24], ...counter }),
+    fixture('sink', 'Kitchen sink', S('Kitchen sink', 'White fireclay sink'), 390.5, 244.75, 90, 33, 21, 9, { elev: 36, on: 'kitchen-sink-run' }),
+    fixture('kitchen-faucet', 'Kitchen faucet', S('Kitchen faucet', 'Brass faucet'), 392, 244.75, 90, 9, 8, 14, { elev: 36, on: 'kitchen-sink-run' }),
+    fixture('dishwasher', 'Dishwasher', S('Dishwasher', 'Brushed stainless dishwasher'), DINING, 276.75, 90, 24, 24, 34, { on: 'kitchen-sink-run' }),
+    fixture('kitchen-cupboards', 'Cupboards', upper, DINING, 215.125, 90, 40.75, 12, 42, { elev: 54, boxes: [21, 18, 1.75] }),
+    fixture('kitchen-splash-2', WALL_AREA, tile, DINING, 210.125, 90, 50.75, 0.25, 18, { elev: 36, name: 'Backsplash' }),
+    fixture('counter-over-half-wall', RAISED_BAR, null, DINING, 264.875, 270, 58.75, 15.5, 1.5, { elev: 34.5, topId: top, name: 'Counter over the half wall, with a ledge on the dining side' }),
+    fixture('counter-over-wall', RAISED_BAR, null, 380.5, 288.75, 0, 24, 5.5, 1.5, { elev: 34.5, topId: top, name: 'Counter over the end of the half wall' }),
+    // The veneer on the end of the half wall: the house knows its kitchen has been remodeled by it.
+    fixture('kitchen-veneer-end', WALL_AREA, base, 368.5, 291.5, 90, 5.5, 0.25, 34.5, { name: 'Veneer end panel' }),
+    fixture('kitchen-pantry', 'Tall cabinet', S('Tall cabinet', 'Library green shaker pantry'), LIVING, 236.75, 270, 24, 24, 96, { piece: 'tall-pantry' }),
+    fixture('fridge', 'Refrigerator', S('Refrigerator', 'Brushed stainless fridge'), LIVING, 268, 270, 33, 30, 67),
+    fixture('fridge-cabinet', 'Cupboards', upper, LIVING, 268, 270, 33, 24, 24, { elev: 72, piece: 'wall-fridge', name: 'Cupboard over the fridge' }),
+  ];
+}
 
 const ACADEMIA: Spec = {
   rooms: {
     all: {
       floor: S('Floor', 'Dark walnut engineered hardwood, 5 x 48 in.'), floorLayout: 'half', walls: S('Wall paint', 'Parchment'), ceiling: S('Ceiling', 'Ceiling paint, old ivory'),
-      trim: S('Baseboard & trim', 'Colonial baseboard, 7-1/4 in., tobacco'),
+      trim: TRIM('tobacco'),
     },
     types: {
       bath: { walls: S('Wall paint', 'Parchment'), trim: undefined },
-      laundry: { floor: S('Floor', 'Aged terracotta tile, 8 x 8 in.'), floorLayout: 'grid', walls: S('Wall paint', 'Moss'), trim: S('Baseboard & trim', 'Colonial baseboard, 7-1/4 in., parchment') },
+      laundry: { floor: S('Floor', 'Aged terracotta tile, 8 x 8 in.'), floorLayout: 'grid', walls: S('Wall paint', 'Moss'), trim: TRIM('parchment') },
     },
     ids: {
       living: {
-        walls: S('Wall paint', 'Library green'), ceiling: S('Ceiling', 'Ceiling paint, parchment'), trim: S('Baseboard & trim', 'Colonial baseboard, 7-1/4 in., library green'),
+        walls: S('Wall paint', 'Library green'), ceiling: S('Ceiling', 'Ceiling paint, parchment'), trim: TRIM('library green'),
         lower: { id: S('Wainscoting', 'Raised panel wainscoting, 40 in., library green'), h: 40 },
       },
-      entry: {
-        walls: S('Accent wallpaper', 'Library stripe wallpaper'), trim: S('Baseboard & trim', 'Colonial baseboard, 7-1/4 in., library green'),
-        lower: { id: S('Wainscoting', 'Raised panel wainscoting, 40 in., library green'), h: 40 },
-      },
-      hall: {
-        walls: S('Accent wallpaper', 'Library stripe wallpaper'), trim: S('Baseboard & trim', 'Colonial baseboard, 7-1/4 in., library green'),
-        lower: { id: S('Wainscoting', 'Raised panel wainscoting, 40 in., library green'), h: 40 },
-      },
+      entry: { walls: S('Wall paint', 'Ochre limewash'), trim: TRIM('library green') },
+      hall: { walls: S('Wall paint', 'Ochre limewash'), trim: TRIM('library green') },
       family: {
         walls: S('Accent wallpaper', 'Oxblood damask wallpaper'), ceiling: S('Ceiling', 'Ceiling paint, parchment'),
         lower: { id: S('Wainscoting', 'Raised panel wainscoting, 40 in., tobacco'), h: 40 },
       },
-      kitchen: { trim: S('Baseboard & trim', 'Colonial baseboard, 7-1/4 in., parchment') },
+      kitchen: { trim: TRIM('library green') },
       'primary-bedroom': {
-        walls: S('Wall paint', 'Ink navy'), trim: S('Baseboard & trim', 'Colonial baseboard, 7-1/4 in., ink navy'),
+        walls: S('Wall paint', 'Ink navy'), trim: TRIM('ink navy'),
         // Paper on the wall behind the records.
         accent: { 'patio-side-': S('Accent wallpaper', 'Ink botanical wallpaper') },
       },
-      'bedroom-2': { walls: S('Accent wallpaper', 'Forest damask wallpaper'), trim: S('Baseboard & trim', 'Colonial baseboard, 7-1/4 in., library green') },
-      'bedroom-3': { walls: S('Wall paint', 'Blush limewash'), ceiling: S('Ceiling', 'Ceiling paint, old ivory'), trim: S('Baseboard & trim', 'Colonial baseboard, 7-1/4 in., parchment') },
+      'bedroom-2': { walls: S('Accent wallpaper', 'Forest damask wallpaper'), trim: TRIM('library green') },
+      'bedroom-3': { walls: S('Wall paint', 'Blush limewash'), ceiling: S('Ceiling', 'Ceiling paint, old ivory'), trim: TRIM('parchment') },
       'hall-bath': {
-        floor: S('Floor', 'Blush terrazzo, 24 x 24 in.'), floorLayout: 'grid', walls: S('Wall paint', 'Blush limewash'), ceiling: S('Ceiling', 'Painted sky ceiling'),
+        floor: S('Floor', 'Blush terrazzo, 24 x 24 in.'), floorLayout: 'grid', walls: S('Wall paint', 'Blush limewash'), ceiling: S('Ceiling', 'Ceiling paint, gallery white'),
         lower: { id: S('Wall tile', 'Blush zellige tile, 4 x 4 in.'), h: 42 },
       },
       'primary-bath': {
-        floor: S('Floor', 'Nero Marquina marble, 12 x 24 in.'), floorLayout: 'half', walls: S('Wall paint', 'Parchment'),
+        floor: S('Floor', 'Charcoal slate tile, 12 x 24 in.'), floorLayout: 'half', walls: S('Wall paint', 'Parchment'),
         lower: { id: S('Wall tile', 'Bottle green glazed tile, 3 x 12 in.'), h: 48, layout: 'half' },
       },
     },
   },
   kinds: {
-    Cabinets: S('Cabinets', 'Cream inset shaker cabinets'), Cupboards: S('Cupboards', 'Cream inset shaker cupboards'), 'Tall cabinet': S('Tall cabinet', 'Cream inset shaker pantry'),
-    Backsplash: S('Backsplash', 'Honed Calacatta marble slab'), 'Kitchen sink': S('Kitchen sink', 'White fireclay sink'), 'Kitchen faucet': S('Kitchen faucet', 'Brass faucet'),
+    Cabinets: S('Cabinets', 'Library green shaker cabinets'), Cupboards: S('Cupboards', 'Library green shaker cupboards'), 'Tall cabinet': S('Tall cabinet', 'Library green shaker pantry'),
+    'Kitchen sink': S('Kitchen sink', 'White fireclay sink'), 'Kitchen faucet': S('Kitchen faucet', 'Brass faucet'),
     Vanity: S('Vanity', 'Dark walnut shaker vanity, 30 in.'), 'Sink faucet': S('Sink faucet', 'Brushed gold faucet'), 'Tub/shower trim': S('Tub/shower trim', 'Brushed gold trim'),
     'Towel bar': S('Towel bar', 'Brass towel bar'), 'Toilet paper holder': S('Toilet paper holder', 'Brass holder'), Sconces: S('Sconces', 'Aged brass globe sconce'),
     'Ceiling light': S('Ceiling light', 'Alabaster bowl pendant'), 'Ceiling fan': S('Ceiling fan', 'Walnut fan'),
@@ -282,21 +333,20 @@ const ACADEMIA: Spec = {
   ids: {
     'kitchen-pendant': S('Ceiling light', 'Aged brass schoolhouse pendant'), 'entry-light': S('Ceiling light', 'Aged brass globe chandelier'), 'laundry-light': S('Ceiling light', 'Aged brass flush light'),
     'primary-bedroom-light': S('Ceiling light', 'No ceiling light'), 'bedroom-2-light': S('Ceiling light', 'No ceiling light'), 'bedroom-3-light': S('Ceiling light', 'No ceiling light'),
-    'hallway-sconce': S('Sconces', 'Alabaster uplight sconce'),
-    'kitchen-shelf-1': S('Wall shelf', 'Aged brass bar shelf'), 'kitchen-shelf-3': S('Wall shelf', 'Aged brass bar shelf'),
+    'hallway-sconce': S('Sconces', 'Alabaster uplight sconce'), 'hall-skylight': S('Skylight', 'Knife-edge skyspace skylight'),
     'hall-vanity': S('Vanity', 'Cream shaker vanity, 30 in.'), 'hall-wide-mirror': S('Mirror', 'Aged brass oval mirror'), 'primary-wide-mirror': S('Mirror', 'Aged brass rectangular mirror'),
   },
-  tops: { 'hall-surround': S('Wall tile', 'Blush zellige tile, 4 x 4 in.'), 'primary-surround': S('Wall tile', 'Bottle green glazed tile, 3 x 12 in.') },
-  pieces: { 'coffee-cabinet': 'wall-glass' },
-  counter: S('Countertop', 'Honed Calacatta marble'), vanityTop: S('Countertop', 'Honed Calacatta marble'),
+  tops: { 'hall-surround': S('Wall tile', 'Blush zellige tile, 4 x 4 in.'), 'primary-surround': S('Wall tile', 'Bottle green glazed tile, 3 x 12 in.'), 'hall-vanity': S('Countertop', 'Honed limestone') },
+  counter: S('Countertop', 'Honed soapstone'), vanityTop: S('Countertop', 'Honed soapstone'),
   doors: { door: S('Interior door', 'Dark walnut six-panel door'), closet: S('Closet door', 'Dark walnut five-panel closet doors') },
   furnish: ACADEMIA_FURNISH,
+  kitchen: academiaKitchen(),
 };
 
 export const PRESETS: BuiltIn[] = [
   {
     id: 'preset-dark-academia', name: 'Dark academia',
-    note: 'A library to talk in, lit from its shelves; oxblood damask to dine in; a cream and marble kitchen for cocktails; a study for records; a blush walk-in closet; a hall bath under a painted sky and a bottle green ensuite.',
+    note: 'A library to talk in, lit from its shelves; oxblood damask to dine in; a green and soapstone kitchen built to the ceiling; a study for records; a blush walk-in closet; a hall bath open to the sky like a skyspace and a bottle green ensuite.',
     look: (p) => built(p, ACADEMIA),
   },
 ];

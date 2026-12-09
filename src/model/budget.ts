@@ -150,7 +150,8 @@ export function computeBudget(project: Project, only?: string): Budget {
       for (const s of same.values()) cover(s.c, room.id, s.area);
     }
     const trim = lookup(room.trimId);
-    if (trim) add(trim, room.id, trim.unit === 'linear ft' ? baseFt(project, room) * (1 + wastePct / 100) : 1, 0);
+    // Crown molding runs the same walls as the baseboard, so it is bought by the same length again.
+    if (trim) add(trim, room.id, trim.unit === 'linear ft' ? baseFt(project, room) * (trim.crown ? 2 : 1) * (1 + wastePct / 100) : 1, 0);
     for (const t of things) {
       const s = thingSize(t, lookup(t.optionId));
       if (t.category === WALL_AREA) cover({ optionId: t.optionId }, room.id, (s.w * coveredHeight(project, t, s.h)) / 144);

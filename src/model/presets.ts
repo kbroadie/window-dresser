@@ -9,6 +9,7 @@ import type { HouseLook, Opening, Project, Room, Thing } from './types';
  * A whole-house look: every finish inside the house and the furniture, without moving a wall.
  * Rooms keep their floor, walls, ceiling, the paper or panels on any one wall and their baseboards.
  * Fixtures already in the house keep their place and take the look's product. Furniture is the look's own, in place of what was there.
+ * A look can bring its own kitchen, which takes the place of the cabinets, counters and appliances there.
  */
 
 const indoors = (r: Room) => r.shape.length > 0 && !r.sky;
@@ -21,12 +22,22 @@ export const isFurnishing = (t: Pick<Thing, 'category'>) => (categoryDef(t.categ
 
 const copy = <T,>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
 
+/** What a look's own kitchen takes the place of: the cabinets, counters, shelves, tile and appliances in the kitchen and over its half wall. */
+const KITCHEN = new Set(['Cabinets', 'Cupboards', 'Tall cabinet', 'Raised bar', 'Wall area', 'Wall shelf', 'Hanging shelf', 'Kitchen sink', 'Kitchen faucet', 'Range', 'Range hood', 'Refrigerator', 'Dishwasher', 'Microwave']);
+export function inKitchen(p: Project, t: Thing): boolean {
+  const k = p.rooms.find((r) => r.id === 'kitchen');
+  if (!k?.shape.length || !KITCHEN.has(t.category) || isFurnishing(t)) return false;
+  const xs = k.shape.map((q) => q[0]), ys = k.shape.map((q) => q[1]), pad = 8;
+  return t.x > Math.min(...xs) - pad && t.x < Math.max(...xs) + pad && t.y > Math.min(...ys) - pad && t.y < Math.max(...ys) + pad;
+}
+
 /** What the house has now, as a look. */
 export function lookOf(p: Project): HouseLook {
   const look: HouseLook = { rooms: {}, things: {}, doors: {}, furnish: [] };
   for (const r of p.rooms) if (indoors(r)) look.rooms[r.id] = { cover: copy(r.cover), ...(r.trimId ? { trimId: r.trimId } : {}) };
   for (const t of p.things) {
     if (isFurnishing(t)) look.furnish.push(copy(t));
+    else if (inKitchen(p, t)) (look.kitchen ??= []).push(copy(t));
     else look.things[t.id] = { optionId: t.optionId, ...(t.topId ? { topId: t.topId } : {}), ...(t.piece ? { piece: t.piece } : {}) };
   }
   for (const o of p.openings) if (inside(p, o)) look.doors[o.id] = { optionId: o.optionId ?? null, ...(o.paintId ? { paintId: o.paintId } : {}) };
@@ -48,7 +59,8 @@ const placed = (t: Thing) => canon({ ...t, id: undefined, on: undefined, name: u
 export function wears(p: Project, look: HouseLook): boolean {
   const now = lookOf(p), parts = (a: Record<string, unknown>, b: Record<string, unknown>) => Object.keys(b).filter((k) => k in a).every((k) => canon(a[k]) === canon(b[k]));
   return parts(now.rooms, look.rooms) && parts(now.things, look.things) && parts(now.doors, look.doors)
-    && canon(now.furnish.map(placed).sort()) === canon(look.furnish.map(placed).sort());
+    && canon(now.furnish.map(placed).sort()) === canon(look.furnish.map(placed).sort())
+    && (!look.kitchen || canon((now.kitchen ?? []).map(placed).sort()) === canon(look.kitchen.map(placed).sort()));
 }
 
 /**
@@ -70,7 +82,9 @@ export function withLook(p: Project, look: HouseLook): { project: Project; kept:
     const { paintId: _, ...rest } = o;
     return { ...rest, optionId: l.optionId, ...(l.paintId && usable(l.paintId) ? { paintId: l.paintId } : {}) };
   });
-  const things = p.things.filter((t) => !isFurnishing(t)).map((t) => ({ ...t }));
+  // A look with its own kitchen takes out the one there, with anything set on it.
+  const out = new Set(look.kitchen ? p.things.filter((t) => inKitchen(p, t)).map((t) => t.id) : []);
+  const things = p.things.filter((t) => !isFurnishing(t) && !out.has(t.id) && !(t.on && out.has(t.on))).map((t) => ({ ...t }));
   const q: Project = { ...p, rooms, openings, things };
   for (const t of things) {
     const l = look.things[t.id];
@@ -84,6 +98,7 @@ export function withLook(p: Project, look: HouseLook): { project: Project; kept:
     delete t.qty;
   }
   const taken = new Set(things.map((t) => t.id));
+  for (const k of look.kitchen ?? []) if (!taken.has(k.id) && usable(k.optionId) && usable(k.topId)) { things.push(copy(k)); taken.add(k.id); }
   for (const f of look.furnish) {
     if (!usable(f.optionId)) continue;
     const t = copy(f);

@@ -8,6 +8,7 @@ import { formOf } from '../model/pieces';
 const FILLER = 6;
 import type { Lookup, Option, Shape, Textures, Thing } from '../model/types';
 import { Kit, type Hole } from './kit';
+import { CLEAR } from './lens';
 import type { Files } from './files';
 import { NOW_WALL, type Materials } from './materials';
 
@@ -76,9 +77,41 @@ function drape(k: Kit, m: THREE.Material, x0: number, x1: number, y0: number, y1
   const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); k.add(m, g);
 }
 
+/** Furniture that stands on the floor, which gets a soft shadow under it where it meets the floor. */
+const GROUNDED = new Set(['sofa', 'armchair', 'bed', 'coffeeTable', 'diningTable', 'desk', 'chair', 'nightstand', 'dresser', 'bookcase', 'plant', 'floorLamp', 'ottoman', 'barCart', 'speaker', 'closet', 'tv']);
+let contact: THREE.MeshBasicMaterial | undefined, grounded = true;
+/** Shading off gives everything the same light, so the shadows under furniture go too. */
+export function showGrounding(on: boolean) { grounded = on; if (contact) contact.visible = on; }
+/**
+ * The dark where a piece meets the floor, darkest under its middle and fading out past its edges.
+ * Lamps far off light a room without shadows of their own, so without this a piece looks set on top of the floor rather than standing on it.
+ */
+function grounding(w: number, d: number): THREE.Mesh {
+  if (!contact) {
+    const c = document.createElement('canvas'), n = 64, ctx = c.getContext('2d')!;
+    c.width = c.height = n;
+    // Square with soft corners, since most furniture is.
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const u = Math.abs(x + 0.5 - n / 2) / (n / 2), v = Math.abs(y + 0.5 - n / 2) / (n / 2), r = Math.pow(Math.pow(u, 4) + Math.pow(v, 4), 0.25);
+      ctx.fillStyle = `hsla(0, 0%, 0%, ${Math.max(0, Math.min(1, (1 - r) / 0.45)) ** 1.6})`;
+      ctx.fillRect(x, y, 1, 1);
+    }
+    const map = new THREE.CanvasTexture(c);
+    map.colorSpace = THREE.SRGBColorSpace;
+    contact = new THREE.MeshBasicMaterial({ map, transparent: true, opacity: 0.7, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, visible: grounded });
+  }
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w + 7, d + 7).rotateX(-Math.PI / 2).translate(0, 0.6, d / 2), contact);
+  // Drawn with the glass, after the floor, so it darkens the floor instead of hiding it.
+  m.raycast = () => {};
+  m.renderOrder = 1;
+  m.layers.set(CLEAR);
+  return m;
+}
+
 export function buildThing(t: Thing, size: { w: number; d: number; h: number }, look: Stuff): THREE.Group {
   // Until a model arrives, the one drawn here stands in for it.
   const one = (look.option?.look?.model && fromFile(t, size, look, look.option)) || build(t, size, look);
+  if (!(t.elev ?? 0) && GROUNDED.has(shapeOf(t))) one.add(grounding(size.w, size.d));
   if (!t.repeat || t.repeat.count < 2) return one;
   const out = new THREE.Group();
   if (one.userData.file) out.userData.file = true;
@@ -328,7 +361,8 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
     }
     case 'skylight': {
       // A white shaft from the ceiling up through the roof, and a dome on a curb. The dome starts at h.
-      const { along, across } = well ?? { along: 0, across: 0 }, frame = flat(option ? color : 'hsl(205, 4%, 74%)', 0.4, 0.6), shaft = mats.flat('hsl(45, 14%, 94%)', 0.9, 0, both), curb = flat('hsl(42, 8%, 84%)', 0.85);
+      // A skyspace has no frame to see from under it: the ceiling turns up into a white shaft at a knife edge, and the glass on top is flat, so the sky looks set into the ceiling.
+      const sky = option?.form === 'skyspace', { along, across } = well ?? { along: 0, across: 0 }, frame = flat(option && !sky ? color : 'hsl(205, 4%, 74%)', 0.4, 0.6), shaft = mats.flat(sky ? color : 'hsl(45, 14%, 94%)', sky ? 1 : 0.9, 0, both), curb = flat('hsl(42, 8%, 84%)', 0.85);
       const c = ([[-1, 0], [1, 0], [1, 1], [-1, 1]] as const).map(([x, z]) => ({ x: (x * w) / 2, z: z * d, y: (along * x * w) / 2 + across * (z - 0.5) * d })), pos: number[] = [];
       c.forEach((a, i) => { const b = c[(i + 1) % 4]; pos.push(a.x, a.y, a.z, b.x, b.y, b.z, b.x, h, b.z, a.x, a.y, a.z, b.x, h, b.z, a.x, h, a.z); });
       const walls = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -336,7 +370,7 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
       k.add(shaft, walls);
       const ring = (m: THREE.Material, wide: number, y: number, tall: number) => k.slab(m, w + wide * 2, tall, d + wide * 2, 0, y, d / 2, 0.2, [{ x: 0, z: d / 2, w: w + 0.1, d: d + 0.1, r: 0.01 }]);
       ring(curb, 1.5, h - 6, 6); ring(frame, 2, h, 0.6);
-      const n = 16, rise = Math.min(w, d) * 0.26, dome = new THREE.PlaneGeometry(w + 2, d + 2, n, n).rotateX(-Math.PI / 2), at = dome.attributes.position;
+      const n = 16, rise = sky ? 0.2 : Math.min(w, d) * 0.26, dome = new THREE.PlaneGeometry(w + 2, d + 2, n, n).rotateX(-Math.PI / 2), at = dome.attributes.position;
       for (let i = 0; i < at.count; i++) { const u = Math.abs(at.getX(i)) / (w / 2 + 1), v = Math.abs(at.getZ(i)) / (d / 2 + 1); at.setY(i, rise * Math.sqrt(Math.max(0, (1 - u ** 4) * (1 - v ** 4)))); }
       dome.computeVertexNormals();
       k.add(mats.dome(), dome.translate(0, h + 0.6, d / 2));
@@ -544,7 +578,20 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
     }
     case 'hood': {
       const m = option ? metal() : flat(color, 0.4), mesh = flat('hsl(210, 4%, 62%)', 0.55, 0.3), lamp = glow();
-      if (h < 12) {
+      const canopy = (mat: THREE.Material, y0: number, y1: number, cw: number, cd: number) => {
+        const at = [[-w / 2, y0, 0], [w / 2, y0, 0], [w / 2, y0, d], [-w / 2, y0, d], [-cw / 2, y1, 0], [cw / 2, y1, 0], [cw / 2, y1, cd], [-cw / 2, y1, cd]];
+        const quads = [[3, 2, 6, 7], [1, 5, 6, 2], [0, 3, 7, 4], [4, 7, 6, 5]], pos: number[] = [];
+        for (const [a, b, c, e] of quads) for (const i of [a, b, c, a, c, e]) pos.push(...at[i]);
+        const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        g.computeVertexNormals();
+        k.add(mat, g);
+      };
+      if (option?.form === 'mantel') {
+        // Plaster that tapers up to the top from a walnut shelf along the bottom.
+        const band = 3;
+        k.box(flat('hsl(22, 34%, 22%)', 0.5), w + 2, band, d + 1, 0, 0, (d + 1) / 2);
+        canopy(flat(color, 0.92), band, h, w * 0.78, d * 0.62);
+      } else if (h < 12) {
         // Under a cupboard: a low lip along the front with its push buttons, and a visor that slopes back up to the cupboard.
         const lip = Math.min(1.8, h * 0.3), back = Math.min(2.2, d * 0.12), side = new THREE.Shape([[0, 0], [d, 0], [d, lip], [d - back, h], [0, h]].map(([a, b]) => new THREE.Vector2(a, b)));
         k.add(m, new THREE.ExtrudeGeometry(side, { depth: w, bevelEnabled: false }).rotateY(-Math.PI / 2).translate(w / 2, 0, 0));
@@ -554,12 +601,8 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
         // On the wall: a band along the bottom, a canopy that narrows up to the flue, and the flue up to the top, all against the wall.
         const band = 2.5, cw = Math.min(12, w * 0.4), cd = Math.min(10, d * 0.55), rise = Math.min(9, Math.max(3, h - band - 6)), y0 = band, y1 = band + rise;
         k.box(m, w, band, d, 0, 0, d / 2);
-        const at = [[-w / 2, y0, 0], [w / 2, y0, 0], [w / 2, y0, d], [-w / 2, y0, d], [-cw / 2, y1, 0], [cw / 2, y1, 0], [cw / 2, y1, cd], [-cw / 2, y1, cd]];
-        const quads = [[3, 2, 6, 7], [1, 5, 6, 2], [0, 3, 7, 4], [4, 7, 6, 5]], pos: number[] = [];
-        for (const [a, b, c, e] of quads) for (const i of [a, b, c, a, c, e]) pos.push(...at[i]);
-        const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-        g.computeVertexNormals();
-        k.add(m, g).box(m, cw, h - y1, cd, 0, y1, cd / 2);
+        canopy(m, y0, y1, cw, cd);
+        k.box(m, cw, h - y1, cd, 0, y1, cd / 2);
         for (let i = 0; i < 4; i++) k.box(dark, 0.8, 0.55, 0.12, w / 2 - 3 - i * 1.4, band / 2 - 0.27, d + 0.05);
       }
       // Two steel mesh filters underneath with a seam between, and a light at each end of the front.
@@ -614,27 +657,28 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
     }
     case 'sofa': case 'armchair': {
       if (option?.form === 'chesterfield') {
-        // Rolled arms as high as the back, deep buttoned leather, and low turned feet.
-        const foot = 3.5, seat = Math.min(18, h * 0.6), back = 8, arm = Math.min(7, w * 0.17), roll = arm * 0.55, tuft = flat(shade(color, -14), 0.6);
-        for (const x of [-w / 2 + 3, w / 2 - 3]) for (const z of [3, d - 3]) k.post(legs, 1.4, 1.1, foot, x, 0, z);
-        k.soft(body, w, seat - foot - 4, d, 0, foot, d / 2, 1.2).soft(body, w - arm * 1.2, h - foot - 2, back, 0, foot, back / 2, 1.6);
-        k.rod(body, 2.4, [-w / 2 + arm, h - 2.4, back / 2], [w / 2 - arm, h - 2.4, back / 2]);
+        // Slim rolled arms lower than a buttoned back, one long seat cushion, and tall turned legs that show the floor under it.
+        const foot = 7, seat = Math.min(18, h * 0.6), back = 5, arm = Math.min(4, w * 0.12), roll = arm * 0.55, armTop = Math.min(h - 5, seat + 8), tuft = flat(shade(color, -14), 0.6);
+        for (const x of [-w / 2 + 2, w / 2 - 2]) for (const z of [2, d - 2]) k.post(legs, 1.1, 0.7, foot, x, 0, z);
+        k.soft(body, w, 4, d, 0, foot, d / 2, 1).soft(body, w - 1, h - foot - 1.6, back, 0, foot, back / 2, 1.2);
+        k.rod(body, 1.6, [-w / 2 + 1.6, h - 1.6, back / 2], [w / 2 - 1.6, h - 1.6, back / 2]);
         for (const s of [-1, 1]) {
           const x = s * (w / 2 - arm / 2);
-          k.soft(body, arm, h - foot - roll, d, x, foot, d / 2, 1.2).rod(body, roll, [x + s * 0.4, h - roll, 0.6], [x + s * 0.4, h - roll, d - 0.4]);
+          k.soft(body, arm, armTop - foot - roll, d, x, foot, d / 2, 1).rod(body, roll, [x + s * 0.3, armTop - roll, back], [x + s * 0.3, armTop - roll, d - 0.4]);
         }
         const inner = w - arm * 2;
-        for (const c of across(inner, 30)) k.soft(deeper, c.w - 0.4, 5, d - back - 0.5, c.x, seat - 4.4, back + (d - back) / 2, 1.6);
-        // Buttons in diamonds across the back and the fronts of the arms.
-        for (let r = 0; r < 3; r++) for (let x = -inner / 2 + 3 + (r % 2) * 2.5; x < inner / 2 - 2; x += 5) k.ball(tuft, 0.4, 0.4, 0.3, x, seat + 2 + r * ((h - seat - 4) / 3), back + 0.05);
-        for (const s of [-1, 1]) for (let y = foot + 4; y < h - roll * 1.6; y += 4.5) k.ball(tuft, 0.4, 0.4, 0.3, s * (w / 2 - arm / 2), y, d + 0.05);
+        k.soft(deeper, inner - 0.3, seat - foot - 4, d - back - 0.5, 0, foot + 4, back + (d - back) / 2, 1.2);
+        // Buttons in diamonds across the back.
+        for (let r = 0; r < 2; r++) for (let x = -inner / 2 + 3 + (r % 2) * 2.5; x < inner / 2 - 2; x += 5) k.ball(tuft, 0.35, 0.35, 0.25, x, seat + 3 + r * ((h - seat - 5) / 2), back + 0.05);
         break;
       }
-      const foot = 5.5, arm = Math.min(6, w * 0.16), seat = Math.min(17, h * 0.53), back = 7.5, inner = w - arm * 2;
-      fourLegs(foot + 0.5, 4, 4);
-      k.soft(body, w - 1, seat - foot - 4, d - 2, 0, foot, d / 2, 1.2).soft(body, w - 1, h - foot - 1, 5, 0, foot, 3, 1.6, -0.06);
-      for (const x of [-1, 1]) k.soft(body, arm, h * 0.7 - foot, d - 2, x * (w / 2 - arm / 2), foot, d / 2, 1.8);
-      for (const c of across(inner, 27)) k.soft(deeper, c.w - 0.5, 5, d - back - 1, c.x, seat - 4.4, back + (d - back) / 2, 1.8).soft(deeper, c.w - 0.6, h - seat, 5, c.x, seat - 0.4, back - 0.5, 2, -0.16);
+      // A thin frame on splayed legs, narrow arms, and wings on a tall chair.
+      const foot = 7, arm = Math.min(3.5, w * 0.1), seat = Math.min(18, h * 0.47), back = 4, inner = w - arm * 2, armTop = Math.min(h * 0.65, seat + 8);
+      fourLegs(foot + 0.5, 2.5, 2.5);
+      k.soft(body, w - 0.5, 3.5, d - 1, 0, foot, d / 2, 0.8).soft(body, w - 0.5, h - foot - 0.5, back, 0, foot, back / 2 + 0.5, 1.4, -0.04);
+      for (const x of [-1, 1]) k.soft(body, arm, armTop - foot, d - 1.5, x * (w / 2 - arm / 2), foot, d / 2, 1.2);
+      if (h > 36) for (const x of [-1, 1]) k.soft(body, arm, h - armTop - 3, d * 0.4, x * (w / 2 - arm / 2), armTop, back + d * 0.2, 1.2);
+      for (const c of across(inner, 30)) k.soft(deeper, c.w - 0.4, seat - foot - 3.5, d - back - 1, c.x, foot + 3.5, back + (d - back) / 2, 1.4).soft(deeper, c.w - 0.6, h - seat - 3, 3.5, c.x, seat - 0.4, back + 1.5, 1.6, -0.12);
       break;
     }
     case 'bed': {
@@ -649,7 +693,10 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
         break;
       }
       const y = 11, mattress = 10, sheet = flat('hsl(44, 22%, 93%)', 0.9), cloth = flat(option?.bedding ?? (option ? 'hsl(184, 20%, 52%)' : 'hsl(40, 14%, 80%)'), 0.95);
-      k.box(face, w, h, 1.8, 0, 0, 0.9).box(face, w, 6, 1.4, 0, y - 5, d - 0.7).box(face, 1.4, 6, d - 2, -w / 2 + 0.7, y - 5, d / 2).box(face, 1.4, 6, d - 2, w / 2 - 0.7, y - 5, d / 2);
+      // A headboard of two posts, a top rail and a thin panel between, and slim rails.
+      for (const x of [-w / 2 + 0.9, w / 2 - 0.9]) k.box(face, 1.8, h, 1.8, x, 0, 0.9);
+      k.box(face, w, 2.5, 1.4, 0, h - 2.5, 0.7).box(face, w - 3.6, h - y - 11.5, 0.7, 0, y + 9, 0.6);
+      k.box(face, w, 4, 1.2, 0, y - 4, d - 0.6).box(face, 1.2, 4, d - 2, -w / 2 + 0.6, y - 4, d / 2).box(face, 1.2, 4, d - 2, w / 2 - 0.6, y - 4, d / 2);
       for (const x of [-w / 2 + 3, w / 2 - 3]) splayed(x, d - 5, y - 4);
       k.soft(sheet, w - 3, mattress, d - 5, 0, y - 1, d / 2 + 0.3, 2.4).soft(cloth, w - 1.6, mattress + 0.4, d * 0.66, 0, y - 0.6, d * 0.66 - 1, 2.6);
       for (const c of across(w - 6, 28)) k.soft(sheet, c.w - 2, 5, 15, c.x, y + mattress - 1.6, 11, 2.4, 0.22);
@@ -683,8 +730,8 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
       break;
     }
     case 'nightstand': case 'dresser': {
-      const foot = shape === 'dresser' ? 6 : 7, ch = h - foot, rows = Math.max(1, Math.round(ch / 8.5));
-      fourLegs(foot, 3, 2.6);
+      const foot = shape === 'dresser' ? 8 : 9, ch = h - foot, rows = Math.max(1, Math.round(ch / 8.5));
+      fourLegs(foot, 2.5, 2.2);
       k.box(face, w, ch, d - 0.8, 0, foot, (d - 0.8) / 2);
       for (const c of across(w - 1.5, shape === 'dresser' ? 28 : 24)) for (let r = 0; r < rows; r++) { const rh = (ch - 1.5) / rows, y = foot + 0.75 + r * rh; front(c.x, y, c.w, rh, d - 0.8); k.ball(brass, 0.6, 0.6, 0.6, c.x, y + rh / 2, d + 0.7); }
       break;
@@ -723,7 +770,14 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
       }
       break;
     }
-    case 'tv': k.soft(dark, w, h, 1.6, 0, 0, d - 0.9, 0.3).box(flat('hsl(215, 12%, 7%)', 0.1), w - 0.7, h - 0.8, 0.1, 0, 0.45, d - 0.06).box(dark, 10, 8, d - 1.5, 0, h / 2 - 4, (d - 1.5) / 2); break;
+    case 'tv': if (option?.form === 'easel') {
+      // A screen standing on the ledge of a walnut easel: two legs in front leaning back to the top, and a third behind.
+      const sh = Math.min(28.5, h * 0.48), y0 = h - sh - 4, zb = d * 0.62, zt = d * 0.22, zs = d * 0.5;
+      for (const s of [-1, 1]) k.rod(face, 0.6, [s * w * 0.34, 0, zb], [s * w * 0.12, h, zt]);
+      k.rod(face, 0.6, [0, 0, 0.6], [0, h - 5, zt - 1]).box(face, w * 0.8, 1.2, 4, 0, y0 - 1.2, zs + 0.5);
+      k.soft(dark, w, sh, 1.4, 0, y0, zs + 0.7, 0.3).box(flat('hsl(215, 12%, 7%)', 0.1), w - 0.7, sh - 0.8, 0.1, 0, y0 + 0.4, zs + 1.45);
+      break;
+    } else k.soft(dark, w, h, 1.6, 0, 0, d - 0.9, 0.3).box(flat('hsl(215, 12%, 7%)', 0.1), w - 0.7, h - 0.8, 0.1, 0, 0.45, d - 0.06).box(dark, 10, 8, d - 1.5, 0, h / 2 - 4, (d - 1.5) / 2); break;
     case 'rug': k.slab(option ? mats.product(option, textures, {}, undefined, 'plain', 1) : body, w, h, d, 0, 0, d / 2, 0.5); break;
     case 'plant': {
       if (t.category === 'Hanging plant') {
@@ -770,6 +824,13 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
     }
     case 'strip': {
       // Warm LEDs in an aluminum channel behind a milky lens, facing down under a cupboard or up along the top of a bookcase.
+      if (option?.form === 'cove') {
+        // A plaster ledge along the top of a wall, the light hidden behind its lip and washing the ceiling in its color.
+        const plaster = flat('hsl(40, 12%, 92%)', 0.9);
+        k.box(plaster, w, 0.75, d, 0, 0, d / 2).box(plaster, w, h, 0.75, 0, 0, d - 0.375).box(glow(color, 1.6), w - 0.4, 0.06, 0.6, 0, 0.8, d * 0.4);
+        aim = 3;
+        break;
+      }
       const up = option?.form === 'up';
       k.box(flat('hsl(210, 4%, 70%)', 0.35, 0.8), w, h, d, 0, 0, d / 2).box(glow('hsl(40, 90%, 88%)', 1.4), w - 0.4, 0.06, d * 0.6, 0, up ? h : -0.06, d / 2);
       aim = up ? 3 : -3;

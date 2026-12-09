@@ -87,6 +87,8 @@ export interface Option {
   bedding?: string;
   /** How warm or cool the light it gives is, in kelvin: 2200 is candlelight, 2700 a warm lamp, 3000 soft white, 4000 cool white. */
   kelvin?: number;
+  /** Baseboard that comes with crown molding to match, this many inches tall, where the walls meet the ceiling. */
+  crown?: number;
   /** True once someone has confirmed the texture's real width. */
   scaleVerified?: boolean;
   /** The product itself is printed with a checker pattern. */
@@ -278,6 +280,8 @@ export interface HouseLook {
   doors: Record<string, { optionId: string | null; paintId?: string | null }>;
   /** Furniture, rugs, lamps, art and curtains, in place of what the house has. */
   furnish: Thing[];
+  /** The kitchen's cabinets, counters, shelves, tile and appliances, in place of the ones there, when the look rebuilds it. */
+  kitchen?: Thing[];
 }
 
 export interface Preset {

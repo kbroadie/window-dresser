@@ -306,7 +306,7 @@ export class HouseView {
     this.baseboards(p, lookup, textures);
   }
 
-  /** There are none today, so only where someone picked some. */
+  /** There are none today, so only where someone picked some, with crown molding where the walls meet the ceiling when it comes with it. */
   private boards = new THREE.Group();
   private baseboards(p: Project, lookup: Lookup, textures: Textures) {
     this.boards.children.slice().forEach(discard);
@@ -315,6 +315,8 @@ export class HouseView {
       const o = lookup(r.trimId);
       if (r.sky || !r.shape.length || !o || o.isNone) continue;
       const tall = o.sizeIn?.h && o.sizeIn.h < 14 ? o.sizeIn.h : 4, pos: number[] = [], uv: number[] = [];
+      // A cove between two flat bands, from the wall up and out to the ceiling, as [out from the wall, down from the ceiling].
+      const c = o.crown ?? 0, out = c * 0.8, crown: [number, number][] = c ? [[0, c], [0.5, c - 0.35], [0.5, c * 0.8], [out * 0.45, c * 0.45], [out - 0.5, 0.5], [out, 0.5], [out, 0]] : [];
       for (const f of faces(p)) {
         if (f.room !== r.id) continue;
         const flat = isFlat(f.wall), s = f.side === '+' ? 1 : -1, n = f.at + s * 0.55, right = flat ? s : -s;
@@ -324,6 +326,15 @@ export class HouseView {
           const [a, b] = right > 0 ? [q.c0, q.c1] : [q.c1, q.c0];
           quad(pos, uv, [at(a, 0), at(b, 0), at(b, tall), at(a, tall)], [[0, a], [0, b], [tall, b], [tall, a]]);
           quad(pos, uv, [at(a, tall), at(b, tall), at(b, tall, f.at), at(a, tall, f.at)], [[0, a], [0, b], [1, b], [1, a]]);
+        }
+        // Only along the top of a wall that reaches the ceiling, at the ceiling's height there.
+        for (const q of crown.length ? f.strips : []) {
+          if (q.t0 < q.h0 - 0.5 || q.t1 < q.h1 - 0.5) continue;
+          const [a, b] = right > 0 ? [q.c0, q.c1] : [q.c1, q.c0], ha = a === q.c0 ? q.h0 : q.h1, hb = b === q.c0 ? q.h0 : q.h1, k = (o: number) => f.at + s * (0.05 + o);
+          for (let i = 0; i + 1 < crown.length; i++) {
+            const [o0, d0] = crown[i], [o1, d1] = crown[i + 1];
+            quad(pos, uv, [at(a, ha - d0, k(o0)), at(b, hb - d0, k(o0)), at(b, hb - d1, k(o1)), at(a, ha - d1, k(o1))], [[i / 6, a], [i / 6, b], [(i + 1) / 6, b], [(i + 1) / 6, a]]);
+          }
         }
       }
       for (const e of wallEnds(p)) {

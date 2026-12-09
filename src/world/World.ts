@@ -23,7 +23,7 @@ import { discard, type Hole } from './kit';
 import { Marks, type Mark } from './marks';
 import { Materials } from './materials';
 import { Files, letIn } from './files';
-import { buildThing, type Well } from './models';
+import { buildThing, showGrounding, type Well } from './models';
 
 /** The 3D view: what is drawn, where you are, and what you are pointing at. It knows nothing about tools or menus. */
 
@@ -271,6 +271,7 @@ export class World {
     const { sun } = this, lit = { ...this.lit, shade: this.lit.shade && !this.framed }, when = moment(lit.at), where = sunAt(when), moon = moonAt(when), way = (s: typeof where) => { const d = toSun(s, NORTH); return new THREE.Vector3(d.x, d.z, d.y); }, toward = way(where), toMoon = way(moon), day = lightAt(lit.shade ? where.altitude : 60);
     this.sky.set(day, toward, toMoon, lit.shade);
     this.lens.even = !lit.shade;
+    showGrounding(lit.shade);
     room.uEven.value = lit.shade ? 0 : 1;
     room.uOpen.value = this.house.lid.visible ? 0 : 1;
     this.mats.setDay(lit.shade ? skyAt(where.altitude) : 4);
