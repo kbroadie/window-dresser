@@ -41,7 +41,9 @@ export type DialogState =
   | { kind: 'share' }
   /** The menu Esc brings up, as a game pauses. */
   | { kind: 'options'; tab?: OptionsTab }
-  | { kind: 'mixer' };
+  | { kind: 'mixer' }
+  /** Distances measured in the real house, typed in on a floor plan. */
+  | { kind: 'measured' };
 
 /** What you have in hand. */
 export type Tool =

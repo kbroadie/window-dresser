@@ -309,3 +309,31 @@ input.hue { accent-color: var(--ink); background: linear-gradient(90deg, hsl(0, 
 }
 .buy > .rail { padding-top: 60px; }
 @media (max-width: 799px) { .buy > .rail { padding-top: 2px; padding-left: 60px; min-height: 52px; } }
+
+/* Measured: a floor plan to type in distances measured with a laser. */
+.measured { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; min-height: 0; height: min(70vh, 640px); }
+.measured-plan { width: 100%; height: 100%; background: hsl(40, 12%, 95%); border-radius: 8px; user-select: none; }
+.measured-plan .m-room { fill: hsl(40, 10%, 99%); cursor: crosshair; }
+.measured-plan .m-wall { fill: hsl(168, 20%, 22%); pointer-events: none; }
+.measured-plan .m-name { font-size: 13px; fill: hsl(168, 12%, 45%); pointer-events: none; }
+.measured-plan .m-face { cursor: pointer; } .measured-plan .m-face line { stroke: hsl(205, 70%, 55%); stroke-width: 3; stroke-linecap: round; opacity: 0.35; }
+.measured-plan .m-face .m-hit { stroke: transparent; stroke-width: 12; opacity: 1; }
+.measured-plan .m-face:hover line:not(.m-hit) { opacity: 1; }
+.measured-plan .m-face.from line:not(.m-hit) { stroke: hsl(42, 95%, 50%); stroke-width: 5; opacity: 1; }
+.measured-plan .m-face.to line:not(.m-hit) { stroke: hsl(150, 70%, 40%); stroke-width: 5; opacity: 1; }
+.measured-plan .m-face.dim { pointer-events: none; } .measured-plan .m-face.dim line { opacity: 0.12; }
+.measured-plan .m-measure { pointer-events: none; } .measured-plan .m-measure line { stroke: hsl(150, 60%, 35%); stroke-width: 2.5; }
+.measured-plan .m-measure circle { fill: hsl(150, 60%, 35%); }
+.measured-plan .m-measure text { font-size: 12px; font-weight: 600; fill: hsl(150, 60%, 25%); paint-order: stroke; stroke: hsl(0, 0%, 100%); stroke-width: 4px; }
+.measured-plan .m-measure.off line { stroke: hsl(20, 85%, 50%); } .measured-plan .m-measure.off circle { fill: hsl(20, 85%, 50%); } .measured-plan .m-measure.off text { fill: hsl(20, 85%, 40%); }
+.measured-plan .m-measure.draft line { stroke: hsl(42, 95%, 45%); stroke-dasharray: 6 4; } .measured-plan .m-measure.draft circle { fill: hsl(42, 95%, 45%); } .measured-plan .m-measure.draft text { fill: hsl(42, 80%, 30%); }
+.measured-side { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.measured-say { margin: 0; font-size: 13px; opacity: 0.85; }
+.measured-entry { display: grid; gap: 6px; padding: 10px; border-radius: 8px; background: hsla(42, 95%, 50%, 0.12); }
+.measured-entry small, .measured-list small { opacity: 0.75; }
+.measured-type { display: flex; gap: 6px; align-items: center; } .measured-type input { flex: 1; min-width: 0; font-size: 18px; padding: 6px 8px; font-variant-numeric: tabular-nums; }
+.measured-list { list-style: none; margin: 0; padding: 0; overflow: auto; flex: 1; display: grid; align-content: start; gap: 4px; }
+.measured-list li { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; background: hsla(0, 0%, 50%, 0.08); }
+.measured-list li > span { flex: 1; display: grid; font-size: 13px; } .measured-list li.off { box-shadow: inset 3px 0 hsl(20, 85%, 50%); }
+.measured-none { display: flex; gap: 6px; align-items: center; opacity: 0.7; margin: 0; }
+.measured-copy { align-self: flex-start; }

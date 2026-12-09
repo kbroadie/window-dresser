@@ -9,6 +9,7 @@ import { Dialog, IconButton } from './components/ui';
 import { ImportDialog } from './dialogs/ImportDialog';
 import { OptionsDialog } from './dialogs/Options';
 import { PaintMixer } from './dialogs/PaintMixer';
+import { MeasuredDialog } from './dialogs/Measured';
 import { LooksDialog, ShareDialog } from './dialogs/Looks';
 import { PresetsDialog } from './dialogs/Presets';
 import { BudgetDialog, CompareProducts } from './dialogs/MoneyDialogs';
@@ -64,6 +65,7 @@ function OpenDialog({ d }: { d: DialogState }) {
     case 'budget': return <BudgetDialog onClose={close} />;
     case 'options': return <OptionsDialog tab={d.tab} onClose={close} />;
     case 'mixer': return <PaintMixer onClose={close} />;
+    case 'measured': return <MeasuredDialog onClose={close} />;
     case 'rooms': return <Dialog title="Rooms" onClose={close}><RoomPanel sheet /></Dialog>;
   }
 }

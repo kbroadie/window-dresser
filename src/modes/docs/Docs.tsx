@@ -11,6 +11,7 @@ import { corners, elevOf, frontOf, mountOf, roomOf, shapeOf, skylights, thingSiz
 import type { Lookup, Opening, Option, Project, Room, Thing, Wall } from '../../model/types';
 import { today } from '../../io/schema';
 import { useStore } from '../../store';
+import { EDITING } from '../../config';
 
 /**
  * Interior design drawings, the way a designer hands them over: plans, schedules and an elevation of every wall,
@@ -537,7 +538,7 @@ function LetterPlan({ p }: { p: Project }) {
 }
 
 export default function Docs() {
-  const project = useStore((s) => s.project), [at, setAt] = useState(0), [paper, setPaper] = useState(savedPaper), box = useRef<HTMLDivElement>(null);
+  const project = useStore((s) => s.project), shared = useStore((s) => !!s.shared), [at, setAt] = useState(0), [paper, setPaper] = useState(savedPaper), box = useRef<HTMLDivElement>(null);
   const ctx = useMemo<Ctx>(() => { const lookup = makeLookup(project.catalog); return { p: project, lookup, tags: tagsFor(project), codes: finishCodes(project, lookup) }; }, [project]);
   const sheets = useMemo(() => sheetsFor(project, ctx.lookup), [project, ctx]);
   // What prints on the paper chosen: the floor plan alone on Letter, or every sheet in its frame.
@@ -556,6 +557,7 @@ export default function Docs() {
           <div className="docs-paper" role="group" aria-label="Paper">{PAPERS.map((q) => <IconButton key={q.id} icon={q.icon} label={q.label} size={22} pressed={paper === q.id} onClick={() => pick(q.id)} />)}</div>
           <button className="btn primary" onClick={() => print()}><Icon name="sheet" size={18} /> Print or save as PDF</button>
           <button className="btn" onClick={save}><Icon name="import" size={18} /> This sheet as SVG</button>
+          {EDITING && !shared && <button className="btn" onClick={() => useStore.getState().open({ kind: 'measured' })}><Icon name="ruler" size={18} /> Measured</button>}
         </div>
         <ol>{pages.map((s, i) => <li key={s.id}><button aria-current={s === page ? 'page' : undefined} onClick={() => setAt(i)}><strong>{s.id}</strong><span>{s.title}</span></button></li>)}</ol>
       </nav>

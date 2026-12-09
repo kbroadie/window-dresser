@@ -185,6 +185,10 @@ export function parseProject(raw: unknown): Project {
         furnish: z.array(thingSchema).max(400),
       }),
     }))).optional(),
+    measured: z.array(z.discriminatedUnion('kind', [
+      z.object({ id, kind: z.literal('across'), a: z.object({ room: id, face: id }), b: z.object({ room: id, face: id }), along: n, model: z.number().finite().min(0).max(5000), length: z.number().finite().min(0).max(5000) }),
+      z.object({ id, kind: z.literal('height'), room: id, x: n, y: n, model: z.number().finite().min(0).max(5000), length: z.number().finite().min(0).max(5000) }),
+    ])).max(500).optional(),
   }).parse(raw);
   const combos = p.combos.map((c) => ({ ...compact(c), things: c.things.map(compact) })) as Combo[], house = parseHouse(raw);
   const now = isRough(raw) ? carry(house, combos, planOf((raw as { plan?: unknown }).plan)) : { house, combos };

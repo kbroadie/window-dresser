@@ -322,7 +322,17 @@ export interface Project extends House {
   settings: Settings;
   /** Replace the calculated number of units to buy, by option id. */
   qtyOverrides: Record<string, number>;
+  /** Distances measured in the real house, to work the plan out again from. */
+  measured?: FieldMeasure[];
 }
+
+/**
+ * A distance measured in the real house, in inches. `model` is what the plan said when it was measured.
+ * Across: from one side of a wall straight across to the side of another that faces it, at `along` on the plan. Height: from the floor to the ceiling at a spot.
+ */
+export type FieldMeasure =
+  | { id: string; kind: 'across'; a: { room: string; face: string }; b: { room: string; face: string }; along: number; model: number; length: number }
+  | { id: string; kind: 'height'; room: string; x: number; y: number; model: number; length: number };
 
 /** A file kept with the project as a data address: a picture, or a 3D model. */
 export interface StoredTexture { src: string; w: number; h: number; normal?: string; rough?: string; /** Heights, white highest, for a made-up finish with relief. */ height?: string }
