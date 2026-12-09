@@ -168,6 +168,25 @@ export const SAMPLES: Option[] = [
   door('Six-panel door', 'panel6'), door('Louvered door', 'louver'), door('French door, 15 lites', 'french'), door('Half-glass door', 'halfglass'),
   door('Plank barn-style door, oak', 'barn', OAK, oak), door('Mid-century grooved door, walnut', 'grooved', WALNUT, walnut), door('Black shaker door', 'shaker1', BLACK), door('Walnut slab door', 'flush', WALNUT, walnut),
   sample('Closet door', 'Louvered closet doors', 'hsl(45, 16%, 95%)', { form: 'louver' }), sample('Closet door', 'Shaker closet doors', 'hsl(45, 16%, 95%)', { form: 'shaker1' }), sample('Closet door', 'Five-panel closet doors', 'hsl(45, 16%, 95%)', { form: 'shaker5' }), sample('Closet door', 'Grooved walnut closet doors', WALNUT, { ...walnut, form: 'grooved' }),
+
+  // Paints and finishes the whole-house presets are made of. The paints are colors sold by the gallon; the rest come in finishes that go together.
+  sample('Wall paint', 'BEHR Swiss Coffee', 'hsl(42, 30%, 89%)'), sample('Wall paint', 'BEHR Polar Bear', 'hsl(45, 35%, 92%)'), sample('Wall paint', 'BEHR Ultra Pure White', 'hsl(48, 20%, 96%)'),
+  sample('Wall paint', 'BEHR Blank Canvas', 'hsl(42, 34%, 90%)'), sample('Wall paint', 'BEHR Breezeway', 'hsl(150, 18%, 84%)'), sample('Wall paint', 'BEHR Silver Drop', 'hsl(75, 9%, 83%)'),
+  sample('Wall paint', 'BEHR Light French Gray', 'hsl(60, 4%, 76%)'),
+  sized('Cupboards', 'Natural oak cupboards', OAK, 36, 12, 30, oak), sized('Cupboards', 'Navy cupboards', 'hsl(215, 32%, 26%)', 36, 12, 30), sized('Cupboards', 'Black cupboards', BLACK, 36, 12, 30),
+  sized('Cupboards', 'Greige cupboards', 'hsl(35, 10%, 66%)', 36, 12, 30), sized('Cupboards', 'Olive cupboards', 'hsl(70, 16%, 36%)', 36, 12, 30), sized('Cupboards', 'Teak cupboards', TEAK, 36, 12, 30, teak),
+  sized('Cupboards', 'Oak slab cupboards, no handles', OAK, 36, 12, 30, { ...oak, form: 'slab' }),
+  sized('Tall cabinet', 'Natural oak tall cabinet', OAK, 24, 24, 84, oak), sized('Tall cabinet', 'Navy tall cabinet', 'hsl(215, 32%, 26%)', 24, 24, 84), sized('Tall cabinet', 'Black tall cabinet', BLACK, 24, 24, 84),
+  sized('Tall cabinet', 'Greige tall cabinet', 'hsl(35, 10%, 66%)', 24, 24, 84), sized('Tall cabinet', 'Olive tall cabinet', 'hsl(70, 16%, 36%)', 24, 24, 84), sized('Tall cabinet', 'Teak tall cabinet', TEAK, 24, 24, 84, teak),
+  sized('Tall cabinet', 'Oak slab pantry, no handles', OAK, 24, 24, 84, { ...oak, form: 'slab' }),
+  sized('Vanity', 'White shaker vanity, 30 in.', WHITE, 30, 21, 34), sized('Vanity', 'Greige shaker vanity, 30 in.', 'hsl(35, 10%, 66%)', 30, 21, 34), sized('Vanity', 'Black shaker vanity, 30 in.', BLACK, 30, 21, 34),
+  sized('Vanity', 'Sage shaker vanity, 30 in.', 'hsl(108, 13%, 56%)', 30, 21, 34), sized('Vanity', 'Teak vanity, 30 in.', TEAK, 30, 21, 34, teak), sized('Vanity', 'Olive shaker vanity, 30 in.', 'hsl(70, 16%, 36%)', 30, 21, 34),
+  sized('Sink faucet', 'Matte black faucet', BLACK, 6, 6, 7), sized('Sink faucet', 'Brushed gold faucet', BRASS, 6, 6, 7), sized('Sink faucet', 'Brushed nickel faucet', BRUSHED, 6, 6, 7),
+  sized('Kitchen faucet', 'Matte black pull-down faucet', BLACK, 9, 8, 15), sized('Kitchen faucet', 'Brushed nickel pull-down faucet', BRUSHED, 9, 8, 15),
+  sized('Tub/shower trim', 'Matte black trim', BLACK, 8, 6, 56), sized('Tub/shower trim', 'Brushed gold trim', BRASS, 8, 6, 56), sized('Tub/shower trim', 'Brushed nickel trim', BRUSHED, 8, 6, 56),
+  sized('Towel bar', 'Matte black towel bar', BLACK, 24, 3, 2), sized('Towel bar', 'Brushed nickel towel bar', BRUSHED, 24, 3, 2),
+  sized('Toilet paper holder', 'Matte black holder', BLACK, 6.5, 3, 6), sized('Toilet paper holder', 'Brushed nickel holder', BRUSHED, 6.5, 3, 6),
+  sized('Sconces', 'Matte black globe sconce', BLACK, 6, 7, 9), sized('Sconces', 'Brushed nickel globe sconce', BRUSHED, 6, 7, 9),
 ];
 
 function top(name: string, swatch: string, g?: GenTexture): Option {

@@ -8,6 +8,7 @@ import { ImportDialog } from './dialogs/ImportDialog';
 import { OptionsDialog } from './dialogs/Options';
 import { PaintMixer } from './dialogs/PaintMixer';
 import { LooksDialog, ShareDialog } from './dialogs/Looks';
+import { PresetsDialog } from './dialogs/Presets';
 import { BudgetDialog, CompareProducts } from './dialogs/MoneyDialogs';
 import { ProductEditor } from './dialogs/ProductEditor';
 import { ApplyDialog, RoomDialog } from './dialogs/RoomDialogs';
@@ -55,6 +56,7 @@ function OpenDialog({ d }: { d: DialogState }) {
     case 'import': return <ImportDialog onClose={close} />;
     case 'compareProducts': return <CompareProducts onClose={close} />;
     case 'looks': return room ? <LooksDialog room={room} onClose={close} /> : null;
+    case 'presets': return <PresetsDialog onClose={close} />;
     case 'room': return room ? <RoomDialog room={room} onClose={close} /> : null;
     case 'share': return <ShareDialog onClose={close} />;
     case 'budget': return <BudgetDialog onClose={close} />;

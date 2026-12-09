@@ -86,6 +86,7 @@ function HouseTab({ walk, then }: { walk: boolean; then: (f: () => void) => () =
         {build && <Tile icon="list" label="In this room" tip="Everything in this room" onClick={then(() => useStore.setState({ list: true }))} />}
         {build && <Tile icon="undo" label="Undo" tip="Undo (Ctrl + Z)" disabled={!past} onClick={s.undo} />}
         {build && <Tile icon="redo" label="Redo" tip="Redo (Ctrl + Y)" disabled={!future} onClick={s.redo} />}
+        {!shared && <Tile icon="paint" label="Presets" tip="Finishes for the whole house at once" onClick={then(() => s.open({ kind: 'presets' }))} />}
         {EDITING && !shared && <Tile icon="sheet" label="Looks" tip="Looks saved for this room (P)" onClick={then(() => s.open({ kind: 'looks', roomId }))} />}
         {EDITING && <Tile icon="share" label="Share" tip="Copy a link to the house" onClick={then(() => s.open({ kind: 'share' }))} />}
         {EDITING && !shared && <Tile icon="mixer" label="Mix a paint" onClick={then(() => s.open({ kind: 'mixer' }))} />}

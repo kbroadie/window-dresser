@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { lightness, shade } from '../model/color';
 import type { Cover, GenTexture, Lookup, NowFloor, Option, Textures } from '../model/types';
 import { lit, type Sort } from './shade';
-import { fillWith, isTiled, resolveTexture, sheetCell, tileCell, type Placed, type Tex } from '../textures/pattern';
+import { fillWith, isTiled, resolveTexture, sheetCell, staggerOf, tileCell, type Placed, type Tex } from '../textures/pattern';
 
 /** Turns products into materials. Pictures are drawn to a canvas at their real size and repeat by the inch. */
 
@@ -49,7 +49,7 @@ async function lay(option: Option, textures: Textures, { layout = 'grid', turned
   // A photo wider than one tile already shows several tiles and their joints, so lay it as a sheet.
   const photoOfMany = !!option.textureId && !!tex && !!option.sizeIn && tex.mode !== 'single' && tex.w > option.sizeIn.w * 1.3;
   if (isTiled(option) && option.sizeIn && !photoOfMany) {
-    const size = option.sizeIn, usable = layout === 'checker' && Math.abs(size.w - size.h) >= 0.1 ? 'grid' : layout, base = tileCell(size, usable, turned);
+    const size = option.sizeIn, usable = layout === 'checker' && Math.abs(size.w - size.h) >= 0.1 ? 'grid' : layout, base = tileCell(size, usable, turned, staggerOf(option));
     // Generated stone is bigger than a tile: cut each tile from a different part so they don't all match.
     const vary = !!tex && !option.textureId && (tex.w > size.w * 1.2 || tex.h > size.h * 1.2), n = vary ? 4 : 1;
     const { canvas, ctx } = sheetOf(base.w * n, base.h * n), joint = shade(option.swatch, lightness(option.swatch) > 45 ? -22 : 14);
@@ -198,7 +198,7 @@ export class Materials {
   /** A product at its real size. */
   product(option: Option, textures: Textures, cover: Partial<Cover> = {}, alt?: Option, shading: Shading = 'plain', rough = roughOf(option), under = option) {
     const layout = option.checker ? 'grid' : cover.layout ?? (option.category === 'Floor' ? 'half' : 'grid');
-    const look = (o: Option) => [o.swatch, o.gen, o.textureId && textures[o.textureId]?.src.length, o.textureId, o.textureWidthIn, o.textureHeightIn, o.textureMode, o.halfDrop, o.look?.maps, isTiled(o) && o.sizeIn];
+    const look = (o: Option) => [o.swatch, o.gen, o.textureId && textures[o.textureId]?.src.length, o.textureId, o.textureWidthIn, o.textureHeightIn, o.textureMode, o.halfDrop, o.look?.maps, isTiled(o) && o.sizeIn, isTiled(o) && staggerOf(o)];
     const grain = isPaint(option) ? GRAIN[under.id] : undefined, key = JSON.stringify([look(option), layout, cover.turned, alt && look(alt), shading, rough, grain?.id]);
     const hit = this.cache.get(key);
     if (hit) return hit;

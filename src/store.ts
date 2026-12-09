@@ -34,6 +34,7 @@ export type DialogState =
   | { kind: 'import' }
   | { kind: 'compareProducts' }
   | { kind: 'looks'; roomId: string }
+  | { kind: 'presets' }
   | { kind: 'room'; roomId: string }
   | { kind: 'budget' }
   | { kind: 'rooms' }

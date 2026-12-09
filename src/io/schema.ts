@@ -175,6 +175,7 @@ export function parseProject(raw: unknown): Project {
       id, roomId: id, name: z.string().max(200), savedAt: z.string(), cover: z.record(z.string(), coverSchema), trimId: id.optional(), extras: z.array(extraSchema),
       things: z.array(thingSchema), walls: z.record(z.string(), pos.max(400)).optional(), shot: z.string().startsWith('data:image/').max(200000).optional(),
     })),
+    presets: z.array(z.object({ id, name: z.string().max(80), savedAt: z.string().max(40), picks: z.record(z.string().max(40), id.nullable()) })).max(200).optional(),
   }).parse(raw);
   const combos = p.combos.map((c) => ({ ...compact(c), things: c.things.map(compact) })) as Combo[], house = parseHouse(raw);
   const now = isRough(raw) ? carry(house, combos, planOf((raw as { plan?: unknown }).plan)) : { house, combos };

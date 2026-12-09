@@ -29,15 +29,20 @@ export interface Placed { x: number; y: number; w: number; h: number; flipX: boo
 export interface Tile { x: number; y: number; w: number; h: number; which: 0 | 1 }
 export interface Cell { w: number; h: number; tiles: Tile[]; angle: number }
 
-/** The smallest block of tiles that repeats for a layout. */
-export function tileCell(size: { w: number; h: number }, layout: Layout, turned = false): Cell {
+/** Floor pieces at least three times as long as they are wide. */
+export const isPlank = (o: Pick<Option, 'category' | 'sizeIn'>) => o.category === 'Floor' && !!o.sizeIn && Math.max(o.sizeIn.w, o.sizeIn.h) >= 3 * Math.min(o.sizeIn.w, o.sizeIn.h);
+/** How far along each row's joints step past the last one's: planks go down 70/30, tiles half over. */
+export const staggerOf = (o: Pick<Option, 'category' | 'sizeIn'>) => (isPlank(o) ? 0.3 : 0.5);
+
+/** The smallest block of tiles that repeats for a layout. `step` is how far over the second row is, as a share of a tile. */
+export function tileCell(size: { w: number; h: number }, layout: Layout, turned = false, step = 0.5): Cell {
   const w = turned ? size.h : size.w, h = turned ? size.w : size.h;
   const tile = (x: number, y: number, which: 0 | 1 = 0): Tile => ({ x, y, w, h, which });
   switch (layout) {
     case 'half':
       return turned
-        ? { w: w * 2, h, angle: 0, tiles: [tile(0, 0), tile(w, -h / 2), tile(w, h / 2)] }
-        : { w, h: h * 2, angle: 0, tiles: [tile(0, 0), tile(-w / 2, h), tile(w / 2, h)] };
+        ? { w: w * 2, h, angle: 0, tiles: [tile(0, 0), tile(w, -h * step), tile(w, h * (1 - step))] }
+        : { w, h: h * 2, angle: 0, tiles: [tile(0, 0), tile(-w * step, h), tile(w * (1 - step), h)] };
     case 'diagonal':
       return { w, h, angle: 45, tiles: [tile(0, 0)] };
     case 'checker':
@@ -77,7 +82,7 @@ export function layoutChoices(o: Option): { layout: Layout; label: string; block
   const square = !!o.sizeIn && Math.abs(o.sizeIn.w - o.sizeIn.h) < 0.1;
   return [
     { layout: 'grid', label: 'Straight' },
-    { layout: 'half', label: 'Half-bond' },
+    { layout: 'half', label: isPlank(o) ? '70/30 offset' : 'Half-bond' },
     { layout: 'diagonal', label: 'Diagonal' },
     {
       layout: 'checker', label: 'Checkerboard',

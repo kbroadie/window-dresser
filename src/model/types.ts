@@ -262,6 +262,15 @@ export interface Combo {
 
 export interface ProductSet { id: string; name: string }
 
+/** A finish for every part of the house at once, saved by you. */
+export interface Preset {
+  id: string;
+  name: string;
+  savedAt: string;
+  /** The product for each part of the house, by what it goes on (see model/presets.ts). Null is what is there now. */
+  picks: Record<string, string | null>;
+}
+
 export interface Settings {
   taxPct: number;
   wastePct: number;
@@ -288,6 +297,8 @@ export interface Project extends House {
   catalog: Option[];
   sets: ProductSet[];
   combos: Combo[];
+  /** Whole-house presets you saved. */
+  presets?: Preset[];
   settings: Settings;
   /** Replace the calculated number of units to buy, by option id. */
   qtyOverrides: Record<string, number>;

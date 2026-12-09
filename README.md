@@ -161,7 +161,7 @@ Point at a wall, floor, ceiling, door, window or object and press E. What it can
 - **How much to change**: only this one, the whole room, or the whole house.
 - **Doors take wall paints**: pick a door and choose the paint button next to its own products. The door keeps its design.
 - **Mix a paint** in Options from a hex code like #E8DCC8 or HSL like hsl(38, 40%, 85%), or by stirring in a second color. It goes with the wall paints, for walls, ceilings and doors.
-- **Tile** can be laid straight, half-bond, diagonal or as a checkerboard, and turned. Every tile, floor tiles included, can go on walls and on the walls of a tub surround.
+- **Tile** can be laid straight, half-bond, diagonal or as a checkerboard, and turned. Floor planks, pieces at least three times as long as they are wide, are laid with a 70/30 offset instead of half-bond: each row's joints step 30% of a plank past the last row's. Every tile, floor tiles included, can go on walls and on the walls of a tub surround.
 - **Paint brush**: choose a finish first, then click everything that should have it.
 - **Part of a wall** can have its own finish, such as an accent wall or a backsplash. It is the last button under Surfaces.
 
@@ -240,6 +240,12 @@ Floors are laid the way they would be: up to the face of each wall, and through 
 - **Schedules** of finishes with their areas, doors and windows, furniture, and lighting and electrical. Prices are left out.
 
 **Print or save as PDF** prints every sheet, one to a page. Choose Save as PDF in the print window, and a 17 x 11 in. (tabloid or ledger) page. **This sheet as SVG** downloads the one you are looking at, to open in a drawing program.
+
+## Presets
+
+**Presets** in Options puts finishes on the whole house at once: the floors, a separate floor for the baths and laundry, the wall paint, the cabinets, cupboards, tall cabinets, counters and backsplash, the vanities, the faucets, tub trim, towel bars, paper holders and sconces in one metal, and the doors inside the house. There are ten to start from: Honey and charcoal, Classic shaker, Mid-century walnut, Modern farmhouse, Coastal, Japandi, Desert modern, Black and white, Sage cottage, and Olive and oak. Each is made of finishes a home center sells, and the paints are BEHR colors. The one the house has now is marked In use.
+
+Change anything after using one, then **Save the house as it is now** to keep it as a preset of your own, named after the one you started from. Your own can be renamed, deleted, or saved over with what the house has now. Something that would run into a wall or another thing at its new size keeps what it had, and the message says which. Every size the app shows is in inches.
 
 ## Looks
 

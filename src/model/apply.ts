@@ -89,7 +89,7 @@ export function affected(p: Project, t: Target, scope: Scope, category?: string)
 }
 
 /** Keep how the old one was laid when it still makes sense for the new one. */
-const relaid = (was: Cover | undefined, option: Option | undefined, optionId: string | null): Cover => {
+export const relaid = (was: Cover | undefined, option: Option | undefined, optionId: string | null): Cover => {
   const next: Cover = { optionId };
   if (was?.layout && option?.sizeIn && !(was.layout === 'checker')) next.layout = was.layout;
   // Planks go down with their ends staggered.

@@ -299,7 +299,5 @@ export function wallSolids(h: House): Solid[] {
   });
 }
 
-export function formatIn(n: number): string {
-  const r = Math.round(n * 2) / 2, ft = Math.floor(r / 12), inch = r - ft * 12;
-  return ft ? (inch ? `${ft}' ${inch}"` : `${ft}'`) : `${inch}"`;
-}
+/** A length in inches, to the nearest half. */
+export const formatIn = (n: number): string => `${Math.round(n * 2) / 2}"`;

@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { lightness, shade } from '../model/color';
 import type { Layout, Option, Textures } from '../model/types';
-import { fillWith, isTiled, resolveTexture, sheetCell, tileCell, type Placed, type Tex } from '../textures/pattern';
+import { fillWith, isTiled, resolveTexture, sheetCell, staggerOf, tileCell, type Placed, type Tex } from '../textures/pattern';
 
 const JOINT = 0.14;
 
@@ -56,7 +56,7 @@ export function covering({ id, option, textures, layout = 'grid', turned, alt, x
   if (isTiled(option) && option.sizeIn && !photoOfMany) {
     const size = option.sizeIn;
     const usable = layout === 'checker' && Math.abs(size.w - size.h) >= 0.1 ? 'grid' : layout;
-    const base = tileCell(size, usable, turned);
+    const base = tileCell(size, usable, turned, staggerOf(option));
     const texAlt = alt ? resolveTexture(alt, textures) : null;
     // Generated stone is bigger than a tile: cut each tile from a different part so they don't all match.
     const vary = !!tex && !option.textureId && (tex.w > size.w * 1.2 || tex.h > size.h * 1.2);
