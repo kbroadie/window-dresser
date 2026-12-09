@@ -46,8 +46,8 @@ export const STOCK: Partial<Record<Shape, Fit[]>> = {
   toilet: [...sizes('Round front', [17, 28, 30]), ...sizes('Compact elongated', [17, 29, 30]), ...sizes('Elongated', [18, 30, 30]), ...sizes('Elongated, chair height', [18, 30, 31])],
   // Alcove tubs, to the top of the rim.
   tub: [...sizes('Alcove', [54, 30, 15], [60, 30, 15], [60, 30, 17], [60, 32, 20], [60, 36, 20], [66, 32, 20], [72, 36, 22])],
-  // To the top of the counter on it, in the widths and depths they come in.
-  vanity: grid([18, 24, 30, 36, 48, 60, 72], 18, [34]).concat(grid([24, 30, 36, 48, 60, 72], 19, [34]), grid([24, 30, 36, 48, 60, 72], 21, [34, 36]), grid([30, 36, 48, 60, 72], 22, [34, 36])),
+  // To the top of the counter on it, in the widths and depths they come in. The 28 and 29 in. ones are for the two baths here.
+  vanity: grid([18, 24, 30, 36, 48, 60, 72], 18, [34]).concat(grid([24, 28, 29, 30, 36, 48, 60, 72], 19, [34]), grid([24, 30, 36, 48, 60, 72], 21, [34, 36]), grid([30, 36, 48, 60, 72], 22, [34, 36])),
   washer: [...sizes('Front load', [27, 30, 39], [27, 32, 39], [27, 34, 39]), ...sizes('Top load', [27, 28, 42], [28, 28, 44]), ...sizes('Compact', [24, 24, 34])],
   dryer: [...sizes('Front load', [27, 30, 39], [27, 32, 39], [27, 34, 39]), ...sizes('Electric, top load set', [27, 28, 42], [28, 28, 44]), ...sizes('Compact', [24, 24, 34])],
 };

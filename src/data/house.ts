@@ -4,7 +4,8 @@ import type { Combo, House, NowFloor, Opening, OpeningKind, Pt, Room, RoomType, 
 /**
  * The starting house. Wall thicknesses, the kitchen and the openings around it were measured by hand, the rooms from wall to wall with a laser,
  * and the rest from photos, so some of it is still off by an inch or so. Measure before ordering.
- * The closet walls by the entry and the furnace and the laundry wall come out about 3 in. thick from the measures on either side of them.
+ * The closet walls by the entry and the furnace and the laundry wall come out about 3 in. thick from the measures on either side of them,
+ * and the bedroom closet walls 3.5 in.: each bedroom closet is 32 in. from its back wall to the bedroom side of its front wall.
  * x is inches from the outside of one end wall and y is inches from the outside of the back wall, down the plan as drawn.
  */
 
@@ -12,7 +13,7 @@ import type { Combo, House, NowFloor, Opening, OpeningKind, Pt, Room, RoomType, 
 export const NORTH = 180;
 
 /** Goes up when the house is measured again, so saved projects can be brought up to date. */
-export const PLAN = 9;
+export const PLAN = 10;
 
 const wall = (id: string, x0: number, y0: number, x1: number, y1: number, t = 5.5, h?: number): Wall =>
   ({ id, a: [x0, y0], b: [x1, y1], t, ...(h ? { h } : {}) });
@@ -26,12 +27,15 @@ const WALLS: Wall[] = [
   // The front is stucco, then window framing, then block, all level with each other inside.
   wall('front-stucco', -17, 347.5, 122.125, 347.5), wall('front', 122.125, 346.875, 338.625, 346.875, FRAME), wall('front-block', 338.625, 348.375, 563.25, 348.375, BLOCK),
   // Between the bedrooms
-  wall('closet-1', 151.25, 2.75, 151.25, 133.25), wall('closet-2', 181.25, 2.75, 181.25, 133.25), wall('closet-3', 151.25, 68, 181.25, 68), wall('closet-4', 151.25, 133.25, 181.25, 133.25),
+  wall('closet-1', 150.25, 2.75, 150.25, 133.25, 3.5), wall('closet-2', 182.25, 2.75, 182.25, 133.25, 3.5),
+  // The two closets back to back, each with an end wall of its own.
+  wall('closet-3', 150.25, 68, 182.25, 68, 7), wall('closet-4', 150.25, 133.25, 181.25, 133.25),
   wall('hall-end', 181.25, 133.25, 181.25, 175.25), wall('hall-back', 181.25, 133.25, 447.75, 133.25),
   wall('bath-1', 302.25, 2.75, 302.25, 133.25), 
   // Thick enough for the pipes of both baths.
   wall('bath-2', 302.25, 68.25, 404, 68.25, 7.5), wall('bath-3', 404, 2.75, 404, 133.25),
-  wall('hall-west', 447.75, 133.25, 447.75, 206.25), wall('closet-5', 447.75, 175.25, 563.25, 175.25), wall('closet-6', 469, 175.25, 469, 206.25, 3), wall('family-back', 447.75, 206.25, 563.25, 206.25),
+  // The primary closet is 30 in. from its back wall to the bedroom side of its front, and the wall behind it, on the family room, is 5 in.
+  wall('hall-west', 447.75, 133.25, 447.75, 205.25), wall('closet-5', 447.75, 175.25, 563.25, 175.25, 5), wall('closet-6', 469, 175.25, 469, 205.25, 3), wall('family-back', 447.75, 205.25, 563.25, 205.25, 5),
   // Living room and kitchen
   wall('living-back', 2.75, 175.25, 277.25, 175.25), wall('kitchen-hall', 277.25, 175.25, 403.25, 175.25), wall('kitchen-living', 277.25, 175.25, 277.25, 280.5),
   // The second part stops short of the ceiling.
@@ -39,7 +43,7 @@ const WALLS: Wall[] = [
   wall('furnace-1', 329.5, 175.25, 329.5, 202.25, 3), wall('furnace-2', 306, 202.25, 329.5, 202.25), wall('furnace-3', 306, 202.25, 306, 215.25), wall('furnace-4', 277.25, 215.25, 306, 215.25),
   // A post, and the low walls that hold up the bar.
   wall('kitchen-family', 403.25, 175.25, 403.25, 228.75), wall('bar', 402.625, 228.75, 402.625, 284.125, 4.25, 39.5), wall('bar-end', 376.375, 284.125, 402.625, 284.125, 4.25, 39.5),
-  wall('passage', 403.25, 206.25, 447.75, 206.25),
+  wall('passage', 403.25, 205.25, 447.75, 205.25, 5),
   // Patio, laundry and garage
   wall('patio-front', 563.25, 348.375, 712.375, 348.375, BLOCK, YARD), wall('yard-1', 566, 33, 712.375, 33, 5.5, YARD), wall('laundry-1', 566, 95.25, 636.75, 95.25, 3, YARD), wall('laundry-2', 636.75, 33, 636.75, 95.25, 5.5, YARD),
   wall('garage-1', 712.375, 33, 712.375, 348, BLOCK, YARD), wall('garage-2', 946.75, 33, 946.75, 348, 5.5, YARD), wall('garage-3', 712.375, 33, 946.75, 33, 5.5, YARD), wall('garage-4', 712.375, 348, 946.75, 348, 5.5, YARD), wall('storage', 712.375, 97.5, 946.75, 97.5, 5.5, YARD),
@@ -92,14 +96,14 @@ const room = (id: string, name: string, type: RoomType, now: NowFloor, shape: Pt
 const ROOMS: Room[] = [
   room('living', 'Living Room', 'living', 'carpet', [[2.75, 175.25], [277.25, 175.25], [277.25, 283.25], [243.375, 283.25], [243.375, 347.25], [2.75, 347.25]]),
   room('kitchen', 'Kitchen', 'kitchen', 'tile', [[277.25, 215.25], [306, 215.25], [306, 202.25], [329.5, 202.25], [329.5, 175.25], [402.625, 175.25], [402.625, 284.125], [376.375, 284.125], [376.375, 280.5], [277.25, 280.5]]),
-  room('entry', 'Entry', 'hall', 'tile', [[243.375, 283.25], [277.25, 283.25], [277.25, 280.5], [376.375, 280.5], [376.375, 284.125], [402.625, 284.125], [402.625, 175.25], [469, 175.25], [469, 206.25], [445, 206.25], [445, 347.25], [243.375, 347.25]]),
-  room('family', 'Family Room', 'living', 'carpet', [[445, 206.25], [563.25, 206.25], [563.25, 347.25], [445, 347.25]]),
+  room('entry', 'Entry', 'hall', 'tile', [[243.375, 283.25], [277.25, 283.25], [277.25, 280.5], [376.375, 280.5], [376.375, 284.125], [402.625, 284.125], [402.625, 175.25], [469, 175.25], [469, 205.25], [445, 205.25], [445, 347.25], [243.375, 347.25]]),
+  room('family', 'Family Room', 'living', 'carpet', [[445, 205.25], [563.25, 205.25], [563.25, 347.25], [445, 347.25]]),
   room('hall', 'Hall', 'hall', 'carpet', [[181.25, 133.25], [447.75, 133.25], [447.75, 175.25], [329.5, 175.25], [329.5, 202.25], [306, 202.25], [306, 215.25], [277.25, 215.25], [277.25, 175.25], [181.25, 175.25]]),
-  room('primary-bedroom', 'Primary Bedroom', 'bedroom', 'carpet', [[404, 2.75], [563.25, 2.75], [563.25, 206.25], [469, 206.25], [469, 175.25], [447.75, 175.25], [447.75, 133.25], [404, 133.25]]),
+  room('primary-bedroom', 'Primary Bedroom', 'bedroom', 'carpet', [[404, 2.75], [563.25, 2.75], [563.25, 205.25], [469, 205.25], [469, 175.25], [447.75, 175.25], [447.75, 133.25], [404, 133.25]]),
   room('primary-bath', 'Primary Bath', 'bath', 'bath-tile', [[302.25, 2.75], [404, 2.75], [404, 68.25], [302.25, 68.25]], { budget: 6000 }),
   room('hall-bath', 'Hall Bath', 'bath', 'tile', [[302.25, 68.25], [404, 68.25], [404, 133.25], [302.25, 133.25]]),
-  room('bedroom-2', 'Bedroom 2', 'bedroom', 'carpet', [[2.75, 2.75], [181.25, 2.75], [181.25, 68], [151.25, 68], [151.25, 133.25], [181.25, 133.25], [181.25, 175.25], [2.75, 175.25]]),
-  room('bedroom-3', 'Bedroom 3', 'bedroom', 'carpet', [[181.25, 2.75], [302.25, 2.75], [302.25, 133.25], [151.25, 133.25], [151.25, 68], [181.25, 68]]),
+  room('bedroom-2', 'Bedroom 2', 'bedroom', 'carpet', [[2.75, 2.75], [182.25, 2.75], [182.25, 68], [150.25, 68], [150.25, 133.25], [181.25, 133.25], [181.25, 175.25], [2.75, 175.25]]),
+  room('bedroom-3', 'Bedroom 3', 'bedroom', 'carpet', [[182.25, 2.75], [302.25, 2.75], [302.25, 133.25], [150.25, 133.25], [150.25, 68], [182.25, 68]]),
   room('laundry', 'Laundry', 'laundry', 'concrete', [[563.25, 33], [636.75, 33], [636.75, 95.25], [563.25, 95.25]]),
   room('patio', 'Patio', 'patio', 'concrete', [[636.75, 33], [712.375, 33], [712.375, 348.375], [563.25, 348.375], [563.25, 95.25], [636.75, 95.25]], { sky: true }),
   room('outside', 'Outside', 'outside', 'concrete', []),
@@ -137,24 +141,25 @@ const THINGS: Thing[] = [
   thing('Tub surround', 305, 35, 270, { id: 'primary-surround', on: 'primary-tub', size: { ...AROUND, h: 57.5 }, now: 'hsl(40, 66%, 67%)' }),
   thing('Tub/shower trim', 318.625, 5.5, 0, { id: 'primary-trim', on: 'primary-tub' }),
   thing('Toilet', 352.375, 64.5, 180, { id: 'primary-toilet' }),
-  thing('Vanity', 386.125, 64.5, 180, { id: 'primary-vanity', size: { w: 31, d: 19, h: 31 }, now: 'hsl(40, 20%, 88%)' }),
-  thing('Sink faucet', 386.125, 61.5, 180, { id: 'primary-faucet', on: 'primary-vanity', elev: 31 }),
+  // A 29 in. vanity in the corner.
+  thing('Vanity', 386.75, 64.5, 180, { id: 'primary-vanity', size: { w: 29, d: 19, h: 31 }, now: 'hsl(40, 20%, 88%)' }),
+  thing('Sink faucet', 386.75, 61.5, 180, { id: 'primary-faucet', on: 'primary-vanity', elev: 31 }),
   thing('Mirror', 386, 64.5, 180, { id: 'primary-wide-mirror', on: 'primary-vanity', size: { w: 30, d: 0.5, h: 30 }, elev: 41 }),
   thing('Mirror', 401.25, 55.5, 90, { id: 'primary-cabinet', name: 'Medicine cabinet', size: { w: 16, d: 4.5, h: 28 }, elev: 43, now: 'hsl(41, 50%, 56%)' }),
-  thing('Sconces', 387.375, 64.5, 180, { id: 'primary-vanity-light', name: 'Vanity light', on: 'primary-vanity', size: { w: 14, d: 7, h: 9 }, elev: 72 }),
+  thing('Sconces', 386.75, 64.5, 180, { id: 'primary-vanity-light', name: 'Vanity light', on: 'primary-vanity', size: { w: 14, d: 7, h: 9 }, elev: 72 }),
   ...PRIMARY_BARS, ...PRIMARY_PLATES,
   thing('Heat lamp', 349.75, 31.125, 0, { id: 'primary-light' }),
   // Hall bath
   thing('Tub', 401.25, 101.25, 90, { id: 'hall-tub', size: TUB }),
   thing('Tub surround', 401.25, 101.25, 90, { id: 'hall-surround', on: 'hall-tub', size: { ...AROUND, h: 54.5 } }),
   thing('Tub/shower trim', 387.625, 72, 0, { id: 'hall-trim', on: 'hall-tub' }),
-  // The laser makes this room 58.5 in. across, too little for 15 in. on both sides of the toilet beside a 30 in. vanity. The vanity is against the hall wall.
+  // The laser makes this room 58.5 in. across, room for the toilet 15 in. from the wall and from a 28 in. vanity in the corner by the hall.
   thing('Toilet', 305, 87, 270, { id: 'hall-toilet' }),
-  thing('Vanity', 305, 115.5, 270, { id: 'hall-vanity', size: { w: 30, d: 19, h: 31 } }),
-  thing('Sink faucet', 307.875, 115.5, 270, { id: 'hall-faucet', on: 'hall-vanity', elev: 31 }),
+  thing('Vanity', 305, 116.5, 270, { id: 'hall-vanity', size: { w: 28, d: 19, h: 31 } }),
+  thing('Sink faucet', 307.875, 116.5, 270, { id: 'hall-faucet', on: 'hall-vanity', elev: 31 }),
   thing('Mirror', 313.5, 130.5, 180, { id: 'hall-mirror', name: 'Medicine cabinet', size: { w: 16, d: 1.5, h: 26 }, elev: 42 }),
-  thing('Mirror', 305, 115.5, 270, { id: 'hall-wide-mirror', on: 'hall-vanity', size: { w: 28, d: 0.5, h: 26 }, elev: 42 }),
-  thing('Sconces', 305, 112.375, 270, { id: 'hall-sconce', name: 'Vanity light', on: 'hall-vanity', size: { w: 14, d: 7, h: 9 }, elev: 72 }),
+  thing('Mirror', 305, 116.5, 270, { id: 'hall-wide-mirror', on: 'hall-vanity', size: { w: 28, d: 0.5, h: 26 }, elev: 42 }),
+  thing('Sconces', 305, 113.375, 270, { id: 'hall-sconce', name: 'Vanity light', on: 'hall-vanity', size: { w: 14, d: 7, h: 9 }, elev: 72 }),
   thing('Exhaust fan', 331.5, 101.875, 0, { id: 'hall-fan', size: { w: 10.75, d: 10.75, h: 2 } }),
   thing('Towel bar', 342, 72, 0, { id: 'hall-towel-bar', elev: 43 }),
   thing('Toilet paper holder', 332, 72, 0, { id: 'hall-paper' }),
@@ -185,13 +190,13 @@ const THINGS: Thing[] = [
   // Everywhere else
   // The top is 23.5 below the ceiling.
   thing('Evaporative cooler', 5.5, 280, 270, { id: 'living-cooler', elev: 68.75 }),
-  thing('Ceiling fan', 499.75, 248.375, 0, { id: 'family-fan' }), thing('Air vent', 425.25, 209, 0, { id: 'family-vent', size: { w: 18.5, d: 0.6, h: 9 }, elev: 88 }),
+  thing('Ceiling fan', 499.75, 248.375, 0, { id: 'family-fan' }), thing('Air vent', 425.25, 207.75, 0, { id: 'family-vent', size: { w: 18.5, d: 0.6, h: 9 }, elev: 88 }),
   thing('Sconces', 307.125, 136, 0, { id: 'hallway-sconce', size: { w: 4.5, d: 4.5, h: 7.5 }, elev: 70 }), light('primary-bedroom', 483.5, 89), light('bedroom-2', 77.125, 89), light('bedroom-3', 237.875, 65.625),
   thing('Air vent', 161.25, 178, 0, { id: 'living-vent', size: { w: 18.5, d: 0.6, h: 9 }, elev: 88.5 }),
   // A guess: the bedrooms are fed from over the lowered hall ceiling.
   thing('Air vent', 178.5, 154.75, 90, { id: 'bedroom-2-vent' }), thing('Air vent', 206.375, 130.5, 180, { id: 'bedroom-3-vent' }), thing('Air vent', 450.5, 155, 270, { id: 'primary-vent' }),
   // Switches
-  switch3('entry-switch', 314.75, 283.25, 0, 47.5), switch1('family-switch', 452, 209, 0, 47.5, TOGGLE), switch1('hall-switch', 397.875, 172.5, 180, 45.5, TOGGLE), switch1('primary-switch', 450.5, 135.75, 270, 48),
+  switch3('entry-switch', 314.75, 283.25, 0, 47.5), switch1('family-switch', 452, 207.75, 0, 47.5, TOGGLE), switch1('hall-switch', 397.875, 172.5, 180, 45.5, TOGGLE), switch1('primary-switch', 450.5, 135.75, 270, 48),
   switch2('hall-bath-switch', 333.875, 130.5, 180, 44),
   // A guess
   switch1('bedroom-2-switch', 173, 136, 0, 47.5, TOGGLE), switch1('bedroom-3-switch', 226.5, 130.5, 180, 47.5, TOGGLE), switch1('laundry-switch', 634, 75.375, 90, 47.5, TOGGLE),
@@ -199,7 +204,7 @@ const THINGS: Thing[] = [
   outlet('hall-bath-outlet', 305, 100, 270, 42), outlet('primary-outlet-1', 406.75, 84.375, 270, 12), outlet('bar-outlet', 406, 213.875, 270, 12), outlet('front-outlet', 113.25, 350.25, 0, 11),
   thing('Power outlet', 400.5, 195.75, 90, { id: 'kitchen-outlet', name: 'Outlet and switch', size: { w: 4.5, d: 0.3, h: 4.5 }, elev: 43.75 }),
   // A guess
-  ...([['living', 5.5, 218.375, 270], ['living', 5.5, 318.625, 270], ['living', 71.75, 178, 0], ['living', 205.375, 178, 0], ['living', 274.5, 233.375, 90], ['family', 510.125, 209, 0], ['family', 560.5, 227, 90],
+  ...([['living', 5.5, 218.375, 270], ['living', 5.5, 318.625, 270], ['living', 71.75, 178, 0], ['living', 205.375, 178, 0], ['living', 274.5, 233.375, 90], ['family', 510.125, 207.75, 0], ['family', 560.5, 227, 90],
     ['primary', 560.5, 57.875, 90], ['primary', 560.5, 134.75, 90], ['primary', 536.5, 5.5, 0], ['bedroom-2', 5.5, 48.25, 270], ['bedroom-2', 5.5, 125.125, 270], ['bedroom-2', 83.75, 172.5, 180], ['bedroom-2', 42.625, 5.5, 0],
     ['bedroom-3', 184, 38.5, 270], ['bedroom-3', 299.5, 57.625, 90], ['hall', 248.25, 136, 0]] as const).map(([room, x, y, rot], i) => outlet(`${room}-outlet-${i + 2}`, x, y, rot, 12)),
   outlet('laundry-outlet', 600.375, 35.75, 0, 40),
@@ -229,7 +234,7 @@ export const PLANNED_BATH: Pick<Combo, 'roomId' | 'cover' | 'extras' | 'things'>
 export const defaultHouse = (): House => structuredClone({
   walls: WALLS, openings: OPENINGS, rooms: ROOMS, things: THINGS,
   low: [
-    { id: 'hall', x0: 181.25, y0: 133.25, x1: 447.75, y1: 175.25, h: 84 }, { id: 'furnace', x0: 277.25, y0: 175.25, x1: 306, y1: 215.25, h: 84 }, { id: 'heater', x0: 306, y0: 175.25, x1: 329.5, y1: 202.25, h: 84 }, { id: 'passage', x0: 403.25, y0: 175.25, x1: 447.75, y1: 206.25, h: 84 },
+    { id: 'hall', x0: 181.25, y0: 133.25, x1: 447.75, y1: 175.25, h: 84 }, { id: 'furnace', x0: 277.25, y0: 175.25, x1: 306, y1: 215.25, h: 84 }, { id: 'heater', x0: 306, y0: 175.25, x1: 329.5, y1: 202.25, h: 84 }, { id: 'passage', x0: 403.25, y0: 175.25, x1: 447.75, y1: 205.25, h: 84 },
     { id: 'laundry', x0: 563.25, y0: 33, x1: 712.375, y1: 95.25, h: 79 }, { id: 'garage', x0: 712.375, y0: 33, x1: 946.75, y1: 348, h: 80 },
   ],
   roof: { x: 226.75, low: 96.5, left: 0.05, right: 0.049 },

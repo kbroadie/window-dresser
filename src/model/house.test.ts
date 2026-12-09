@@ -39,8 +39,7 @@ describe('scale', () => {
 describe('the house', () => {
   it('starts with everything where it fits', () => {
     const { p, lookup } = start();
-    // The hall bath is 58.5 in. across by laser, so its toilet can't have 15 in. on both sides beside a 30 in. vanity.
-    expect(fitIssues(p, p.things, lookup).map((i) => i.id)).toEqual(['hall-toilet']);
+    expect(fitIssues(p, p.things, lookup)).toEqual([]);
     for (const t of p.things) expect(blockedBy(p, t, lookup), t.id).toBeUndefined();
   });
   it('has a floor, walls and a middle to stand in for every room', () => {
@@ -359,8 +358,7 @@ describe('the remodel', () => {
       const t = { id: o.id, category: o.category, optionId: o.id, x: 0, y: 0, rot: 0, elev: 0, size: { w: 0, d: 0, h: 0 } };
       if (isStocked(t)) expect(isReal(t, thingSize(t, o)), o.name).toBe(true);
     }
-    // And nothing runs into anything else, but the hall toilet has less than 15 in. beside it in a hall bath 58.5 in. across.
-    expect(fitIssues(p, p.things, lookup).map((i) => i.id)).toEqual(['hall-toilet']);
+    expect(fitIssues(p, p.things, lookup)).toEqual([]);
     expect(at('base-2')!.boxes).toEqual([18, 36, 24]);
     expect(at('base-2')!.boxes!.at(-1)).toBe(washer.size.w);
     expect(at('kitchen-pendant')?.category).toBe('Ceiling light');

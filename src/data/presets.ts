@@ -325,7 +325,7 @@ const ACADEMIA: Spec = {
   kinds: {
     Cabinets: S('Cabinets', 'Library green shaker cabinets'), Cupboards: S('Cupboards', 'Library green shaker cupboards'), 'Tall cabinet': S('Tall cabinet', 'Library green shaker pantry'),
     'Kitchen sink': S('Kitchen sink', 'White fireclay sink'), 'Kitchen faucet': S('Kitchen faucet', 'Brass faucet'),
-    Vanity: S('Vanity', 'Dark walnut shaker vanity, 30 in.'), 'Sink faucet': S('Sink faucet', 'Brushed gold faucet'), 'Tub/shower trim': S('Tub/shower trim', 'Brushed gold trim'),
+    Vanity: S('Vanity', 'Dark walnut shaker vanity, 29 in.'), 'Sink faucet': S('Sink faucet', 'Brushed gold faucet'), 'Tub/shower trim': S('Tub/shower trim', 'Brushed gold trim'),
     'Towel bar': S('Towel bar', 'Brass towel bar'), 'Toilet paper holder': S('Toilet paper holder', 'Brass holder'), Sconces: S('Sconces', 'Aged brass globe sconce'),
     'Ceiling light': S('Ceiling light', 'Alabaster bowl pendant'), 'Ceiling fan': S('Ceiling fan', 'Walnut fan'),
     'Wall shelf': S('Wall shelf', 'Dark walnut shelf on brass brackets'), 'Hanging shelf': S('Hanging shelf', 'Dark walnut shelf on brass rods'),
@@ -334,7 +334,7 @@ const ACADEMIA: Spec = {
     'kitchen-pendant': S('Ceiling light', 'Aged brass schoolhouse pendant'), 'entry-light': S('Ceiling light', 'Aged brass globe chandelier'), 'laundry-light': S('Ceiling light', 'Aged brass flush light'),
     'primary-bedroom-light': S('Ceiling light', 'No ceiling light'), 'bedroom-2-light': S('Ceiling light', 'No ceiling light'), 'bedroom-3-light': S('Ceiling light', 'No ceiling light'),
     'hallway-sconce': S('Sconces', 'Alabaster uplight sconce'), 'hall-skylight': S('Skylight', 'Knife-edge skyspace skylight'),
-    'hall-vanity': S('Vanity', 'Cream shaker vanity, 30 in.'), 'hall-wide-mirror': S('Mirror', 'Aged brass oval mirror'), 'primary-wide-mirror': S('Mirror', 'Aged brass rectangular mirror'),
+    'hall-vanity': S('Vanity', 'Cream shaker vanity, 28 in.'), 'hall-wide-mirror': S('Mirror', 'Aged brass oval mirror'), 'primary-wide-mirror': S('Mirror', 'Aged brass rectangular mirror'),
   },
   tops: { 'hall-surround': S('Wall tile', 'Blush zellige tile, 4 x 4 in.'), 'primary-surround': S('Wall tile', 'Bottle green glazed tile, 3 x 12 in.'), 'hall-vanity': S('Countertop', 'Honed limestone') },
   counter: S('Countertop', 'Honed soapstone'), vanityTop: S('Countertop', 'Honed soapstone'),
