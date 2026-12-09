@@ -861,12 +861,12 @@ export class World {
     }
   }
 
-  /** Go to the best place to see a room from. */
-  goto(roomId: string) {
+  /** Go to the best place to see a room from, flying there, or at once when `cut`. */
+  goto(roomId: string, cut = false) {
     const p = this.project, r = p?.rooms.find((q) => q.id === roomId);
     if (!p || !r) return;
     const [mx, my] = r.shape.length ? middleOf(p, r) : [290, 560];
-    this.start(0.6);
+    if (cut) this.fly = undefined; else this.start(0.6);
     this.house.shut();
     this.over.x = mx; this.over.y = my;
     if (!r.shape.length) this.walk = { x: mx, y: my, yaw: 0, pitch: 0.02 };

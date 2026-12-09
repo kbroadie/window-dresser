@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { Compass } from '../../components/Compass';
+import { ROOM_TYPES } from '../../components/icons';
 import { Icon, IconButton, useMedia } from '../../components/ui';
 import { camera, lookOf } from '../../dialogs/Looks';
 import { asTurn } from '../../render/turn';
 import { clockAt } from '../../model/sun';
 import { EDITING } from '../../config';
+import type { RoomType } from '../../model/types';
 import { lastPose, savePose, useStore } from '../../store';
 import { World } from '../../world/World';
 import { Bar } from './Bar';
@@ -66,7 +68,7 @@ export default function Stage() {
     follow();
     return () => clearInterval(every);
   }, [live]);
-  useEffect(() => { if (rig && goto && goto.key > been) { been = goto.key; rig.world.goto(goto.roomId); } }, [rig, goto]);
+  useEffect(() => { if (rig && goto && goto.key > been) { been = goto.key; rig.world.goto(goto.roomId, goto.cut); } }, [rig, goto]);
   useEffect(() => (rig ? keyboard(rig) : undefined), [rig]);
 
   return (
@@ -80,7 +82,7 @@ export default function Stage() {
           <MenuButton />
           {build && <RoomName />}
           <Original />
-          {!build && <LookTools />}
+          {!build && <RoomButtons />}
           {view === 'over' && <Compass turn={turned} letter={build} onTurn={(d) => rig.world.turn(d)} />}
           {view === 'walk' && <Stick />}
           <Patterns />
@@ -108,20 +110,20 @@ function RoomName() {
   return <p className={`hud room-flash${shown ? ' on' : ''}`} aria-live="polite">{room}</p>;
 }
 
-function step(by: number) {
-  const s = useStore.getState(), rooms = (s.shared?.project ?? s.project).rooms, i = rooms.findIndex((r) => r.id === s.roomId);
-  s.openRoom(rooms[(i + by + rooms.length) % rooms.length].id);
-}
-
-/** Show on a phone: the next room and the last. No words, no numbers. */
-function LookTools() {
-  const touch = useMedia('(any-pointer: coarse)');
-  if (!touch) return null;
+/** Show: a button for every room, which cuts straight to it. The room you are in is lit and named; the others say their name on hover. On a phone they are all icons. */
+function RoomButtons() {
+  const rooms = useStore((s) => (s.shared?.project ?? s.project).rooms), at = useStore((s) => s.roomId);
+  const icon = (t: RoomType) => ROOM_TYPES.find((x) => x.value === t)?.icon ?? 'box', bar = useRef<HTMLElement>(null);
+  // Where the bar scrolls, keep the room you are in on screen.
+  useEffect(() => { bar.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [at]);
   return (
-    <div className="hud look-tools" role="toolbar" aria-label="Rooms">
-      <IconButton size={24} icon="left" label="Previous room" onClick={() => step(-1)} />
-      <IconButton size={24} icon="right" label="Next room" onClick={() => step(1)} />
-    </div>
+    <nav className="hud room-buttons" aria-label="Rooms" ref={bar}>
+      {rooms.filter((r) => r.shape.length).map((r) => (
+        <button key={r.id} type="button" title={r.name} aria-label={r.name} aria-pressed={r.id === at} onClick={() => useStore.getState().openRoom(r.id, true)}>
+          <Icon name={icon(r.type)} size={18} /><span>{r.name}</span>
+        </button>
+      ))}
+    </nav>
   );
 }
 

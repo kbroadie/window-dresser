@@ -71,7 +71,8 @@ interface State {
   view: View;
   roomId: string;
   /** Set to send you to a room. */
-  goto: { roomId: string; key: number } | null;
+  /** Where to go next. A cut gets there at once, without the camera flying there. */
+  goto: { roomId: string; key: number; cut?: boolean } | null;
   /** How the plan is turned on the page. */
   turn: Turn;
   /** Every door held open. */
@@ -135,7 +136,7 @@ interface State {
 
   setMode: (m: Mode) => void;
   setView: (v: View) => void;
-  openRoom: (id: string) => void;
+  openRoom: (id: string, cut?: boolean) => void;
   setTurn: (t: Turn) => void;
   setDoors: (open: boolean) => void;
   setShade: (on: boolean) => void;
@@ -283,7 +284,7 @@ export const useStore = create<State>()((set, get) => ({
 
   setMode: (mode) => set({ mode: EDITING || ALWAYS.includes(mode) ? mode : 'showroom', sel: null, also: [], tool: null, category: null, group: null, list: false, toast: null }),
   setView: (view) => set({ view }),
-  openRoom: (roomId) => set((s) => ({ roomId, goto: { roomId, key: Date.now() }, mode: s.mode === 'buy' ? 'build' : s.mode, sel: null, also: [], dialogs: [] })),
+  openRoom: (roomId, cut) => set((s) => ({ roomId, goto: { roomId, key: Date.now(), ...(cut ? { cut } : {}) }, mode: s.mode === 'buy' ? 'build' : s.mode, sel: null, also: [], dialogs: [] })),
   setTurn: (turn) => set({ turn }),
   setDoors: (doors) => set({ doors }),
   setShade: (shade) => set({ shade }),

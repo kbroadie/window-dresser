@@ -6,7 +6,7 @@ Walk through the house in 3D, change its finishes, add furniture and fixtures at
 
 - **Rooms** shows one room at a time, from above, like a dollhouse: the walls on the near half of the room are cut down to a dark line at their foot, so they never block the view and the room keeps its outline. Tap a floor, wall, shower, counter, vanity or cabinets and try samples on it. It is where the app opens on a phone.
 - **Build** is the house in 3D. Fly around, pick a wall, floor, door or object to change it, and add things from the build menu (Tab).
-- **Show** is the same house for looking. Nothing can be changed there, and there are no words or measurements.
+- **Show** is the same house for looking. Nothing can be changed there, and there are no measurements. A button for every room runs along the bottom: press one to be in that room at once, without the camera flying there. The room you are in is lit and named, and the others give their name when you point at them. On a phone they are icons that scroll sideways.
 - **Buy** is the catalog. Add, import, compare and sort products there, make textures for them, and watch the budget. Prices only show here.
 - **Drawings** are the interior design drawings: plans, elevations of every wall and schedules, to print or save.
 
@@ -109,7 +109,7 @@ Changing any of them doesn't affect a project already saved in a browser.
 | Look | Drag: up looks down | Right stick | Drag |
 | Doors, windows, switches and lamps | E, in Show | A, in Show | In Show, tap one |
 | Every light on or off | G | Options | Options |
-| Go to another room | M | Options | Options |
+| Go to another room | M, or a room button in Show | Options, or a room button in Show | A room button in Show |
 | Take the roof off | Middle click | Click the right stick | Options |
 | From above | Drag to move, right-drag to tilt, scroll to zoom | | Drag to move, pinch to zoom, twist to turn |
 
