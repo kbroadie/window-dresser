@@ -67,6 +67,8 @@ function bulbsOf(node: THREE.Group): THREE.MeshStandardMaterial[] {
 }
 
 /** About how much light each kind of lamp gives, in lumens. */
+/** How close the eye comes to a floor, and to a ceiling or the top of the roof. */
+const CLEAR_FLOOR = 6, CLEAR_LID = 4;
 const LUMENS: Record<string, number> = { ceilingLight: 1700, ceilingFan: 1700, sconce: 900, heatLamp: 600, floorLamp: 1100, tableLamp: 800, pictureLight: 300, uplight: 350, closet: 450 };
 function lampOf(node: THREE.Group, shape: string, count: number) {
   const box = new THREE.Box3(), color = new THREE.Color();
@@ -918,7 +920,18 @@ export class World {
     this.settle = setTimeout(() => this.on.moved({ ...this.walk }), 400);
   }
 
-  /** Flying through everything, the way a building camera does: forward is wherever you look, Space goes up and Shift+Space goes down. */
+  /**
+   * How low and high the eye may be here. It stays a little above the floor or the ground, and wherever the roof is over it,
+   * on one side of the ceiling and the roof above it: under the ceiling inside, or on top of the roof.
+   */
+  private heights(x: number, y: number): { floor: number; lid?: [number, number] } {
+    const p = this.project, over = (b: { x0: number; x1: number; y0: number; y1: number }) => x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1;
+    if (!p || !(over(ROOFS.house) || over(ROOFS.porch))) return { floor: CLEAR_FLOOR };
+    const roof = roofAt(p.roof, x), under = Math.min(roof, ceilingAt(p, x, y) ?? roof);
+    return { floor: CLEAR_FLOOR, lid: [under - CLEAR_LID, roof + ROOFS.house.thick + CLEAR_LID] };
+  }
+
+  /** Flying through walls, the way a building camera does, but not through floors or ceilings: forward is wherever you look, Space goes up and Shift+Space goes down. */
   private flyFree(dt: number, right: number, ahead: number, rise: number, fast: boolean): boolean {
     const w = this.walk, v = this.vel, sy = Math.sin(w.yaw), cy = Math.cos(w.yaw), sp = Math.sin(w.pitch), cp = Math.cos(w.pitch);
     // Forward follows your eyes up and down too.
@@ -928,7 +941,14 @@ export class World {
     const k = 1 - Math.exp(-dt * (len ? 9 : 12));
     v.x += (x * top - v.x) * k; v.y += (y * top - v.y) * k; v.z += (z * top - v.z) * k;
     if (!len && Math.hypot(v.x, v.y, v.z) < 1) { v.x = v.y = v.z = 0; return false; }
-    w.x = clamp(w.x + v.x * dt, -600, 1500); w.y = clamp(w.y + v.y * dt, -700, 1100); w.z = clamp((w.z ?? this.eye) + v.z * dt, -24, 900);
+    const was = w.z ?? this.eye;
+    w.x = clamp(w.x + v.x * dt, -600, 1500); w.y = clamp(w.y + v.y * dt, -700, 1100);
+    // Stay on the side of the ceiling you were on. Coming in sideways at the height of the roof puts you on whichever side is nearer.
+    const { floor, lid } = this.heights(w.x, w.y);
+    let to = clamp(was + v.z * dt, floor, 900);
+    if (lid && to > lid[0] && to < lid[1]) { to = was < (lid[0] + lid[1]) / 2 ? lid[0] : lid[1]; v.z = 0; }
+    if (to === floor && v.z < 0) v.z = 0;
+    w.z = to;
     return true;
   }
 

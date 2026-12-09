@@ -113,7 +113,7 @@ Changing any of them doesn't affect a project already saved in a browser.
 | Take the roof off | Middle click | Click the right stick | Options |
 | From above | Drag to move, right-drag to tilt, scroll to zoom | | Drag to move, pinch to zoom, twist to turn |
 
-The camera flies through walls, floors and ceilings in every direction. It has three speeds: Minus and Equals change it, and so does **Options**. Options also has the field of view and eye height, which starts at 53 in. The app never takes over the mouse pointer. Every key is listed under **Options > Keys**.
+The camera flies through walls in every direction, but not through floors or ceilings: it stays a little above the floor or the ground, and under the ceiling inside, or on top of the roof outside. Flying in sideways at the height of the roof puts it on the nearer side. To see the house from above, use the view from above. It has three speeds: Minus and Equals change it, and so does **Options**. Options also has the field of view and eye height, which starts at 53 in. The app never takes over the mouse pointer. Every key is listed under **Options > Keys**.
 
 While Shift is held, what is picked shows how wide, deep and tall it is, and how high it is off the floor when it is off it; with nothing picked, whatever is under the mouse does, and it follows the mouse. A picked or pointed-at side of a wall shows how long it is along the floor, corner to corner, and how high the ceiling is at each end, and a door or window shows its size and where it is in its wall.
 
