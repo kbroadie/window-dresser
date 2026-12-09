@@ -413,7 +413,7 @@ export class World {
       const option = this.lookup(t.optionId), top = this.lookup(t.topId), size = thingSize(t, option), holes = this.holes(p, t, size), bays = this.bays(p, t, size), well = this.well(p, t, size), gap = this.gap(p, t), outer = this.outer(p, t);
       const shape = shapeOf(t), tall = shape === 'panel' ? Math.min(size.h, Math.max(1, (this.ceiling(t) ?? size.h + t.elev) - t.elev)) : size.h + (well?.up ?? 0), real = { ...size, w: shape === 'tubDoor' ? Math.min(size.w, this.tubOf(p, t)?.w ?? size.w) : size.w, h: tall };
       const look = (o?: Option) => o && [o.id, o.name, o.swatch, o.gen, o.textureId, o.textureWidthIn, o.textureHeightIn, o.textureMode, o.halfDrop, o.sizeIn, o.isNone, o.look, this.files.state(o.look), o.textureId ? this.textures[o.textureId]?.src.length : 0];
-      const key = JSON.stringify([t.category, real, t.repeat, t.flip, t.corner, t.leg, t.boxes, t.deep, t.now, look(option), look(top), holes, bays, well, gap, outer]);
+      const key = JSON.stringify([t.category, real, t.repeat, t.flip, t.corner, t.piece, t.leg, t.boxes, t.deep, t.now, look(option), look(top), holes, bays, well, gap, outer]);
       let b = this.things.get(t.id);
       if (!b || b.key !== key) {
         if (b) this.drop(b);

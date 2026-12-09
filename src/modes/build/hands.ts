@@ -4,7 +4,8 @@ import { SAMPLES } from '../../data/samples';
 import { newId } from '../../io/schema';
 import { CATEGORIES, categoryDef, categoryRank, fits, pickableAs, RAISED_BAR, WALL_AREA, type CategoryGroup } from '../../model/categories';
 import { blockedBy, canFlip, canTurn, flipThing, measures, measuresIn, movedTo, moveWall, nameOf, OPENING_NAMES, OPENING_SIZE, placeAt, placeOpening, placeWall, removeWall, faceMeasures, sizesOf, turnThing, type Measure } from '../../model/place';
-import { gripAt, gripsOf, isCabinet, isStocked, stretch, type Grip } from '../../model/stock';
+import { CUT, gripAt, gripsOf, isStocked, stretch, toStock, type Grip } from '../../model/stock';
+import { categoryOfPiece, pieceById, usualFit } from '../../model/pieces';
 import { isOn } from '../../model/libraries';
 import { faces, isFlat, opensHow, wallLine } from '../../model/structure';
 import { layoutChoices } from '../../textures/pattern';
@@ -31,8 +32,6 @@ interface EdgePull { edge: Edge; room: string; face: string; area: Area; px: { x
 interface Pull { grip: Grip; thing: Thing; size: { w: number; d: number; h: number }; px: { x: number; y: number }; stamp: number }
 
 /** What can be added in the walk through: its kind, and whether it goes in a corner. */
-export const ADDING = { cabinet: ['Cabinets', false], cornerCabinet: ['Cabinets', true], tall: ['Tall cabinet', false], cupboard: ['Cupboards', false], cornerCupboard: ['Cupboards', true] } as const;
-export type Adding = keyof typeof ADDING;
 
 /** What a right click lands on: a wall or something standing up, a floor, or a counter. */
 export type Part = 'wall' | 'floor' | 'top';
@@ -76,7 +75,7 @@ export function partOf(p: Project, at: Target, z: number, lookup: World['lookup'
   if (t.category === WALL_AREA) return 'wall';
   const shape = shapeOf(t);
   if ((shape === 'cabinetBase' || shape === 'vanity') && z >= t.elev + thingSize(t, lookup(t.optionId)).h - 2) return 'top';
-  return isCabinet(t) ? 'wall' : undefined;
+  return 'wall';
 }
 
 export class Hands {
@@ -298,7 +297,7 @@ export class Hands {
     return true;
   }
 
-  /** A right click on a wall, a floor, a counter or a cabinet brings up the finishes that suit it, where you clicked. Anywhere else it puts down what is in hand. */
+  /** A right click on a wall, a floor, a counter or a thing brings up the finishes that suit it and others of its kind to swap it for, where you clicked. Anywhere else it puts down what is in hand. */
   private right(x: number, y: number) {
     const s = S(), hit = s.tool || s.original || s.shared ? undefined : this.world.at(x, y), at = hit?.target, part = at && partOf(s.project, at, hit.aim.z, this.world.lookup);
     if (at && part) useStore.setState({ patterns: { target: at, part, x, y } });
@@ -740,13 +739,43 @@ export class Hands {
    * Take a new cabinet or cupboard in hand, to set down with a click, finished like the others of its kind already in the house:
    * a cabinet stands on the floor, a cupboard hangs on the wall, and the corner ones are made to go in a corner.
    */
-  addCabinet(what: Adding) {
-    const s = S(), [category, corner] = ADDING[what], like = s.project.things.find((t) => t.category === category && t.optionId);
-    const d = categoryDef(category), size = corner ? (category === 'Cabinets' ? { w: 36, d: 24, h: 36 } : { w: 24, d: 24, h: 30 }) : { ...d.size! };
-    const thing: Thing = { ...newThing(category, like?.optionId ?? null, newId('t')), size, custom: true, ...(corner ? { corner: true } : {}), ...(like?.topId ? { topId: like.topId } : {}) };
+  addCabinet(id: string) {
+    const s = S(), piece = pieceById(id);
+    if (!piece) return;
+    const category = categoryOfPiece(piece), like = s.project.things.find((t) => t.category === category && t.optionId);
+    const thing: Thing = { ...newThing(category, like?.optionId ?? null, newId('t')), size: usualFit(piece), custom: true, piece: piece.id, ...(piece.corner ? { corner: true } : {}), ...(like?.topId ? { topId: like.topId } : {}) };
     this.grip = { x: 0, y: 0, z: 0 };
     s.select(null);
     s.hold({ kind: 'thing', thing });
+  }
+
+  /**
+   * Swap a thing for another of its kind where it is: a cabinet, cupboard or tall cabinet for another stock piece, at the real size nearest the one it was,
+   * or anything else for another product, at that product's own size. Nothing is swapped that would run into something.
+   */
+  replace(id: string, to: { piece: string } | { optionId: string }) {
+    const s = S(), lookup = this.world.lookup, t = s.project.things.find((x) => x.id === id);
+    if (!t) return;
+    let next: Thing, name: string;
+    if ('piece' in to) {
+      const piece = pieceById(to.piece);
+      if (!piece) return;
+      const was: Thing = { ...t, piece: piece.id };
+      if (piece.corner) { was.corner = true; delete was.boxes; } else delete was.corner;
+      next = toStock(was, thingSize(t, lookup(t.optionId)));
+      name = piece.name.toLowerCase();
+    } else {
+      const option = lookup(to.optionId);
+      if (!option) return;
+      next = { ...t, optionId: option.id };
+      // A shelf stays the length it was cut to.
+      if (option.sizeIn && !CUT[shapeOf(t)]) { delete next.custom; delete next.boxes; }
+      name = option.name;
+    }
+    const trial = { ...s.project, things: s.project.things.map((x) => (x.id === id ? next : x)) }, hit = blockedBy(trial, next, lookup);
+    if (hit) { s.say(`${name[0].toUpperCase()}${name.slice(1)} won't fit there. ${hit}${/[.!?]$/.test(hit) ? '' : '.'}`); return; }
+    s.edit(() => trial);
+    s.say(`Swapped in ${'piece' in to ? `a ${name}` : name}.`, true);
   }
 
   use(category: string, option: Option | null) {

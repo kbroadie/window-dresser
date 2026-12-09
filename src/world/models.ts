@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { lightness, shade } from '../model/color';
 import { shapeOf, tierGap } from '../model/things';
 import { boxesIn } from '../model/stock';
+import { formOf } from '../model/pieces';
 
 /** A box narrower than any cabinet, in a project from before fillers were taken out, is drawn as a plain panel. */
 const FILLER = 6;
@@ -291,26 +292,61 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
     }
     case 'cabinetBase': {
       // The boxes sit back an inch from the front of the counter, and reach the wall unless they are shallower than it.
-      const kick = 4, slab = 1.5, ch = h - kick - slab, cd = d - 1, deep = Math.min(t.deep ?? cd, cd), z0 = cd - deep;
-      const drawer = Math.min(6.5, ch * 0.25), ends = [-w / 2, ...bays.flat(), w / 2], boxes = boxesOf(t, w);
+      const kick = 4, slab = 1.5, ch = h - kick - slab, cd = d - 1, deep = Math.min(t.deep ?? cd, cd), z0 = cd - deep, kind = formOf(t, shape);
+      const drawer = Math.min(6.5, ch * 0.25), ends = [-w / 2, ...bays.flat(), w / 2], boxes = boxesOf(t, w), m = counter ?? flat('hsl(38, 18%, 84%)', 0.35);
+      if (kind === 'susan') {
+        // An L into the corner, 24 in. deep along each wall, with two doors hinged together across the inside corner and a turntable behind them.
+        const s = t.flip ? -1 : 1, a = 24, X = (x: number) => s * x;
+        k.box(dark, w, kick, a - 3, 0, 0, (a - 3) / 2).box(dark, a - 3, kick, d, X(w / 2 - (a - 3) / 2), 0, d / 2);
+        k.box(body, w, ch, a - 0.8, 0, kick, (a - 0.8) / 2).box(body, a - 0.8, ch, d - a + 0.8, X(w / 2 - (a - 0.8) / 2), kick, a - 0.8 + (d - a + 0.8) / 2);
+        front(X(-a / 2), kick + 0.2, w - a, ch - 0.2, a - 0.8);
+        k.box(face, 0.75, ch - 0.5, d - a - 0.3, X(w / 2 - a + 0.8 - 0.37), kick + 0.35, a + (d - a) / 2);
+        pull(X(-a / 2 - (w - a) / 2 + 1.8), h - slab - 4, a - 0.8);
+        const top = new THREE.Shape([[-w / 2, 0], [w / 2, 0], [w / 2, d], [w / 2 - a - 1, d], [w / 2 - a - 1, a + 1], [-w / 2, a + 1]].map(([p, q]) => new THREE.Vector2(X(p), q)));
+        k.add(m, new THREE.ExtrudeGeometry(top, { depth: slab, bevelEnabled: false }).rotateX(Math.PI / 2).translate(0, h, 0));
+        if (!t.through) k.box(m, w, 3.5, 0.75, 0, h, 0.375).box(m, 0.75, 3.5, d - 0.75, X(w / 2 - 0.375), h, 0.75 + (d - 0.75) / 2);
+        break;
+      }
       for (let i = 0; i < ends.length; i += 2) {
         const [a, b] = [ends[i], ends[i + 1]];
         if (b - a < 1) continue;
         k.box(dark, b - a, kick, deep - 3, (a + b) / 2, 0, z0 + (deep - 3) / 2);
         carcass(b - a, ch, deep - 0.8, kick, z0, body, (a + b) / 2);
         // Nothing opens behind the cabinets around the corner. A filler is one plain panel.
-        const [a2, b2] = [t.corner && t.flip && i === 0 ? a + d : a, t.corner && !t.flip && i + 2 === ends.length ? b - d : b];
+        const blind = kind === 'blind';
+        const [a2, b2] = [blind && t.flip && i === 0 ? a + d : a, blind && !t.flip && i + 2 === ends.length ? b - d : b], z = cd - 0.8, y0 = kick + 0.2, y1 = h - slab;
         for (const o of boxes) {
           const [p, q] = [Math.max(o.a, a2), Math.min(o.b, b2)], mid = (p + q) / 2;
           if (q - p < (o.filler ? 0.5 : 6)) continue;
-          if (o.filler) { front(mid, kick + 0.2, q - p, ch - 0.2, cd - 0.8); continue; }
-          for (const c of across(q - p, 18)) {
-            front(mid + c.x, h - slab - drawer, c.w, drawer, cd - 0.8); pull(mid + c.x, h - slab - drawer / 2, cd - 0.8, false);
-            front(mid + c.x, kick + 0.2, c.w, ch - drawer - 0.2, cd - 0.8); pull(mid + c.x + (c.n === 1 || c.i % 2 === 0 ? 1 : -1) * (c.w / 2 - 1.8), h - slab - drawer - 4, cd - 0.8);
+          if (o.filler) { front(mid, y0, q - p, ch - 0.2, z); continue; }
+          const side = (c: { i: number; n: number; w: number }) => (c.n === 1 || c.i % 2 === 0 ? 1 : -1) * (c.w / 2 - 1.8);
+          if (kind === 'drawers') {
+            // A shallow drawer on top of two deep ones.
+            const deepOne = (ch - drawer) / 2;
+            for (const c of across(q - p, 36)) for (const [y, fh] of [[y1 - drawer, drawer], [y0 + deepOne, deepOne], [y0, deepOne]]) { front(mid + c.x, y, c.w, fh, z); pull(mid + c.x, y + fh - Math.min(3, fh / 2), z, false); }
+          } else if (kind === 'pullout') {
+            // One front that slides out with the bins or the racks on it.
+            front(mid, y0, q - p, ch - 0.2, z); pull(mid, y1 - 3, z, false);
+          } else if (kind === 'microwave') {
+            // A shelf for the microwave, open in front, over a drawer.
+            const shelf = Math.min(17, ch - 8), sy = y1 - shelf - 0.75, mw = q - p - 2.5, mh = Math.min(14, shelf - 2.5);
+            k.box(deeper, q - p - 1.5, shelf, 0.2, mid, sy, z - 0.1).box(body, q - p - 1.5, 0.75, deep - 1, mid, sy - 0.75, z0 + (deep - 1) / 2);
+            k.box(steel, mw, mh, 1.2, mid, sy, z - 0.6).box(black, mw * 0.62, mh - 3, 0.1, mid - mw * 0.14, sy + 1.5, z + 0.02).box(dark, mw * 0.2, mh - 3, 0.1, mid + mw * 0.36, sy + 1.5, z + 0.02);
+            front(mid, y0, q - p, sy - 0.75 - y0, z); pull(mid, sy - 4, z, false);
+          } else if (kind === 'open') {
+            // Open shelves at the end of a row.
+            k.box(deeper, q - p - 1.5, ch - 1.5, 0.1, mid, y0 + 0.5, z + 0.05);
+            for (const y of [y0, y0 + (ch - 0.75) / 2, y1 - 0.75]) k.box(body, q - p - 1.5, 0.75, 0.4, mid, y, z + 0.3);
+          } else {
+            // A drawer over doors, or on a sink cabinet a panel that only tips out, with nothing behind it.
+            const sink = kind === 'sink';
+            for (const c of across(q - p, 18)) {
+              front(mid + c.x, y1 - drawer, c.w, drawer, z); if (!sink || c.n === 1) pull(mid + c.x, y1 - drawer / 2, z, false);
+              front(mid + c.x, y0, c.w, ch - drawer - 0.2, z); pull(mid + c.x + side(c), y1 - drawer - 4, z);
+            }
           }
         }
       }
-      const m = counter ?? flat('hsl(38, 18%, 84%)', 0.35);
       k.slab(m, w, slab, d, 0, h - slab, d / 2, 0, holes);
       if (!t.through) k.box(m, w, 3.5, 0.75, 0, h, 0.375);
       break;
@@ -341,7 +377,8 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
       break;
     }
     case 'cabinetUpper': {
-      if (t.corner) {
+      const kind = formOf(t, shape);
+      if (kind === 'diagonal') {
         // As deep as its neighbors at both ends, with the front cut across.
         const s = t.flip ? -1 : 1, c = Math.min(12.5, w / 2, d / 2), x = s * (w / 2), a = new THREE.Vector2(-x, c), b = new THREE.Vector2(x - s * c, d), o = new THREE.Shape([[-x, 0], [x, 0], [x, d], [b.x, b.y], [a.x, a.y]].map(([p, q]) => new THREE.Vector2(p, q)));
         k.add(body, new THREE.ExtrudeGeometry(o, { depth: h, bevelEnabled: false }).rotateX(Math.PI / 2).translate(0, h, 0));
@@ -349,16 +386,58 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
         k.add(face, at(new THREE.BoxGeometry(len - 1, h - 0.3, 0.75).translate(0, h / 2, 0.38))).add(knobs ? cream : brass, at(new THREE.SphereGeometry(0.75, 16, 12).translate(s * (len / 2 - 2.4), 4, 1.5)));
         break;
       }
-      k.box(body, w, h, d - 0.8, 0, 0, (d - 0.8) / 2);
+      const z = d - 0.8, lo = h > 16 ? 4 : h / 2, shelves = (x: number, bw: number) => { for (let y = 0.75 + (h - 1.5) / Math.max(1, Math.round(h / 13)); y < h - 2; y += (h - 1.5) / Math.max(1, Math.round(h / 13))) k.box(body, bw - 1.5, 0.75, 0.4, x, y, z + 0.3); };
+      k.box(body, w, h, z, 0, 0, z / 2);
       for (const o of boxesOf(t, w)) {
-        const mid = (o.a + o.b) / 2;
-        if (o.filler) { front(mid, 0, o.b - o.a, h, d - 0.8); continue; }
-        for (const c of across(o.b - o.a, 16)) { front(mid + c.x, 0, c.w, h, d - 0.8); pull(mid + c.x + (c.n === 1 || c.i % 2 === 0 ? 1 : -1) * (c.w / 2 - 1.8), h > 16 ? 4 : h / 2, d - 0.8); }
+        const mid = (o.a + o.b) / 2, side = (c: { i: number; n: number; w: number }) => (c.n === 1 || c.i % 2 === 0 ? 1 : -1) * (c.w / 2 - 1.8);
+        if (o.filler) { front(mid, 0, o.b - o.a, h, z); continue; }
+        if (kind === 'open' || kind === 'wine') {
+          // Open in front: shelves at the end of a row, or a rack of crossed slats that bottles lie in.
+          k.box(deeper, o.b - o.a - 1.5, h - 1.5, 0.1, mid, 0.75, z + 0.05);
+          k.box(body, o.b - o.a, 0.75, 0.6, mid, 0, z + 0.3).box(body, o.b - o.a, 0.75, 0.6, mid, h - 0.75, z + 0.3);
+          if (kind === 'open') shelves(mid, o.b - o.a);
+          else {
+            // Slats at 45 degrees each way, 5 in. apart, clipped to the opening.
+            const xa = o.a + 0.75, xb = o.b - 0.75, ya = 0.75, yb = h - 0.75;
+            for (let c = xa - (yb - ya); c < xb; c += 5) {
+              const up0 = Math.max(xa, c), up1 = Math.min(xb, c + yb - ya), dn0 = Math.max(xa, xa + xb - c - (yb - ya)), dn1 = Math.min(xb, xa + xb - c);
+              if (up1 - up0 > 0.5) k.rod(face, 0.3, [up0, ya + up0 - c, z + 0.4], [up1, ya + up1 - c, z + 0.4]);
+              if (dn1 - dn0 > 0.5) k.rod(face, 0.3, [dn0, ya + (xa + xb - c) - dn0, z + 0.4], [dn1, ya + (xa + xb - c) - dn1, z + 0.4]);
+            }
+          }
+          continue;
+        }
+        if (kind === 'glass') {
+          // A frame around a glass pane, with the shelves showing through.
+          k.box(deeper, o.b - o.a - 1.5, h - 1.5, 0.1, mid, 0.75, z + 0.05);
+          shelves(mid, o.b - o.a);
+          for (const c of across(o.b - o.a, 16)) {
+            const x = mid + c.x, fw = c.w - 0.3, rail = 2.2;
+            k.box(face, fw, rail, 0.75, x, 0.15, z + 0.37).box(face, fw, rail, 0.75, x, h - 0.15 - rail, z + 0.37).box(face, rail, h - 0.3, 0.75, x - fw / 2 + rail / 2, 0.15, z + 0.37).box(face, rail, h - 0.3, 0.75, x + fw / 2 - rail / 2, 0.15, z + 0.37);
+            k.box(mats.glass(0.18, 'hsl(190, 20%, 70%)'), fw - rail * 2, h - 0.3 - rail * 2, 0.15, x, 0.15 + rail, z + 0.4);
+            pull(x + side(c), lo, z);
+          }
+          continue;
+        }
+        // A blind corner cupboard is closed where the cupboard around the corner covers it, 12 in. from the corner.
+        const blindAt = kind === 'blindWall' ? (t.flip ? o.a === -w / 2 ? 12 : 0 : o.b === w / 2 ? -12 : 0) : 0, p = blindAt > 0 ? o.a + 12 : o.a, q = blindAt < 0 ? o.b - 12 : o.b, m2 = (p + q) / 2;
+        if (blindAt) k.box(body, 12, h, 0.4, blindAt > 0 ? o.a + 6 : o.b - 6, 0, z + 0.2);
+        for (const c of across(q - p, 16)) { front(m2 + c.x, 0, c.w, h, z); pull(m2 + c.x + side(c), lo, z); }
       }
       break;
     }
     case 'cabinetTall': {
       k.box(dark, w, 4, d - 4, 0, 0, (d - 4) / 2).box(body, w, h - 4, d - 0.8, 0, 4, (d - 0.8) / 2);
+      if (formOf(t, shape) === 'oven') {
+        // Two drawers, a wall oven at a height to reach into, and doors over it.
+        const z = d - 0.8, o0 = 31, o1 = o0 + 29, ow = w - 3;
+        front(0, 4, w, 13.5, z); front(0, 17.5, w, o0 - 18, z); pull(0, 15, z, false); pull(0, o0 - 3, z, false);
+        k.box(dark, w - 1.5, o1 - o0 + 1, 0.2, 0, o0 - 0.5, z - 0.1);
+        k.box(steel, ow, o1 - o0, 1.4, 0, o0, z + 0.2).box(black, ow - 6, 14, 0.1, 0, o0 + 5, z + 0.92).box(black, ow - 2, 3, 0.1, 0, o1 - 4, z + 0.92);
+        bar(-ow / 2 + 3, o1 - 7, ow / 2 - 3, o1 - 7);
+        for (const c of across(w, 20)) { front(c.x, o1 + 0.5, c.w, h - o1 - 0.5, z); pull(c.x + (c.n === 1 || c.i % 2 === 0 ? 1 : -1) * (c.w / 2 - 1.8), o1 + 4, z); }
+        break;
+      }
       for (const c of across(w, 20)) { front(c.x, 4, c.w, (h - 4) * 0.62, d - 0.8); front(c.x, 4 + (h - 4) * 0.62, c.w, (h - 4) * 0.38, d - 0.8); for (const y of [0.48, 0.74]) pull(c.x + (c.n === 1 || c.i % 2 === 0 ? 1 : -1) * (c.w / 2 - 1.8), h * y, d - 0.8); }
       break;
     }

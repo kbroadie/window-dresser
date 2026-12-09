@@ -199,6 +199,8 @@ export interface Thing {
   now?: string;
   /** Runs into the corner on its right, or on its left when flipped. Hung cabinets get a front cut across the corner. */
   corner?: boolean;
+  /** Which stock piece a cabinet, cupboard or tall cabinet is, such as a sink cabinet or a lazy Susan, when it is one. */
+  piece?: string;
   /** A narrower piece off the back of one end of a bar, which makes it an L. */
   leg?: { w: number; d: number };
   /** The counter carries on past the back, so it has no lip standing up there. */

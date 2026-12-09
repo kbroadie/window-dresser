@@ -1,17 +1,21 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { categoryIcon, type IconName } from '../../components/icons';
+import { categoryIcon } from '../../components/icons';
 import { OptionThumb } from '../../components/OptionThumb';
+import { PieceThumb } from '../../components/PieceThumb';
 import { Icon } from '../../components/ui';
 import { SAMPLES } from '../../data/samples';
 import { chosenOn, put, type Scope } from '../../model/apply';
 import { makeLookup } from '../../model/budget';
 import { WALL_AREA } from '../../model/categories';
-import { isOn } from '../../model/libraries';
+import { isOn, pieceOn } from '../../model/libraries';
+import { pieceOf, PIECES } from '../../model/pieces';
+import { isCabinet } from '../../model/stock';
+import { shapeOf } from '../../model/things';
 import { roomOf } from '../../model/things';
 import { areaCover, faceOf, spanOf } from '../../model/wallArea';
-import type { Option, Project, Target } from '../../model/types';
+import type { Option, Project, Target, Thing } from '../../model/types';
 import { useStore } from '../../store';
-import type { Adding, Part } from './hands';
+import type { Part } from './hands';
 import { useRig } from './rig';
 
 /** Wood looks, which are veneers on a cabinet. The rest of the cabinet finishes are paint. */
@@ -45,7 +49,8 @@ function groupsFor(p: Project, target: Target, part: Part): Group[] {
   }
   if (part === 'top') return [{ label: 'Countertops', icon: categoryIcon('Countertop'), picks: finishes(p, ['Countertop']) }];
   const thing = target.kind === 'thing' ? p.things.find((t) => t.id === target.id) : undefined;
-  // A cabinet takes the finishes made for its kind. Pieces you already have, like the entry cabinet, aren't finishes.
+  // A cabinet takes the finishes made for its kind. Pieces you already have, like the entry cabinet, aren't finishes. Anything else is swapped, not finished.
+  if (thing && thing.category !== WALL_AREA && !isCabinet(thing)) return [];
   if (thing && thing.category !== WALL_AREA) {
     const all = finishes(p, [thing.category]).filter((x) => x.option.status !== 'installed');
     return [
@@ -64,11 +69,14 @@ function groupsFor(p: Project, target: Target, part: Part): Group[] {
 
 const close = () => useStore.setState({ patterns: null });
 
-const ADDS: { what: Adding; label: string; icon: IconName }[] = [
-  { what: 'cabinet', label: 'Add a cabinet', icon: 'baseCabinet' }, { what: 'cornerCabinet', label: 'Add a blind corner cabinet', icon: 'cornerCabinet' },
-  { what: 'tall', label: 'Add a tall cabinet', icon: 'tallCabinet' }, { what: 'cupboard', label: 'Add a cupboard', icon: 'upperCabinet' },
-  { what: 'cornerCupboard', label: 'Add a corner cupboard', icon: 'cornerCupboard' },
-];
+/** Others of the same kind to swap a thing for: stock pieces for a cabinet, and products for anything else, each once, as long as they are switched on. */
+function swapsFor(p: Project, thing: Thing) {
+  const off = useStore.getState().off, shape = shapeOf(thing);
+  if (PIECES.some((x) => x.shape === shape)) return { pieces: PIECES.filter((x) => x.shape === shape && pieceOn(off, x)), now: pieceOf(thing, shape)?.id, options: [] };
+  const seen = new Set<string>();
+  const options = [...p.catalog, ...SAMPLES].filter((o) => o.category === thing.category && !o.isNone && isOn(off, o) && !seen.has(o.name) && !!seen.add(o.name));
+  return { pieces: [], now: thing.optionId, options };
+}
 
 /** Finishes for whatever was right-clicked, where it was clicked. */
 export function Patterns() {
@@ -114,20 +122,30 @@ export function Patterns() {
     }
     close();
   };
-  // On a wall or a floor, cabinets and cupboards can be added, to set down where you click.
+  // On a wall or a floor, cabinets and cupboards can be added, to set down where you click. A thing can be swapped for another of its kind.
   const adds = !thing && (part === 'wall' || part === 'floor') && (target.kind === 'wall' || target.kind === 'floor');
+  const swaps = thing && thing.category !== WALL_AREA && part !== 'top' ? swapsFor(project, thing) : undefined, off = useStore.getState().off;
   const name = part === 'floor' ? 'the floor' : part === 'top' ? 'the counter' : thing ? (thing.name ?? thing.category).toLowerCase() : 'the wall';
   return (
-    <div className="hud patterns" ref={box} role="dialog" aria-label={`Finish for ${name}`} style={spot ?? { left: at.x, top: at.y, visibility: 'hidden' }} onContextMenu={(e) => e.preventDefault()}>
+    <div className={adds && groups.length ? 'hud patterns wide' : 'hud patterns'} ref={box} role="dialog" aria-label={`Finish for ${name}`} style={spot ?? { left: at.x, top: at.y, visibility: 'hidden' }} onContextMenu={(e) => e.preventDefault()}>
       {adds && (
         <section aria-label="Add">
           <h3 title="Add"><Icon name="plus" size={18} /></h3>
           <div className="patterns-grid">
-            {ADDS.map((a) => <button key={a.what} type="button" className="patterns-add" title={a.label} aria-label={a.label} onClick={() => { close(); rig?.hands.addCabinet(a.what); }}><Icon name={a.icon} size={26} /></button>)}
+            {PIECES.filter((x) => pieceOn(off, x)).map((x) => <button key={x.id} type="button" title={`Add a ${x.name.toLowerCase()}`} aria-label={`Add a ${x.name.toLowerCase()}`} onClick={() => { close(); rig?.hands.addCabinet(x.id); }}><PieceThumb piece={x} /></button>)}
           </div>
         </section>
       )}
-      {groups.length ? groups.map((g) => (
+      {swaps && swaps.pieces.length + swaps.options.length > 1 && (
+        <section aria-label="Swap for">
+          <h3 title="Swap for"><Icon name="swap" size={18} /></h3>
+          <div className="patterns-grid">
+            {swaps.pieces.map((x) => <button key={x.id} type="button" aria-pressed={swaps.now === x.id} title={x.name} aria-label={`Swap for a ${x.name.toLowerCase()}`} onClick={() => { close(); if (swaps.now !== x.id) rig?.hands.replace(thing!.id, { piece: x.id }); }}><PieceThumb piece={x} /></button>)}
+            {swaps.options.map((o) => <button key={o.id} type="button" aria-pressed={swaps.now === o.id} title={o.name} aria-label={`Swap for ${o.name}`} onClick={() => { close(); if (swaps.now !== o.id) rig?.hands.replace(thing!.id, { optionId: o.id }); }}><OptionThumb option={o} drawnOnly /></button>)}
+          </div>
+        </section>
+      )}
+      {groups.length ? <div className="patterns-col">{groups.map((g) => (
         <section key={g.label} aria-label={g.label}>
           <h3 title={g.label}><Icon name={g.icon} size={18} /></h3>
           <div className="patterns-grid">
@@ -136,7 +154,7 @@ export function Patterns() {
             ))}
           </div>
         </section>
-      )) : <p>Nothing suits this yet.</p>}
+      ))}</div> : !swaps && !adds && <p>Nothing suits this yet.</p>}
     </div>
   );
 }

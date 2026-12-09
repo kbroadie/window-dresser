@@ -103,7 +103,7 @@ const extraSchema = z.object({ optionId: id, qty: z.number().nonnegative().max(9
 const thingSchema = z.object({
   id, category: z.string().max(200), optionId: id.nullable(), x: n, y: n, rot: n, elev: n, size: z.object({ w: pos, d: pos, h: pos }), custom: z.boolean().optional(),
   repeat: z.object({ count: z.number().int().min(1).max(12), spacing: n }).optional(), on: id.optional(), flip: z.boolean().optional(), locked: z.boolean().optional(),
-  name: z.string().max(200).optional(), now: z.string().max(60).transform((c) => toHsl(c)).optional(), corner: z.boolean().optional(), through: z.boolean().optional(), boxes: z.array(pos).max(40).optional(), deep: pos.optional(), leg: z.object({ w: pos, d: pos }).optional(),
+  name: z.string().max(200).optional(), now: z.string().max(60).transform((c) => toHsl(c)).optional(), corner: z.boolean().optional(), piece: z.string().max(40).optional(), through: z.boolean().optional(), boxes: z.array(pos).max(40).optional(), deep: pos.optional(), leg: z.object({ w: pos, d: pos }).optional(),
   topId: id.optional(), qty: z.number().nonnegative().max(9999).optional(),
 });
 const roomSchema = z.object({

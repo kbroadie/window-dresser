@@ -5,6 +5,7 @@ import { asItIs, defaultProject } from '../data/defaultProject';
 import { EDITING } from '../config';
 import { parseImport } from '../io/importer';
 import { today } from '../io/schema';
+import { PieceThumb } from '../components/PieceThumb';
 import { OptionThumb } from '../components/OptionThumb';
 import { forget } from '../model/apply';
 import { EYE, FIELD, SENSITIVITY } from '../model/legs';
@@ -160,7 +161,7 @@ function DisplayTab({ threeD }: { threeD: boolean }) {
 const MOVES: [string, string][] = [
   ['Drag', 'Look around. Drag up to look down'], ['W A S D', 'Fly the way you look'], ['Space, Shift + Space', 'Up, down'], ['Shift', 'Hold to go faster and see sizes'], ['Minus, Equals', 'Slower, faster'], ['Page Up, Down', 'Look up, down'],
   ['E', 'Open a door or window, or press a switch, under the mouse'], ['Middle click', 'Roof off, or back inside'], ['Esc', 'Shut what is open, then Options'],
-  ['Right click', 'Finishes, or add a cabinet or cupboard'], ['Click a cabinet', 'Pick it, drag it or its handles, or Delete it'], ['Ctrl + click', 'Pick more than one, to move together'], ['Ctrl + Z, Ctrl + Y', 'Undo, redo'],
+  ['Right click', 'Finishes, swap it, or add a cabinet'], ['Click a cabinet', 'Pick it, drag it or its handles, or Delete it'], ['Ctrl + click', 'Pick more than one, to move together'], ['Ctrl + Z, Ctrl + Y', 'Undo, redo'],
 ];
 const SWITCHES: [string, string][] = [
   ['M', 'Rooms'], ['N', 'As it is now, or the remodel'], ['F', 'Framing'], ['O', 'Doors open'], ['H', 'Shading'], ['T', 'Time'], ...(EDITING ? [['V', 'Build or Show'], ['B', 'Buy, and back again']] as [string, string][] : []),
@@ -210,7 +211,7 @@ function LibraryTab({ then }: { then: (f: () => void) => () => void }) {
   // Samples you photograph are added and changed in Rooms, where they are tried on. Any other product has its own page.
   const sample = (option?: Option) => then(() => { if (s.mode !== 'rooms') s.setMode('rooms'); useStore.setState({ sample: { optionId: option?.id } }); });
   const change = (o: Option) => (SAMPLED.has(o.category) ? sample(o) : then(() => s.open({ kind: 'edit', id: o.id })));
-  const add = shown && (SAMPLED.has(shown.category) ? sample() : then(() => s.open({ kind: 'edit', id: null, category: shown.category })));
+  const add = shown && lib !== 'cabinets' && (SAMPLED.has(shown.category) ? sample() : then(() => s.open({ kind: 'edit', id: null, category: shown.category })));
   const label = (c: string) => kindOf(c)?.label ?? c, ids = shown?.entries.flatMap((e) => e.ids) ?? [], onCount = shown?.entries.filter((e) => e.ids.some((id) => !off.includes(id))).length ?? 0;
   const pick = (l: Library) => { setLib(l); setKind(lastKind[l]); };
   return (
@@ -235,8 +236,8 @@ function LibraryTab({ then }: { then: (f: () => void) => () => void }) {
             const on = e.ids.some((id) => !off.includes(id));
             return (
               <li key={e.name} data-off={on ? undefined : ''}>
-                <button className="opt-sample" aria-pressed={on} title={on ? `${e.name}: on. Click to switch it off` : `${e.name}: off. Click to switch it on`} onClick={() => s.switchOff(e.ids, on)}><OptionThumb option={e.option} /><span>{e.name}</span></button>
-                {e.mine && <span className="opt-sample-tools">
+                <button className="opt-sample" aria-pressed={on} title={on ? `${e.name}: on. Click to switch it off` : `${e.name}: off. Click to switch it on`} onClick={() => s.switchOff(e.ids, on)}>{e.piece ? <PieceThumb piece={e.piece} /> : <OptionThumb option={e.option} />}<span>{e.name}</span></button>
+                {e.mine && e.option && <span className="opt-sample-tools">
                   <button aria-label={`Change ${e.name}`} title={`Change ${e.name}`} onClick={change(e.option)}><Icon name="edit" size={13} /></button>
                   <button aria-label={`Remove ${e.name}`} title={`Remove ${e.name}`} onClick={() => { s.edit((p) => forget(p, e.option.id)); s.say(`Removed ${e.name}.`, true); }}><Icon name="close" size={13} /></button>
                 </span>}

@@ -1,3 +1,4 @@
+import { pieceById } from './pieces';
 import { alongOf, frontOf, middle, mountOf, shapeOf } from './things';
 import type { Shape, Thing } from './types';
 
@@ -64,7 +65,9 @@ const cutOf = (t: Pick<Thing, 'category'>) => CUT[shapeOf(t)];
 const nearest = (list: number[], n: number) => list.reduce((a, b) => (Math.abs(b - n) < Math.abs(a - n) ? b : a));
 
 /** The sizes it comes in: a corner one only in the sizes made for a corner. */
-export function fitsOf(t: Pick<Thing, 'category'> & { corner?: boolean }): Fit[] | undefined {
+export function fitsOf(t: Pick<Thing, 'category'> & { corner?: boolean; piece?: string }): Fit[] | undefined {
+  const piece = pieceById(t.piece);
+  if (piece && piece.shape === shapeOf(t)) return piece.fits;
   const list = STOCK[shapeOf(t)];
   return list && list.some((f) => f.corner) ? list.filter((f) => !!f.corner === !!t.corner) : list;
 }
@@ -120,7 +123,8 @@ export function toStock(t: Thing, size: Size): Thing {
   if (!fits) return { ...t, size };
   const d = deepOf(t, size), want = { ...size, d };
   const best = fits.reduce((a, b) => (off(b, want) < off(a, want) ? b : a));
-  const widths = widthsAt(fits, best.d, best.h), run = size.w > widths[widths.length - 1] + 0.01 && widths.length > 1;
+  // A corner piece is one box: it can't be one of a row.
+  const widths = widthsAt(fits, best.d, best.h), run = !t.corner && size.w > widths[widths.length - 1] + 0.01 && widths.length > 1;
   const boxes = run ? fill(size.w, widths) : [best.w];
   const next: Thing = { ...t, custom: true, size: { w: boxes.reduce((a, b) => a + b, 0), d: t.deep !== undefined ? size.d : best.d, h: best.h } };
   if (t.deep !== undefined) next.deep = best.d;

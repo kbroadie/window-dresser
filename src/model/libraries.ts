@@ -1,12 +1,14 @@
 import { SAMPLES } from '../data/samples';
 import { categoryDef, categoryRank, CATEGORIES } from './categories';
+import { categoryOfPiece, pieceKey, PIECES, type Piece } from './pieces';
 import type { Option } from './types';
 
-/** The four libraries every product belongs to: what surfaces are made of, and the three kinds of thing you place. */
-export type Library = 'materials' | 'appliances' | 'furniture' | 'lighting';
+/** The libraries every product belongs to: what surfaces are made of, the stock cabinets, and the three other kinds of thing you place. */
+export type Library = 'materials' | 'cabinets' | 'appliances' | 'furniture' | 'lighting';
 
-export const LIBRARIES: { id: Library; label: string; icon: 'texture' | 'range' | 'sofa' | 'pendant' }[] = [
+export const LIBRARIES: { id: Library; label: string; icon: 'texture' | 'baseCabinet' | 'range' | 'sofa' | 'pendant' }[] = [
   { id: 'materials', label: 'Materials', icon: 'texture' },
+  { id: 'cabinets', label: 'Cabinets', icon: 'baseCabinet' },
   { id: 'appliances', label: 'Appliances', icon: 'range' },
   { id: 'furniture', label: 'Furniture', icon: 'sofa' },
   { id: 'lighting', label: 'Lighting', icon: 'pendant' },
@@ -31,14 +33,16 @@ export function libraryOf(category: string): Library | undefined {
   return 'appliances';
 }
 
-/** One entry in a library: a product, or the same sample listed under two kinds, such as a tile for walls and backsplashes. */
-export interface Entry { name: string; ids: string[]; option: Option; mine: boolean }
+/** One entry in a library: a product, the same sample listed under two kinds, such as a tile for walls and backsplashes, or a stock cabinet. */
+export type Entry = { name: string; ids: string[]; mine: boolean } & ({ option: Option; piece?: undefined } | { piece: Piece; option?: undefined });
 
 /**
  * The kinds of product in a library that have any, in the usual order, each with its products: yours first, then the samples.
  * A sample listed under two kinds shows once, under the first, and switching it off switches off both.
  */
 export function entriesIn(catalog: Option[], library: Library): { category: string; entries: Entry[] }[] {
+  // The cabinets are the pieces of a stock line, in the finishes chosen in Materials.
+  if (library === 'cabinets') return ['Cabinets', 'Cupboards', 'Tall cabinet'].map((category) => ({ category, entries: PIECES.filter((p) => categoryOfPiece(p) === category).map((piece): Entry => ({ name: piece.name, ids: [pieceKey(piece)], piece, mine: false })) }));
   const all = [...catalog.filter((o) => !o.isNone), ...SAMPLES.filter((o) => !o.isNone)].filter((o) => libraryOf(o.category) === library);
   const kinds = [...new Set(all.map((o) => o.category))].sort((a, b) => categoryRank(a) - categoryRank(b));
   const byName = new Map<string, Entry & { category: string }>();
@@ -52,3 +56,5 @@ export function entriesIn(catalog: Option[], library: Library): { category: stri
 
 /** Whether a product can be picked: everything is, until you switch it off in its library. What is already in the house stays. */
 export const isOn = (off: readonly string[], o: Pick<Option, 'id'> | null | undefined) => !o || !off.includes(o.id);
+/** Whether a stock cabinet can be added or swapped in. */
+export const pieceOn = (off: readonly string[], p: Piece) => !off.includes(pieceKey(p));
