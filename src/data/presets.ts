@@ -161,10 +161,10 @@ const ACADEMIA_FURNISH: Thing[] = [
   piece('da-kitchen-light-2', 'Strip light', UNDER, 337, 184.25, 0, { elev: 54.1, w: 10, on: 'kitchen-open-shelf-1' }),
   piece('da-kitchen-light-3', 'Strip light', UNDER, 389.875, 184.25, 0, { elev: 54.1, w: 19, on: 'kitchen-open-shelf-2' }),
   // Entry: a slim console under a lit portrait, with a lamp, a runner inside the door and a palm in the corner.
-  piece('da-entry-console', 'Dresser', CONSOLE, 392, 343.25, 180, { onWall: true }),
-  piece('da-entry-lamp', 'Table lamp', LAMP, 375.875, 336.75, 180, { elev: 30, on: 'da-entry-console' }),
-  piece('da-entry-art', 'Wall art', PORTRAIT, 400, 343.25, 180, { elev: 46, onWall: true }),
-  piece('da-entry-art-light', 'Picture light', SMALL_ART_LIGHT, 400, 343.25, 180, { elev: 77, onWall: true }),
+  piece('da-entry-console', 'Dresser', CONSOLE, 392, 344.75, 180, { onWall: true }),
+  piece('da-entry-lamp', 'Table lamp', LAMP, 375.875, 338.25, 180, { elev: 30, on: 'da-entry-console' }),
+  piece('da-entry-art', 'Wall art', PORTRAIT, 400, 344.75, 180, { elev: 46, onWall: true }),
+  piece('da-entry-art-light', 'Picture light', SMALL_ART_LIGHT, 400, 344.75, 180, { elev: 77, onWall: true }),
   piece('da-entry-runner', 'Rug', 'Rust Persian runner, 8 x 2.5 ft', 352.75, 311.625, 0),
   piece('da-entry-plant', 'Plant', 'Tall leafy plant', 428, 327.5, 0),
   // Family room, for dining: a walnut table on a green rug, a sideboard with a decanter under a lit landscape, a bar cart, and velvet at the slider.

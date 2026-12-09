@@ -267,7 +267,7 @@ function frameLow(h: House): Member[] {
 
 /* ---------- Slab ---------- */
 
-const OUTER = new Set(['back', 'end', 'patio-side', 'front-stucco', 'front', 'front-block', 'patio-front', 'yard-1', 'garage-1', 'garage-2', 'garage-3', 'garage-4']);
+const OUTER = new Set(['back', 'end', 'patio-side', 'front-stucco', 'front', 'front-block', 'family-front', 'patio-front', 'yard-1', 'garage-1', 'garage-2', 'garage-3', 'garage-4']);
 
 function frameSlab(h: House): Member[] {
   const out: Member[] = [];

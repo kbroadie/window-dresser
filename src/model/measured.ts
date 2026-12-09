@@ -46,9 +46,17 @@ export const facingFrom = (h: House, a: Face) => roomFaces(h).filter((b) => line
 export const across = (a: Face, b: Face) => Math.abs(b.at - a.at);
 
 /** Where a measure is drawn on the plan: from one end to the other. */
+/** The side of a wall a measure was taken from. Where that wall has since been split, the piece of it in the same line that the measure was taken on. */
+function faceOf(all: Face[], end: { room: string; face: string }, along: number): Face | undefined {
+  const f = all.find((q) => q.room === end.room && q.id === end.face);
+  if (!f) return undefined;
+  const on = (q: Face) => { const [c0, c1] = spanOfFace(q); return along > c0 && along < c1; };
+  return on(f) ? f : all.find((q) => q.room === end.room && q.side === f.side && isFlat(q.wall) === isFlat(f.wall) && Math.abs(q.at - f.at) < 3 && on(q)) ?? f;
+}
+
 export function ends(h: House, m: FieldMeasure): [[number, number], [number, number]] | undefined {
   if (m.kind === 'height') return [[m.x, m.y], [m.x, m.y]];
-  const all = faces(h), a = all.find((f) => f.room === m.a.room && f.id === m.a.face), b = all.find((f) => f.room === m.b.room && f.id === m.b.face);
+  const all = faces(h), a = faceOf(all, m.a, m.along), b = faceOf(all, m.b, m.along);
   if (!a || !b) return undefined;
   // Taken on an older plan, where the walls were drawn somewhere else, it is drawn where the laser would go now.
   const [a0, a1] = spanOfFace(a), [b0, b1] = spanOfFace(b), along = m.along > Math.max(a0, b0) && m.along < Math.min(a1, b1) ? m.along : lineOfSight(h, a, b) ?? m.along;
@@ -58,7 +66,7 @@ export function ends(h: House, m: FieldMeasure): [[number, number], [number, num
 /** What the plan says now, for a measure taken earlier. Undefined when a wall it was taken from is gone. */
 export function planned(h: House, m: FieldMeasure): number | undefined {
   if (m.kind === 'height') return ceilingAt(h, m.x, m.y) ?? undefined;
-  const all = faces(h), a = all.find((f) => f.room === m.a.room && f.id === m.a.face), b = all.find((f) => f.room === m.b.room && f.id === m.b.face);
+  const all = faces(h), a = faceOf(all, m.a, m.along), b = faceOf(all, m.b, m.along);
   return a && b ? across(a, b) : undefined;
 }
 
