@@ -209,7 +209,8 @@ function keyboard(rig: Rig) {
     // Ctrl is for undo, the browser, and picking more than one.
     if (e.metaKey || e.ctrlKey) return;
     const build = s.mode === 'build' && !s.shared, button = on.closest?.('button, a, summary, [role="button"]');
-    if (e.code === 'Escape') { e.preventDefault(); escape(); return; }
+    // Esc while the pointer is held at the middle only gives it back. The next Esc goes on as usual.
+    if (e.code === 'Escape') { e.preventDefault(); if (!hands.locked && Date.now() - hands.freedAt > 400) escape(); return; }
     if (HELD.has(e.code)) {
       if (e.code === 'Space' && button) return;
       if (!/^(Key|Shift)/.test(e.code)) e.preventDefault();

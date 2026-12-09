@@ -23,7 +23,7 @@ const S = useStore.getState;
 interface Pending { project: Project; problem?: string; on?: Target }
 
 /** Something the pointer is doing while it is down. */
-interface Press { id: number; x0: number; y0: number; x: number; y: number; moved: boolean; what: 'look' | 'carry' | 'pan' | 'orbit' | 'size'; drop?: boolean; target?: Target; pull?: Pull; edge?: EdgePull }
+interface Press { id: number; x0: number; y0: number; x: number; y: number; moved: boolean; /** How far the mouse has gone while the pointer is held at the middle. */ travel?: number; what: 'look' | 'carry' | 'pan' | 'orbit' | 'size'; drop?: boolean; target?: Target; pull?: Pull; edge?: EdgePull }
 
 /** An edge of a finish on part of a wall being dragged: the wall, the part as it was, and how many pixels on the screen an inch takes. */
 interface EdgePull { edge: Edge; room: string; face: string; area: Area; px: { x: number; y: number }; stamp: number }
@@ -106,14 +106,56 @@ export class Hands {
     on('pointerleave', () => { if (!this.presses.size) { this.hover = undefined; this.remark(); } });
     on('wheel', this.wheel, { passive: false });
     on('contextmenu', (e) => e.preventDefault());
+    // Walking with a mouse, the pointer stays at the middle of the view and moving the mouse looks around, until a menu is up.
+    const changed = () => this.lockChanged();
+    document.addEventListener('pointerlockchange', changed); this.off.push(() => document.removeEventListener('pointerlockchange', changed));
+    this.off.push(() => { if (this.locked) document.exitPointerLock(); });
     this.off.push(useStore.subscribe((s, was) => {
       if (s.tool !== was.tool) this.took(was.tool);
       if (s.mode !== was.mode) this.hover = undefined;
+      if (this.locked && !this.canLock(s)) this.release();
       if (s.project !== was.project || s.textures !== was.textures || s.tool !== was.tool || s.sel !== was.sel || s.also !== was.also || s.scope !== was.scope || s.category !== was.category || s.mode !== was.mode || s.shared !== was.shared || s.original !== was.original) this.see();
     }));
     this.see();
   }
   stop() { this.off.forEach((f) => f()); }
+
+  /* ---------- The pointer held at the middle ---------- */
+
+  /** The pointer is held at the middle of the view, and the mouse looks around. */
+  get locked() { return document.pointerLockElement === this.world.canvas; }
+  /** When the pointer was last given back by the browser, with Esc, rather than by a menu coming up. */
+  freedAt = 0;
+  private letting = false;
+  /** Where clicks land while the pointer is held: the middle, or off it while a handle is being dragged. */
+  private virtual = { x: 0, y: 0 };
+  private middle() { const r = this.world.canvas.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
+  /** Any menu, list, dialog or picker that needs the pointer. */
+  private menusUp(s: ReturnType<typeof S>) { return s.dialogs.length > 0 || s.menu || s.list || !!s.patterns || !!s.sample; }
+  private noLock = false;
+  private canLock(s = S()) { return !this.noLock && this.world.view === 'walk' && s.view === 'walk' && !this.menusUp(s) && matchMedia('(pointer: fine)').matches; }
+  /** Give the pointer back, for a menu. */
+  release() { if (!this.locked) return; this.letting = true; document.exitPointerLock(); }
+  private lockChanged() {
+    const host = this.world.canvas.parentElement;
+    if (this.locked) {
+      this.virtual = this.middle(); this.aim = { ...this.virtual };
+      if (host) host.dataset.locked = '';
+    } else {
+      if (!this.letting) this.freedAt = Date.now();
+      this.letting = false;
+      if (host) delete host.dataset.locked;
+      // A press still down is dropped, without counting as a click.
+      this.presses.clear(); this.pinch = undefined; this.pulling = undefined; this.pulled = undefined;
+    }
+    this.hover = undefined; this.remark();
+  }
+  /** The same event, at the middle of the view while the pointer is held there. */
+  private centered(e: PointerEvent): PointerEvent {
+    if (!this.locked) return e;
+    const { x, y } = this.virtual;
+    return { pointerId: e.pointerId, pointerType: e.pointerType, button: e.button, type: e.type, clientX: x, clientY: y, shiftKey: e.shiftKey, altKey: e.altKey, ctrlKey: e.ctrlKey, metaKey: e.metaKey, preventDefault: () => e.preventDefault() } as unknown as PointerEvent;
+  }
 
   /** Build is on, or a cabinet is picked or in hand in the walk through, where cabinets can still be moved and resized. */
   private get live() { const s = S(); return !s.shared && (s.mode === 'build' || (this.walkEdits && this.cabinetInPlay())); }
@@ -594,13 +636,21 @@ export class Hands {
 
   /* ---------- The pointer ---------- */
 
-  private down = (e: PointerEvent) => {
+  private down = (raw: PointerEvent) => {
     const c = this.world.canvas, s = S();
     (document.activeElement as HTMLElement | null)?.blur?.();
+    // A left click on the walk through takes hold of the pointer, and does nothing else.
+    if (raw.pointerType === 'mouse' && raw.button === 0 && !this.locked && this.canLock(s)) {
+      raw.preventDefault();
+      // Where the browser won't hold the pointer, it stays free and drags look around as before. Clicking again too soon after Esc is only refused that once.
+      Promise.resolve(c.requestPointerLock()).catch((err: unknown) => { if ((err as Error | undefined)?.name !== 'SecurityError') this.noLock = true; });
+      return;
+    }
+    const e = this.centered(raw);
     // The middle button looks down from above, or back into the room.
     if (e.pointerType === 'mouse' && e.button === 1) { e.preventDefault(); s.setView(s.view === 'walk' ? 'over' : 'walk'); return; }
     if (e.pointerType === 'mouse' && (s.menu || s.list || s.patterns)) useStore.setState({ menu: false, list: false, patterns: null });
-    c.setPointerCapture(e.pointerId);
+    if (!this.locked) c.setPointerCapture(e.pointerId);
     const over = this.world.view === 'over', p: Press = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, moved: false, what: over ? (e.button === 2 ? 'orbit' : 'pan') : 'look' };
     if ((this.live || (this.walkEdits && s.sel?.kind === 'wall')) && e.button === 0 && !this.presses.size) {
       const at = this.world.at(e.clientX, e.clientY)?.target, t = s.tool;
@@ -635,8 +685,15 @@ export class Hands {
     this.pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), a: Math.atan2(b.y - a.y, b.x - a.x), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
   }
 
-  private move = (e: PointerEvent) => {
+  private move = (raw: PointerEvent) => {
     const { world } = this;
+    if (this.locked) {
+      // The mouse looks around, except while a handle is dragged, when it moves the point that drags it.
+      const sizing = [...this.presses.values()].some((q) => q.what === 'size');
+      if (sizing) { this.virtual.x += raw.movementX; this.virtual.y += raw.movementY; } else { this.virtual = this.middle(); if (raw.movementX || raw.movementY) world.look(raw.movementX, raw.movementY); }
+      for (const q of this.presses.values()) q.travel = (q.travel ?? 0) + Math.hypot(raw.movementX, raw.movementY);
+    }
+    const e = this.centered(raw);
     const p = this.presses.get(e.pointerId);
     if (!p) {
       if (e.pointerType !== 'mouse') return;
@@ -662,7 +719,7 @@ export class Hands {
       return;
     }
     if (!p.moved) {
-      if (Math.hypot(p.x - p.x0, p.y - p.y0) < (e.pointerType === 'mouse' ? 4 : 9)) return;
+      if (Math.hypot(p.x - p.x0, p.y - p.y0) < (e.pointerType === 'mouse' ? 4 : 9) && (p.travel ?? 0) < 6) return;
       p.moved = true;
       if (p.what === 'carry' && p.drop) { this.pickUp({ x: p.x0, y: p.y0 }); if (!S().tool) p.what = world.view === 'over' ? 'pan' : 'look'; }
     }
@@ -673,7 +730,8 @@ export class Hands {
     world.canvas.style.cursor = p.what === 'carry' || p.what === 'pan' ? 'grabbing' : 'move';
   };
 
-  private up = (e: PointerEvent) => {
+  private up = (raw: PointerEvent) => {
+    const e = this.centered(raw);
     const p = this.presses.get(e.pointerId);
     if (!p) return;
     this.presses.delete(e.pointerId);

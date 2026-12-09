@@ -106,14 +106,16 @@ Changing any of them doesn't affect a project already saved in a browser.
 | Zoom | Scroll | RT, LT | |
 | Faster | Hold Shift | Click the left stick | Push the stick all the way |
 | Sizes of what is picked or under the mouse | Hold Shift | | |
-| Look | Drag: up looks down | Right stick | Drag |
+| Look | Click, then move the mouse | Right stick | Drag |
 | Doors, windows, switches and lamps | E, in Show | A, in Show | In Show, tap one |
 | Every light on or off | G | Options | Options |
 | Go to another room | M, or a room button in Show | Options, or a room button in Show | A room button in Show |
 | Take the roof off | Middle click | Click the right stick | Options |
 | From above | Drag to move, right-drag to tilt, scroll to zoom | | Drag to move, pinch to zoom, twist to turn |
 
-Walking keeps your eyes at the same height the whole time, however far up or down you look, and goes straight through walls. Zooming in or out doesn't move you; it stays as it is until you zoom back. To see the house from above, use the view from above. Walking has three speeds: Minus and Equals change it, and so does **Options**. Options also has the field of view and eye height, which starts at 53 in. The app never takes over the mouse pointer. Every key is listed under **Options > Keys**.
+Walking keeps your eyes at the same height the whole time, however far up or down you look, and goes straight through walls. Zooming in or out doesn't move you; it stays as it is until you zoom back. To see the house from above, use the view from above. Walking has three speeds: Minus and Equals change it, and so does **Options**. Options also has the field of view and eye height, which starts at 53 in.
+
+Walking with a mouse, click the view and the pointer stays at its middle, as a small dot: moving the mouse looks around, and a click, a right click or E works on whatever is at the dot. Whenever a menu, list or dialog comes up, the pointer comes back, and clicking the view takes it again. Esc gives the pointer back without shutting anything, for the room buttons in Show, and Esc again goes on as usual. From above, and on a phone or tablet, the pointer stays free. Every key is listed under **Options > Keys**.
 
 While Shift is held, what is picked shows how wide, deep and tall it is, and how high it is off the floor when it is off it; with nothing picked, whatever is under the mouse does, and it follows the mouse. A picked or pointed-at side of a wall shows how long it is along the floor, corner to corner, and how high the ceiling is at each end, and a door or window shows its size and where it is in its wall.
 
@@ -182,7 +184,7 @@ Press Tab for the build menu, choose a kind of thing, then a product, and point 
 - Point at something and press E to pick it up. On a phone, or with the roof off, drag it.
 - The tub starts out locked, so unlock it to move it.
 
-The keys work like a base-building game such as Fallout 4 and Fallout 76: the build menu sits along the bottom when you open it, the arrows go through it, and Shift + scroll turns what you hold. The mouse stays a pointer: drag to look around.
+The keys work like a base-building game such as Fallout 4 and Fallout 76: the build menu sits along the bottom when you open it, the arrows go through it, and Shift + scroll turns what you hold. Clicks and E work on what is at the dot in the middle of the view.
 
 | Key | What it does |
 | --- | --- |

@@ -163,8 +163,8 @@ function DisplayTab({ threeD }: { threeD: boolean }) {
 }
 
 const MOVES: [string, string][] = [
-  ['Drag', 'Look around. Drag up to look down'], ['W A S D', 'Walk, at eye height'], ['Scroll', 'Zoom in or out'], ['Shift', 'Hold to go faster and see sizes'], ['Minus, Equals', 'Slower, faster'], ['Page Up, Down', 'Look up, down'],
-  ['E', 'Open a door or window, press a switch, or turn a lamp on or off, under the mouse'], ['Middle click', 'Roof off, or back inside'], ['Esc', 'Shut what is open, then Options'],
+  ['Click', 'Hold the pointer at the middle, then move the mouse to look around'], ['W A S D', 'Walk, at eye height'], ['Scroll', 'Zoom in or out'], ['Shift', 'Hold to go faster and see sizes'], ['Minus, Equals', 'Slower, faster'], ['Page Up, Down', 'Look up, down'],
+  ['E', 'Open a door or window, press a switch, or turn a lamp on or off, at the middle'], ['Middle click', 'Roof off, or back inside'], ['Esc', 'Give the pointer back, shut what is open, then Options'],
   ['Right click', 'Finishes, swap it, or add a cabinet'], ['Click a cabinet', 'Pick it, drag it or its handles, or Delete it'], ['Ctrl + click', 'Pick more than one, to move together'], ['Ctrl + Z, Ctrl + Y', 'Undo, redo'],
 ];
 const SWITCHES: [string, string][] = [
