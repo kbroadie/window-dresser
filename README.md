@@ -102,8 +102,8 @@ Changing any of them doesn't affect a project already saved in a browser.
 
 | | Mouse and keyboard | Controller | Touch |
 | --- | --- | --- | --- |
-| Fly | W A S D, the way you look | Left stick | The stick at the bottom left |
-| Up, down | Space, Shift + Space | RT, LT | |
+| Walk | W A S D, the way you face | Left stick | The stick at the bottom left |
+| Zoom | Scroll | RT, LT | |
 | Faster | Hold Shift | Click the left stick | Push the stick all the way |
 | Sizes of what is picked or under the mouse | Hold Shift | | |
 | Look | Drag: up looks down | Right stick | Drag |
@@ -113,7 +113,7 @@ Changing any of them doesn't affect a project already saved in a browser.
 | Take the roof off | Middle click | Click the right stick | Options |
 | From above | Drag to move, right-drag to tilt, scroll to zoom | | Drag to move, pinch to zoom, twist to turn |
 
-The camera flies through walls in every direction, but not through floors or ceilings: it stays a little above the floor or the ground, and under the ceiling inside, or on top of the roof outside. Flying in sideways at the height of the roof puts it on the nearer side. To see the house from above, use the view from above. It has three speeds: Minus and Equals change it, and so does **Options**. Options also has the field of view and eye height, which starts at 53 in. The app never takes over the mouse pointer. Every key is listed under **Options > Keys**.
+Walking keeps your eyes at the same height the whole time, however far up or down you look, and goes straight through walls. Zooming in or out doesn't move you; it stays as it is until you zoom back. To see the house from above, use the view from above. Walking has three speeds: Minus and Equals change it, and so does **Options**. Options also has the field of view and eye height, which starts at 53 in. The app never takes over the mouse pointer. Every key is listed under **Options > Keys**.
 
 While Shift is held, what is picked shows how wide, deep and tall it is, and how high it is off the floor when it is off it; with nothing picked, whatever is under the mouse does, and it follows the mouse. A picked or pointed-at side of a wall shows how long it is along the floor, corner to corner, and how high the ceiling is at each end, and a door or window shows its size and where it is in its wall.
 
@@ -188,7 +188,7 @@ The keys work like a base-building game such as Fallout 4 and Fallout 76: the bu
 | --- | --- |
 | E | Pick up what you are looking at, set down what you hold, or pick the wall, floor or ceiling there |
 | Click, right click | Pick what is under the mouse or set down what you hold, or let go. A right click brings up the finishes for what is under the mouse |
-| Scroll | Push what you hold away or pull it closer. With nothing in hand, the next product |
+| Scroll | Push what you hold away or pull it closer. With nothing in hand, zoom |
 | Shift + scroll | Turn what you hold |
 | R | Put it away, out of the house |
 | Tab | Show or hide the build menu, back out of a group, or let go of what is picked |

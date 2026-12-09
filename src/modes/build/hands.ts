@@ -719,8 +719,10 @@ export class Hands {
     if (e.shiftKey && s.tool && s.tool.kind !== 'brush' && s.tool.kind !== 'slide') { if (Date.now() - this.wheelled > 50) { this.wheelled = Date.now(); this.turn(d * 15); } return; }
     // What you hold goes farther away or comes closer.
     if (this.live && s.tool?.kind === 'thing' && this.world.view === 'walk') { if (Date.now() - this.wheelled > 40) { this.wheelled = Date.now(); this.nudge(0, -d * 6); } return; }
-    if (this.world.view === 'over') { this.world.zoom(Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.0022), e.clientX, e.clientY); return; }
-    if (this.live && s.mode === 'build' && Date.now() - this.wheelled > 110) { this.wheelled = Date.now(); this.cycle(d); }
+    // Otherwise it zooms: from above toward the mouse, and walking through without moving. Scrolling up zooms in.
+    const by = Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.0022);
+    if (this.world.view === 'over') this.world.zoom(by, e.clientX, e.clientY);
+    else this.world.zoomWalk(1 / by);
   };
 
   /* ---------- The product strip ---------- */

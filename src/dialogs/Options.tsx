@@ -163,7 +163,7 @@ function DisplayTab({ threeD }: { threeD: boolean }) {
 }
 
 const MOVES: [string, string][] = [
-  ['Drag', 'Look around. Drag up to look down'], ['W A S D', 'Fly the way you look'], ['Space, Shift + Space', 'Up, down'], ['Shift', 'Hold to go faster and see sizes'], ['Minus, Equals', 'Slower, faster'], ['Page Up, Down', 'Look up, down'],
+  ['Drag', 'Look around. Drag up to look down'], ['W A S D', 'Walk, at eye height'], ['Scroll', 'Zoom in or out'], ['Shift', 'Hold to go faster and see sizes'], ['Minus, Equals', 'Slower, faster'], ['Page Up, Down', 'Look up, down'],
   ['E', 'Open a door or window, press a switch, or turn a lamp on or off, under the mouse'], ['Middle click', 'Roof off, or back inside'], ['Esc', 'Shut what is open, then Options'],
   ['Right click', 'Finishes, swap it, or add a cabinet'], ['Click a cabinet', 'Pick it, drag it or its handles, or Delete it'], ['Ctrl + click', 'Pick more than one, to move together'], ['Ctrl + Z, Ctrl + Y', 'Undo, redo'],
 ];
@@ -171,12 +171,12 @@ const SWITCHES: [string, string][] = [
   ['M', 'Rooms'], ['N', 'As it is now, or the remodel'], ['F', 'Framing'], ['O', 'Doors open'], ['G', 'Every light on or off'], ['H', 'Shading'], ['T', 'Time'], ...(EDITING ? [['V', 'Build or Show'], ['B', 'Buy, and back again']] as [string, string][] : []),
 ];
 const BUILDS: [string, string][] = [
-  ['E', 'Pick up or set down, under the mouse'], ['Click', 'Pick it, or set down what you hold'], ['Right click', 'Let go, or finishes for what is there'], ['Scroll', 'Push what you hold away or closer, or the next product'], ['Shift + scroll', 'Turn what you hold'],
+  ['E', 'Pick up or set down, under the mouse'], ['Click', 'Pick it, or set down what you hold'], ['Right click', 'Let go, or finishes for what is there'], ['Scroll', 'Push what you hold away or closer, or else zoom'], ['Shift + scroll', 'Turn what you hold'],
   ['R', 'Put it away, out of the house'], ['Tab', 'The build menu, or back out'], ['Arrow keys', 'Through the build menu'], ['Alt + up, down', 'The next group'], ['F', 'Favorite or not'], ['1 to 9', 'Your favorites'],
   ['Q', 'What you held before'], ['X', 'Swap left and right'], ['L', 'Lay tile another way'], ['C', 'Copy it, or pick up its finish'], ['P', 'Looks saved for this room'], ['Shift + arrows', 'Move 1 in.'], ['Shift + E', 'Set it down and keep another'], ['E twice', 'Set it down even where it doesn\'t fit'], ['Ctrl + Z, Y', 'Undo, redo'],
 ];
 const PAD: [string, string][] = [
-  ['Sticks', 'Fly, look'], ['RT, LT', 'Up, down'], ['Click left stick', 'Faster'], ['A', 'The same as E'], ['B', 'Back, the same as Esc'], ...(EDITING ? [['X', 'Put it away'], ['Y', 'Next product'], ['LB, RB', 'Turn what you hold, or the last and next product'], ['D-pad', 'Through the build menu'], ['View', 'Hide or show the build menu']] as [string, string][] : []), ['Menu', 'Options'], ['Click right stick', 'Roof off, or back inside'],
+  ['Sticks', 'Walk, look'], ['RT, LT', 'Zoom in, out'], ['Click left stick', 'Faster'], ['A', 'The same as E'], ['B', 'Back, the same as Esc'], ...(EDITING ? [['X', 'Put it away'], ['Y', 'Next product'], ['LB, RB', 'Turn what you hold, or the last and next product'], ['D-pad', 'Through the build menu'], ['View', 'Hide or show the build menu']] as [string, string][] : []), ['Menu', 'Options'], ['Click right stick', 'Roof off, or back inside'],
 ];
 const ABOVE: [string, string][] = [['Drag', 'Move around, or move what is picked'], ['Right-drag', 'Tilt and turn'], ['Scroll', 'Zoom']];
 

@@ -66,9 +66,9 @@ function bulbsOf(node: THREE.Group): THREE.MeshStandardMaterial[] {
   return [...own.values()];
 }
 
+/** How far the walk through zooms out and in, as times the field of view set in Options. */
+const ZOOM = { least: 0.7, most: 4 };
 /** About how much light each kind of lamp gives, in lumens. */
-/** How close the eye comes to a floor, and to a ceiling or the top of the roof. */
-const CLEAR_FLOOR = 6, CLEAR_LID = 4;
 const LUMENS: Record<string, number> = { ceilingLight: 1700, ceilingFan: 1700, sconce: 900, heatLamp: 600, floorLamp: 1100, tableLamp: 800, pictureLight: 300, uplight: 350, closet: 450 };
 function lampOf(node: THREE.Group, shape: string, count: number) {
   const box = new THREE.Box3(), color = new THREE.Color();
@@ -145,6 +145,8 @@ export class World {
   speed = 1;
   private eye = EYE.start;
   private field = FIELD.start;
+  /** How far zoomed in the walk through is: 1 is the field of view set in Options. */
+  private zoomed = 1;
   /** Time that hasn't been walked yet. */
   private aimed = false;
 
@@ -703,6 +705,14 @@ export class World {
     this.changed();
   }
 
+  /** Zoom the walk through in, above 1, or out, below it, without moving. */
+  zoomWalk(by: number) {
+    const next = clamp(this.zoomed * by, ZOOM.least, ZOOM.most);
+    if (next === this.zoomed) return;
+    this.zoomed = Math.abs(next - 1) < 0.03 ? 1 : next;
+    this.changed();
+  }
+
   zoom(by: number, x: number, y: number) {
     const a = this.ground(x, y), was = this.over.dist;
     this.over.dist = this.iso ? clamp(this.over.dist * by, this.fit * 0.4, this.fit * 1.6) : clamp(this.over.dist * by, 130, 1900);
@@ -921,46 +931,29 @@ export class World {
     this.settle = setTimeout(() => this.on.moved({ ...this.walk }), 400);
   }
 
-  /**
-   * How low and high the eye may be here. It stays a little above the floor or the ground, and wherever the roof is over it,
-   * on one side of the ceiling and the roof above it: under the ceiling inside, or on top of the roof.
-   */
-  private heights(x: number, y: number): { floor: number; lid?: [number, number] } {
-    const p = this.project, over = (b: { x0: number; x1: number; y0: number; y1: number }) => x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1;
-    if (!p || !(over(ROOFS.house) || over(ROOFS.porch))) return { floor: CLEAR_FLOOR };
-    const roof = roofAt(p.roof, x), under = Math.min(roof, ceilingAt(p, x, y) ?? roof);
-    return { floor: CLEAR_FLOOR, lid: [under - CLEAR_LID, roof + ROOFS.house.thick + CLEAR_LID] };
-  }
-
-  /** Flying through walls, the way a building camera does, but not through floors or ceilings: forward is wherever you look, Space goes up and Shift+Space goes down. */
-  private flyFree(dt: number, right: number, ahead: number, rise: number, fast: boolean): boolean {
-    const w = this.walk, v = this.vel, sy = Math.sin(w.yaw), cy = Math.cos(w.yaw), sp = Math.sin(w.pitch), cp = Math.cos(w.pitch);
-    // Forward follows your eyes up and down too.
-    let x = sy * cp * ahead + cy * right, y = -cy * cp * ahead + sy * right, z = sp * ahead + rise;
-    const len = Math.hypot(x, y, z), top = SPEEDS[this.speed] * (fast ? 2.5 : 1);
-    if (len > 1) { x /= len; y /= len; z /= len; }
+  /** Walking through walls, the way a building camera does, always at eye height: forward is the way you face, level, however far up or down you look. */
+  private flyFree(dt: number, right: number, ahead: number, fast: boolean): boolean {
+    const w = this.walk, v = this.vel, sy = Math.sin(w.yaw), cy = Math.cos(w.yaw);
+    let x = sy * ahead + cy * right, y = -cy * ahead + sy * right;
+    const len = Math.hypot(x, y), top = SPEEDS[this.speed] * (fast ? 2.5 : 1);
+    if (len > 1) { x /= len; y /= len; }
     const k = 1 - Math.exp(-dt * (len ? 9 : 12));
-    v.x += (x * top - v.x) * k; v.y += (y * top - v.y) * k; v.z += (z * top - v.z) * k;
-    if (!len && Math.hypot(v.x, v.y, v.z) < 1) { v.x = v.y = v.z = 0; return false; }
-    const was = w.z ?? this.eye;
+    v.x += (x * top - v.x) * k; v.y += (y * top - v.y) * k; v.z = 0;
+    if (!len && Math.hypot(v.x, v.y) < 1) { v.x = v.y = 0; return false; }
     w.x = clamp(w.x + v.x * dt, -600, 1500); w.y = clamp(w.y + v.y * dt, -700, 1100);
-    // Stay on the side of the ceiling you were on. Coming in sideways at the height of the roof puts you on whichever side is nearer.
-    const { floor, lid } = this.heights(w.x, w.y);
-    let to = clamp(was + v.z * dt, floor, 900);
-    if (lid && to > lid[0] && to < lid[1]) { to = was < (lid[0] + lid[1]) / 2 ? lid[0] : lid[1]; v.z = 0; }
-    if (to === floor && v.z < 0) v.z = 0;
-    w.z = to;
+    delete w.z;
     return true;
   }
 
   private step(dt: number): boolean {
     const k = this.keys, one = (a: string, b: string) => (k.has(a) || k.has(b) ? 1 : 0), foot = this.view === 'walk';
     const right = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0), ahead = one('KeyW', 'ArrowUp') - one('KeyS', 'ArrowDown');
-    const px = foot ? 0 : clamp(right + this.stick.x, -1, 1), py = foot ? 0 : clamp(ahead + this.stick.y, -1, 1), shift = one('ShiftLeft', 'ShiftRight') > 0, space = k.has('Space');
-    // Space goes up, and with Shift down. Shift on its own is faster. A controller's triggers go up and down.
-    const rise = clamp((space ? (shift ? -1 : 1) : 0) + one('PadUp', 'PadUp') - one('PadDown', 'PadDown'), -1, 1);
+    const px = foot ? 0 : clamp(right + this.stick.x, -1, 1), py = foot ? 0 : clamp(ahead + this.stick.y, -1, 1), shift = one('ShiftLeft', 'ShiftRight') > 0;
+    // Shift is faster. A controller's triggers zoom in and out.
+    const zoom = one('PadUp', 'PadUp') - one('PadDown', 'PadDown');
+    if (foot && zoom) this.zoomWalk(Math.exp(zoom * dt * 1.2));
     const spin = (k.has('ArrowRight') ? 1 : 0) - (k.has('ArrowLeft') ? 1 : 0), tilt = (k.has('PageUp') ? 1 : 0) - (k.has('PageDown') ? 1 : 0), run = Math.hypot(this.stick.x, this.stick.y) > 0.96 ? 2 : 1;
-    let moved = foot && this.flyFree(dt, clamp(right + this.stick.x, -1, 1), clamp(ahead + this.stick.y, -1, 1), rise, (shift && !space) || run > 1);
+    let moved = foot && this.flyFree(dt, clamp(right + this.stick.x, -1, 1), clamp(ahead + this.stick.y, -1, 1), shift || run > 1);
     if (tilt) { if (foot) this.walk.pitch = clamp(this.walk.pitch + tilt * dt * 1.4, -1.55, 1.55); else this.orbit(0, -tilt * dt); moved = true; }
     if (this.turnTo !== undefined) {
       this.over.yaw += (this.turnTo - this.over.yaw) * (1 - Math.exp(-dt * 12));
@@ -983,8 +976,9 @@ export class World {
 
   private place(dt: number) {
     const { camera } = this, w = this.walk, o = this.over;
-    const want = new THREE.Vector3(), quat = new THREE.Quaternion(), fov = this.view === 'walk' ? upright(this.field, camera.aspect) : 42;
-    if (this.view === 'walk') { want.set(w.x, w.z ?? this.eye, w.y); quat.setFromEuler(new THREE.Euler(w.pitch, -w.yaw, 0, 'YXZ')); }
+    const field = upright(this.field, camera.aspect), fov = this.view === 'walk' ? (Math.atan(Math.tan((field * Math.PI) / 360) / this.zoomed) * 360) / Math.PI : 42;
+    const want = new THREE.Vector3(), quat = new THREE.Quaternion();
+    if (this.view === 'walk') { want.set(w.x, this.eye, w.y); quat.setFromEuler(new THREE.Euler(w.pitch, -w.yaw, 0, 'YXZ')); }
     else {
       const flat = Math.cos(o.pitch) * o.dist;
       want.set(o.x - Math.sin(o.yaw) * flat, Math.sin(o.pitch) * o.dist, o.y + Math.cos(o.yaw) * flat);

@@ -178,7 +178,7 @@ function Stick() {
 /* ---------- Keys ---------- */
 
 /** Keys that do something for as long as you hold them. */
-const HELD = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight', 'Space', 'PageUp', 'PageDown']);
+const HELD = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight', 'PageUp', 'PageDown']);
 const ARROWS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 
 let escAt = 0, rigNow: Rig | undefined;
@@ -199,8 +199,8 @@ function escape() {
 function keyboard(rig: Rig) {
   const { world, hands } = rig;
   rigNow = rig;
-  // Holding Shift shows how big everything is, but not while Shift+Space takes you down.
-  const held = new Set<string>(), showSizes = () => hands.sizes((held.has('ShiftLeft') || held.has('ShiftRight')) && !held.has('Space'));
+  // Holding Shift shows how big everything is.
+  const held = new Set<string>(), showSizes = () => hands.sizes(held.has('ShiftLeft') || held.has('ShiftRight'));
   const down = (e: KeyboardEvent) => {
     const s = useStore.getState(), on = e.target as HTMLElement;
     // A slider only needs the keys that move it, so you can walk around while you change the light.
