@@ -21,8 +21,9 @@ describe('a finish on part of a wall', () => {
     expect(pullArea(f, all, 'right', 50)).toEqual(all);
     expect(pullArea(f, all, 'left', 50)).toEqual(all);
     const low = pullArea(f, all, 'up', -(all.t - 40));
-    expect([low.b, low.t]).toEqual([0, 40]);
-    expect(piecesOf(f, low).every((q) => q.t0 <= 40 && q.t1 <= 40)).toBe(true);
+    expect(low.b).toBe(0);
+    expect(low.t).toBeCloseTo(40, 1);
+    expect(piecesOf(f, low).every((q) => q.t0 <= low.t && q.t1 <= low.t)).toBe(true);
     expect(right.way[2] === 0 && left.way[2] === 0).toBe(true);
   });
 

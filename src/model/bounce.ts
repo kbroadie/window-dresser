@@ -154,7 +154,8 @@ export function* plan(shell: Shell): Generator<void, Plan> {
   from[n] = to.length;
   const joined = new Uint8Array(n), zones = house.rooms.map((_, i) => i);
   const clear = (a: number, b: number, x: number, y: number, dx: number, dy: number) => {
-    const walls = crossings(panes, x, y, dx, dy, size);
+    // A little past the next square, for a wall whose face is right on its middle.
+    const walls = crossings(panes, x, y, dx, dy, size + 0.01);
     if (room[a] !== room[b] && !walls.some((c) => c.pane.h > 60)) { const [p, q] = [zones[room[a]], zones[room[b]]]; if (p !== q) zones.forEach((z, i) => { if (z === q) zones[i] = p; }); }
     return walls.every((c) => through(c.pane, c.c, 96) > 0.5);
   };

@@ -43,7 +43,7 @@ function kitchenLook(): Combo {
   const tall: Record<string, Partial<Thing>> = {
     // A 36 in. blind corner cabinet, and on the sink side a drawer cabinet, the sink cabinet and the dishwasher, with a 2 in. gap at the corner.
     'base-1': { x: CORNER - 18, size: { w: 36, d: 24, h: 36 }, custom: true },
-    'base-2': { y: 288.75 - 39, through: true, size: { w: 78, d: 24, h: 36 }, custom: true, boxes: [18, 36, 24] },
+    'base-2': { y: 282 - 39, through: true, size: { w: 78, d: 24, h: 36 }, custom: true, boxes: [18, 36, 24] },
     range: { x: RANGE, size: { w: 30, d: 27, h: 36 }, custom: true },
     // The house's own fridge, a 33 in. top freezer. The cabinet over it clears it by 2 in.
     fridge: { size: { w: 33, d: 30, h: 67 }, custom: true },
@@ -59,22 +59,22 @@ function kitchenLook(): Combo {
   // Floating oak shelves, as in the kitchen the remodel follows. The lowest runs under the wall cabinets, so its front edge is the line along their bottoms, and on along the hall wall to the corner.
   // The top one sits on the wall cabinets and runs on to the corner as well. Wall cabinets fill the rest of the wall to the corner, under the air vent.
   // Past the end of the wall on the other side, two more hang from the ceiling over the counter, one halfway up the wall cabinets and one at their tops, to its end. They start at the kitchen face of the wall and reach out past the family room side.
-  const end = 235.5, far = 294.25, deep = 12, corner = CORNER, from = RANGE + 15 + 12, wall = 184.75, low = UPPER_LOW - BOARD, mid = (UPPER_LOW + UPPER_TOP - BOARD) / 2, high = UPPER_TOP;
+  const end = 228.75, far = 286.25, deep = 12, corner = CORNER, from = RANGE + 15 + 12, wall = 178, low = UPPER_LOW - BOARD, mid = (UPPER_LOW + UPPER_TOP - BOARD) / 2, high = UPPER_TOP;
   const board = (id: string, x: number, y: number, rot: number, w: number, at: number, d = deep) => thing('Wall shelf', x, y, rot, { id, optionId: shelf, size: { w, d, h: BOARD }, custom: true, elev: at });
   const hung = S('Hanging shelf', 'Oak shelf on black rods'), roof = ceilingAt(h, corner + deep / 2, (end + far) / 2) ?? 96;
   // The higher shelf hangs on the lower one's rods, as one two-shelf unit.
   const hang = (n: number, at: number) => thing('Hanging shelf', corner, (end + far) / 2, 270, { id: `kitchen-hanging-shelf-${n}`, optionId: hung, size: { w: far - end, d: deep, h: roof - at }, custom: true, ...(n === 3 ? { on: 'kitchen-hanging-shelf-2' } : {}) });
   // A coffee station where the pantry was: a floor cabinet with a counter, and wall cabinets from wall to wall over it and the fridge. The one over the fridge starts higher, over it.
-  const under = RANGE + 15, over = RANGE - 15, coffee = { x: 272.75, y: 238, w: 26.5 }, nook = { y: coffee.y + coffee.w / 2 - 12, w: 24 };
+  const under = RANGE + 15, over = RANGE - 15, coffee = { x: 280, y: 231.25, w: 26.5 }, nook = { y: coffee.y + coffee.w / 2 - 12, w: 24 };
   // On the family room side shallow cabinets fill the space under the counter past the half wall: 30 in. wall cabinets, 12 in. deep, on a toe kick. The counter runs over the half wall, and a short piece covers its end.
   // The coffee station is a stock floor cabinet set out from the wall, so its counter comes out as far as the fridge. It stands beside the fridge, with a gap at the other end.
   // The family room side has a 30 and a 27 in. cabinet, with a gap at the end of the wall.
-  const outer = 264.875, long = 58.75, side = { y: outer - (long - 57) / 2, w: 57 };
+  const outer = 257.5, long = 57.5, side = { y: outer - (long - 57) / 2, w: 57 };
   const added: Thing[] = [
     thing('Range hood', RANGE, wall, 0, { id: 'kitchen-hood', optionId: S('Range hood', 'Brushed stainless hood under a cabinet'), size: { w: 30, d: 20, h: HOOD_HIGH }, custom: true, elev: HOOD }),
     thing('Cabinets', corner + HALF_WALL, side.y, 270, { id: 'family-side-cabinets', name: 'Cabinets on the family room side', optionId: base, topId: top, through: true, size: { w: side.w, d: OVERHANG, h: COUNTER }, custom: true, boxes: [30, 27], deep: UPPER_DEEP }),
     thing(RAISED_BAR, corner, outer, 270, { id: 'counter-over-half-wall', name: 'Counter over the half wall', size: { w: long, d: HALF_WALL, h: 1.5 }, custom: true, elev: COUNTER - 1.5, topId: top }),
-    thing(RAISED_BAR, 380.5, 288.75, 0, { id: 'counter-over-wall', name: 'Counter over the end of the half wall', size: { w: 24, d: 5.5, h: 1.5 }, custom: true, elev: 34.5, topId: top }),
+    thing(RAISED_BAR, BAR_END + 12, 282, 0, { id: 'counter-over-wall', name: 'Counter over the end of the half wall', size: { w: 24, d: HALF_WALL, h: 1.5 }, custom: true, elev: 34.5, topId: top }),
     board('kitchen-shelf-1', (under + corner) / 2, wall, 0, corner - under, low, UPPER_DEEP),
     thing('Cupboards', (from + corner) / 2, wall, 0, { id: 'corner-cabinet', name: 'Cupboard in the corner', optionId: S('Cupboards', 'Honey veneer slab cupboards, no handles'), size: { w: corner - from, d: UPPER_DEEP, h: UPPER_TOP - UPPER_LOW }, custom: true, elev: UPPER_LOW }),
     board('kitchen-shelf-3', (over + corner) / 2, wall, 0, corner - over, high, UPPER_DEEP),
@@ -83,16 +83,16 @@ function kitchenLook(): Combo {
     thing('Cupboards', coffee.x, nook.y, 270, { id: 'coffee-cabinet', name: 'Cupboard over the coffee station', optionId: S('Cupboards', 'Honey veneer slab cupboards, no handles'), size: { w: nook.w, d: UPPER_DEEP, h: UPPER_TOP - UPPER_LOW }, custom: true, elev: UPPER_LOW }),
     // Over the middle of the fridge, as wide as it is.
     thing('Cupboards', coffee.x, FRIDGE_Y, 270, { id: 'fridge-cabinet', name: 'Cupboard over the fridge', optionId: S('Cupboards', 'Honey veneer slab cupboards, no handles'), size: { w: 33, d: UPPER_DEEP, h: UPPER_TOP - OVER_FRIDGE }, custom: true, elev: OVER_FRIDGE }),
-    thing('Ceiling light', 319, 226, 0, { id: 'kitchen-pendant', optionId: S('Ceiling light', 'Globe pendant') }),
+    thing('Ceiling light', 326.5, 219.25, 0, { id: 'kitchen-pendant', optionId: S('Ceiling light', 'Globe pendant') }),
     // Tile fills the wall from the counter up to the line along the bottom of the wall cabinets, and carries on at that height around the corner. Behind the range it goes up to the hood.
     splash(1, (under + corner) / 2, wall, 0, corner - under, low),
-    splash(4, (323.25 + under) / 2, wall, 0, under - 323.25, HOOD),
+    splash(4, (331 + under) / 2, wall, 0, under - 331, HOOD),
     splash(2, corner, (wall + end) / 2, 90, end - wall, low),
     splash(3, coffee.x, coffee.y, 270, coffee.w, UPPER_LOW),
     // The counter along the hall wall has a lip where it meets the wall. The cabinets on the sink side run on over the half wall, so the lip there is a piece of its own, as far as the wall goes.
     thing(RAISED_BAR, corner, (wall + end) / 2, 90, { id: 'kitchen-side-lip', name: 'Counter lip', size: { w: end - wall, d: 0.75, h: 3.5 }, custom: true, elev: COUNTER, topId: top }),
     // The end of the half wall beside the dishwasher, under the counter, is faced in the cabinets' veneer.
-    thing(WALL_AREA, BAR_END, 291.5, 90, { id: KITCHEN_MARK, name: 'Veneer end panel', optionId: base, size: { w: HALF_WALL, d: 0.25, h: 34.5 }, custom: true, elev: 0 }),
+    thing(WALL_AREA, BAR_END, 284.125, 90, { id: KITCHEN_MARK, name: 'Veneer end panel', optionId: base, size: { w: HALF_WALL, d: 0.25, h: 34.5 }, custom: true, elev: 0 }),
   ];
   return {
     id: 'new-kitchen', roomId: 'kitchen', name: 'New kitchen', savedAt: '2026-12-08T12:00:00.000Z', extras: [], things: [...kept, ...added], walls: { bar: 34.5, 'bar-end': 34.5 },
@@ -102,15 +102,15 @@ function kitchenLook(): Combo {
 /** Where the wall cabinets start, 18 in. over the counter as usual, and where they stop: the height of the hall ceiling, which makes them the usual 30 in. tall. */
 const UPPER_LOW = 54, UPPER_TOP = 84, UPPER_DEEP = 12, BOARD = 1.25, COUNTER = 36;
 /** From the wall behind the pantry to the end of the furnace closet wall beside it. */
-const PANTRY_DEEP = 301.5 - 272.75;
+const PANTRY_DEEP = 308.75 - 280;
 /** The half wall under the old bar, and how far the counter reaches past its family room side. The cabinets there fill only that. */
-const HALF_WALL = 5.5, OVERHANG = 13;
+const HALF_WALL = 4.25, OVERHANG = 13;
 /** The bottom of the hood, 30 in. over the gas burners, and how tall it is. The bottom of the cabinet over the fridge, a stock 15 in. tall, 2 in. over the 67 in. fridge. */
 const HOOD = 36 + 30, HOOD_HIGH = 6, OVER_FRIDGE = 69;
 /** The middle of the range, against the blind corner cabinet, and the corner it runs to. The middle of the fridge. */
-const CORNER = 392.5, RANGE = CORNER - 36 - 15, FRIDGE_Y = 268;
+const CORNER = 400.5, RANGE = CORNER - 36 - 15, FRIDGE_Y = 261.25;
 /** The kitchen end of the half wall beside the dishwasher. */
-const BAR_END = 368.5;
+const BAR_END = 376.375;
 /** Only the latest plan for the kitchen has this, the veneer on the end of the half wall, with every cabinet and appliance a real size and no fillers. */
 export const KITCHEN_MARK = 'kitchen-veneer-end';
 

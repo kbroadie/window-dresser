@@ -143,7 +143,7 @@ describe('saving and sharing', () => {
       // Their hood stays, so the microwave doesn't go on top of it.
       expect([get('hood')!.optionId, get('microwave')]).toEqual(['my-hood', undefined]);
       expect([get('upper-3'), get('upper-corner'), get('hall-mirror')]).toEqual([undefined, undefined, undefined]);
-      expect(get('my-sofa')!.y).toBe(184.75);
+      expect(get('my-sofa')!.y).toBe(178);
       expect(p.openings.find((o) => o.id === 'high-6')).toMatchObject({ wall: 'front-block', optionId: 'my-window' });
       expect(Object.keys(p.rooms.find((r) => r.id === 'living')!.cover)).toEqual(['front-stucco-', 'front-', 'front-block-']);
     });
@@ -167,7 +167,7 @@ describe('saving and sharing', () => {
       old.walls.push(extra);
       const p = raw(old);
       expect(get('hall-tub', p)).toEqual({ ...get('hall-tub', now), optionId: 'my-tub' });
-      expect(get('my-shelf', p)!.y).toBe(76.25);
+      expect(get('my-shelf', p)!.y).toBe(72);
       expect(get('hall-skylight', p)).toBeTruthy();
       expect(p.walls).toEqual([...now.walls, extra]);
       expect(p.rooms.find((r) => r.id === 'living')!.cover).toEqual({ 'front-': { optionId: 'my-paint' } });

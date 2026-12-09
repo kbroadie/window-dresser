@@ -272,7 +272,7 @@ const OUTER = new Set(['back', 'end', 'patio-side', 'front-stucco', 'front', 'fr
 function frameSlab(h: House): Member[] {
   const out: Member[] = [];
   const slab = (x0: number, x1: number, y0: number, y1: number) => out.push({ kind: 'slab', a: [x0, (y0 + y1) / 2, -SLAB], b: [x1, (y0 + y1) / 2, -SLAB], s: [y1 - y0, SLAB] });
-  slab(0, 554, 0, 358.25); slab(554, 698, 27.25, 358.25); slab(698, 938.75, 27.25, 357);
+  slab(0, 566, 0, 352); slab(566, 712.375, 30.25, 352); slab(712.375, 949.5, 30.25, 350.75);
   for (const w of h.walls) {
     if (!OUTER.has(w.id)) continue;
     const flat = isFlat(w), line = wallLine(w), [lo, hi] = span(w), half = FOOTING.w / 2;

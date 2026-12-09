@@ -16,7 +16,7 @@ const sideOf = (f: Face) => (isFlat(f.wall) ? (f.side === '+' ? 'south' : 'north
 /** To the nearest sixteenth of an inch, as a laser reads it: 168 1/4". */
 const fine = (n: number) => {
   const sixteenths = Math.round(Math.abs(n) * 16), whole = Math.floor(sixteenths / 16), part = sixteenths % 16, g = part ? [8, 4, 2, 1].find((d) => part % d === 0)! : 1;
-  return `${n < 0 ? '-' : ''}${whole}${part ? ` ${part / g}/${16 / g}` : ''}"`;
+  return `${n < 0 ? '-' : ''}${whole || !part ? whole : ''}${part ? `${whole ? ' ' : ''}${part / g}/${16 / g}` : ''}"`;
 };
 const feet = (n: number) => `${Math.floor(Math.round(n * 16) / 192)}' ${fine(n - Math.floor(Math.round(n * 16) / 192) * 12)}`;
 

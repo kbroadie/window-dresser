@@ -40,7 +40,7 @@ describe('framing', () => {
     for (const { x, span } of joistSpans(h)) {
       const b = bearings(h, x);
       expect(b[0][0], `joist at ${x}`).toBeLessThanOrEqual(5.5);
-      expect(b[b.length - 1][1], `joist at ${x}`).toBeGreaterThanOrEqual(351);
+      expect(b[b.length - 1][1], `joist at ${x}`).toBeGreaterThanOrEqual(344.75);
       expect(span, `joist at ${x}`).toBeLessThanOrEqual(192);
     }
   });

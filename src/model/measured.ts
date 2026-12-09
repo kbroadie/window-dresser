@@ -50,7 +50,9 @@ export function ends(h: House, m: FieldMeasure): [[number, number], [number, num
   if (m.kind === 'height') return [[m.x, m.y], [m.x, m.y]];
   const all = faces(h), a = all.find((f) => f.room === m.a.room && f.id === m.a.face), b = all.find((f) => f.room === m.b.room && f.id === m.b.face);
   if (!a || !b) return undefined;
-  return isFlat(a.wall) ? [[m.along, a.at], [m.along, b.at]] : [[a.at, m.along], [b.at, m.along]];
+  // Taken on an older plan, where the walls were drawn somewhere else, it is drawn where the laser would go now.
+  const [a0, a1] = spanOfFace(a), [b0, b1] = spanOfFace(b), along = m.along > Math.max(a0, b0) && m.along < Math.min(a1, b1) ? m.along : lineOfSight(h, a, b) ?? m.along;
+  return isFlat(a.wall) ? [[along, a.at], [along, b.at]] : [[a.at, along], [b.at, along]];
 }
 
 /** What the plan says now, for a measure taken earlier. Undefined when a wall it was taken from is gone. */

@@ -6,8 +6,10 @@ import fourth from '../data/house-4.json';
 import fifth from '../data/house-5.json';
 import sixth from '../data/house-6.json';
 import seventh from '../data/house-7.json';
+import eighth from '../data/house-8.json';
 import { rotFrom } from '../model/place';
 import { faces, isFlat, wallSpan } from '../model/structure';
+import { remap } from '../model/remap';
 import { roomOf } from '../model/things';
 import type { Combo, House, Opening, Room, Thing, Wall } from '../model/types';
 import { asJson, diff, patch, same } from './change';
@@ -18,7 +20,7 @@ import { asJson, diff, patch, same } from './change';
  */
 
 /** The starting house as it was. */
-export const houseAt = (plan: number): House => (plan >= PLAN ? defaultHouse() : (structuredClone([first, second, third, fourth, fifth, sixth, seventh][plan - 1] ?? first) as unknown as House));
+export const houseAt = (plan: number): House => (plan >= PLAN ? defaultHouse() : (structuredClone([first, second, third, fourth, fifth, sixth, seventh, eighth][plan - 1] ?? first) as unknown as House));
 /** Which measurements something saved started from. The first ones weren't marked. */
 export const planOf = (plan: unknown) => (typeof plan === 'number' ? plan : 1);
 
@@ -52,9 +54,13 @@ const anyWall = (h: House, was: House) =>
 
 function thingsIn(list: Thing[], then: House, now: House, room?: string): Thing[] {
   const was = now.things.some((t) => t.id === 'primary-cabinet') ? { ...then, things: then.things.flatMap((t) => (!t.optionId ? [t] : list.some((x) => x.id === t.id && x.optionId) ? [] : [{ ...t, optionId: null }])) } : then;
-  const before = faces(was), after = faces(now);
-  /** Whatever had its back to a wall still does. */
+  const before = faces(was), after = faces(now), moved = remap(was, now);
+  /** Whatever had its back to a wall still does, and everything keeps its place between the walls around it. */
   const follow = (t: Thing): Thing => {
+    const f = against(t), x = moved.x(t.x, t.y), y = moved.y(t.y, t.x);
+    return { ...t, x: f.x !== t.x ? f.x : x, y: f.y !== t.y ? f.y : y };
+  };
+  const against = (t: Thing): Thing => {
     const touches = (f: (typeof before)[number], by: number) => {
       const flat = isFlat(f.wall), c = flat ? t.x : t.y;
       return rotFrom(f) === t.rot && Math.abs((flat ? t.y : t.x) - f.at) < by && f.strips.some((s) => c >= s.c0 - 1 && c <= s.c1 + 1);
@@ -70,7 +76,10 @@ function thingsIn(list: Thing[], then: House, now: House, room?: string): Thing[
     const n = patch(asJson(b), d) as unknown as Thing;
     // A product stays the kind of thing it was picked for.
     if (t.optionId && t.category !== n.category) return [follow(t)];
-    return ['x', 'y', 'rot'].some((k) => k in d) ? [follow(n)] : [n];
+    // Moved from where the house had it: it moves as far from where the house has it now.
+    if ('x' in d) n.x = b.x + t.x - a.x;
+    if ('y' in d) n.y = b.y + t.y - a.y;
+    return ['x', 'y', 'rot'].some((k) => k in d) ? [against(n)] : [n];
   });
   const has = (id?: string) => kept.some((t) => t.id === id);
   // Someone who took out the cabinets doesn't want another one.
@@ -84,6 +93,17 @@ export function carry(h: House, combos: Combo[] = [], from = 1): { house: House;
   if (from >= PICKED) return step(h, combos, from, PLAN);
   const then = step(h, combos, from, PICKED);
   return step(then.house, then.combos, PICKED, PLAN);
+}
+
+/** Doors and windows found since, in the order the house has them. */
+function added(mine: Opening[], was: House, now: House): Opening[] {
+  const out = [...mine];
+  now.openings.forEach((o, i) => {
+    if (UNDER[o.id] || [...was.openings, ...out].some((x) => x.id === o.id) || !out.length) return;
+    const after = i ? out.findIndex((x) => x.id === now.openings[i - 1].id) : -1;
+    out.splice(after < 0 ? (i ? out.length : 0) : after + 1, 0, o);
+  });
+  return out;
 }
 
 /** Adds new windows where the one they were part of is still the size it was, in the order the house has them. */
@@ -111,9 +131,9 @@ function step(h: House, combos: Combo[], from: number, to: number): { house: Hou
     return { house: { ...h, walls, openings: openingsIn(walls, h.openings), rooms: h.rooms.map((r) => ({ ...r, cover: coverIn(r.cover) })) }, combos: combos.map((c) => ({ ...c, cover: coverIn(c.cover) })) };
   }
   const merge = <T extends { id: string }>(list: T[], a: T[], b: T[]) => list.map((x) => { const p = a.find((q) => q.id === x.id), q = b.find((y) => y.id === x.id); return p && q ? (patch(asJson(q), diff(asJson(p), asJson(x))) as unknown as T) : x; });
-  const openings = cut(merge(h.openings, was.openings, now.openings), was, now), rooms = merge(h.rooms, from === PICKED ? was.rooms.map((r) => (r.id === BATH ? { ...r, cover: {}, extras: [] } : r)) : was.rooms, now.rooms), things = thingsIn(h.things, was, now);
+  const openings = added(cut(merge(h.openings, was.openings, now.openings), was, now), was, now), rooms = merge(h.rooms, from === PICKED ? was.rooms.map((r) => (r.id === BATH ? { ...r, cover: {}, extras: [] } : r)) : was.rooms, now.rooms), things = thingsIn(h.things, was, now);
   const others = (cover: (c: Room['cover']) => Room['cover']) => combos.map((c) => ({ ...c, cover: cover(c.cover), things: thingsIn(c.things, was, now, c.roomId) }));
-  if (!split) return { house: { walls: merge(h.walls, was.walls, now.walls), low: h.low, roof: h.roof, openings, rooms, things }, combos: others((c) => c) };
+  if (!split) return { house: { walls: merge(h.walls, was.walls, now.walls), low: merge(h.low, was.low, now.low), roof: same(h.roof, was.roof) ? now.roof : h.roof, openings, rooms, things }, combos: others((c) => c) };
   return {
     house: {
       walls: now.walls, low: now.low, roof: now.roof, openings: openingsIn(now.walls, openings),

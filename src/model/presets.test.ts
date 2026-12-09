@@ -47,7 +47,8 @@ describe('whole-house presets', () => {
     for (const t of project.things) if (styled.includes(t.category)) expect(t.optionId, t.id).toBeTruthy();
     for (const o of project.openings) if (look.doors[o.id] && (o.kind === 'door' || o.kind === 'closet')) expect(o.optionId, o.id).toBeTruthy();
     expect(project.openings.find((o) => o.id === 'front-door')!.optionId).toBe(p.openings.find((o) => o.id === 'front-door')!.optionId);
-    expect(fitIssues(project, project.things, lookup)).toEqual([]);
+    // The hall bath is 58.5 in. across by laser, too little for 15 in. on both sides of its toilet beside the vanity.
+    expect(fitIssues(project, project.things, lookup).map((i) => i.id)).toEqual(['hall-toilet']);
     // Every piece stands in a room of the house.
     for (const t of project.things.filter(isFurnishing)) expect(roomAt(project.rooms.filter((r) => !r.sky), t.x, t.y), t.id).toBeDefined();
     expect(project.things.filter((t) => t.category === 'Bookcase')).toHaveLength(4);
