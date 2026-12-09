@@ -28,6 +28,10 @@ const PATHS = {
   lock: 'M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3',
   settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.500v5M9 14.500v5',
   check: 'M5 12.500l4.500 4.500L19 7',
+  // Paper to print the drawings on: a Letter page standing up, a 17 x 11 in. sheet with its title block, and a big ARCH D sheet with a plan on it.
+  letter: 'M6 3h8.500l3.500 3.500V21H6zM14.500 3v3.500H18M9 10h6v7H9M12 10v3',
+  tabloid: 'M3 6.500h18v11H3zM16 6.500v11',
+  archD: 'M1.500 4h21v16h-21zM17.500 4v16M4.500 7.500h10v9h-10zM9.500 7.500v4.500h5',
   swap: 'M3.500 8h15M14.500 4l4 4-4 4M20.500 16h-15M9.500 12l-4 4 4 4',
   flip: 'M12 3v18M8.500 7v10L3 17zM15.500 7v10l5.500 0z',
   unlock: 'M6 11h12v9H6zM8.500 11V7.500a3.500 3.500 0 0 1 6.700-1.400',

@@ -287,14 +287,17 @@ input.hue { accent-color: var(--ink); background: linear-gradient(90deg, hsl(0, 
 .docs-list li strong { font: 700 13px var(--display); font-variant-numeric: tabular-nums; } .docs-list li span { font-size: 13px; }
 .docs-view { overflow: auto; padding: 24px; display: grid; place-items: start center; }
 .docs-view .sheet { width: 100%; max-width: 1632px; height: auto; box-shadow: 0 6px 30px hsla(168, 40%, 8%, 0.35); background: hsl(0, 0%, 100%); }
+.docs-view .sheet.portrait { max-width: 816px; }
+.docs-paper { display: flex; gap: 4px; } .docs-paper .icon-btn { width: 44px; min-height: 40px; }
 .docs-print { display: none; }
 @media (max-width: 760px) { .docs { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); } .docs-list { padding-top: 64px; max-height: 40vh; border-right: 0; border-bottom: 1px solid var(--line); } }
 @media print {
-  @page { size: 17in 11in; margin: 0; }
+  /* The page size comes from the paper chosen in the drawings, and each sheet is drawn that size. */
   body * { visibility: hidden; }
+  .docs-list, .docs-view { display: none; }
   .docs-print, .docs-print * { visibility: visible; }
   .docs-print { display: block; position: absolute; inset: 0 auto auto 0; }
-  .docs-print .sheet { display: block; width: 17in; height: 11in; break-after: page; }
+  .docs-print .sheet { display: block; break-after: page; } .docs-print .sheet:last-child { break-after: auto; }
   .app { height: auto; overflow: visible; }
 }
 .buy > .rail { padding-top: 60px; }

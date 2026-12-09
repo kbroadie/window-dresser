@@ -248,7 +248,13 @@ Floors are laid the way they would be: up to the face of each wall, and through 
 - **Wall framing** (S-201 and after), each numbered wall with every piece in it
 - **Schedules** of finishes with their areas, doors and windows, furniture, and lighting and electrical. Prices are left out.
 
-**Print or save as PDF** prints every sheet, one to a page. Choose Save as PDF in the print window, and a 17 x 11 in. (tabloid or ledger) page. **This sheet as SVG** downloads the one you are looking at, to open in a drawing program.
+Above the list, three buttons pick the paper. The print window starts on that size, and what you see is what prints:
+
+- **Letter, 8.5 x 11 in.**: the floor plan alone on one page, turned to suit the house. Each room shows its name, size and area, with the overall dimensions, but no border, title block or door and window tags.
+- **17 x 11 in.** (tabloid or ledger): every sheet, as described above.
+- **ARCH D, 24 x 36 in.**: every sheet twice the size, with the border, a wider margin on the left for binding, the title block, tags, notes, dimensions and areas. Every scale doubles, so plans are 1/4 in. = 1 ft. and elevations up to 1/2 in. = 1 ft.
+
+**Print or save as PDF** prints them, one to a page; choose Save as PDF in the print window to keep a file. **This sheet as SVG** downloads the one you are looking at, to open in a drawing program.
 
 ## Presets
 

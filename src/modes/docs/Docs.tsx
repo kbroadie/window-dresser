@@ -1,5 +1,5 @@
-import { useMemo, useRef, useState, type ReactNode } from 'react';
-import { download, Icon } from '../../components/ui';
+import { Fragment, useMemo, useRef, useState, type ReactNode } from 'react';
+import { download, Icon, IconButton, type IconName } from '../../components/ui';
 import { NORTH } from '../../data/house';
 import { coverOf, openingCategory, openingRooms } from '../../model/apply';
 import { makeLookup } from '../../model/budget';
@@ -14,7 +14,9 @@ import { useStore } from '../../store';
 
 /**
  * Interior design drawings, the way a designer hands them over: plans, schedules and an elevation of every wall,
- * on 17 x 11 in. sheets. One unit is a 96th of an inch of paper, so at 1/8 in. = 1 ft. an inch of house is one unit.
+ * laid out on 17 x 11 in. sheets. One unit is a 96th of an inch of paper, so at 1/8 in. = 1 ft. an inch of house is one unit.
+ * On ARCH D (36 x 24 in.) the same drawings go up twice the size, so every scale doubles, and on Letter the floor plan
+ * prints alone, without the title block or the tags.
  */
 
 const W = 1632, H = 1056, M = 40, BLOCK = 250, AREA = { x0: M + 8, y0: M + 8, x1: W - M - BLOCK - 16, y1: H - M - 8 };
@@ -23,7 +25,10 @@ const ELECTRIC = new Set(['switch', 'outlet']), CEILING = (t: Thing) => mountOf(
 const sqFt = (sqIn: number) => `${Math.round(sqIn / 144).toLocaleString()} sq ft`;
 
 interface Ctx { p: Project; lookup: Lookup; tags: Map<string, string>; codes: Codes }
-interface Sheet { id: string; title: string; scale: string; body: (c: Ctx) => ReactNode }
+/** Scale in inches of paper to a foot of house on a 17 x 11 in. sheet, or null for none; fit when shrunk to fit. */
+interface Sheet { id: string; title: string; scale: number | null; fit?: boolean; body: (c: Ctx) => ReactNode }
+const FRACTIONS: Record<string, string> = { '0.125': '1/8', '0.1875': '3/16', '0.25': '1/4', '0.375': '3/8', '0.5': '1/2', '0.75': '3/4', '1': '1' };
+const scaleText = (s: Sheet, k: number) => (s.scale === null ? 'None' : `${FRACTIONS[String(s.scale * k)] ?? (s.scale * k).toFixed(2)} in. = 1 ft.${s.fit ? ' (fit to sheet)' : ''}`);
 
 /* ---------- Finish codes ---------- */
 
@@ -71,13 +76,13 @@ function bounds(p: Project) {
 }
 
 /** A dimension: a line with slashes at the ends and the length over it. */
-function Dim({ a, b, at, flat, from, per = 1 }: { a: number; b: number; at: number; flat: boolean; /** Where the extension lines start. */ from?: number; /** Drawing units to an inch. */ per?: number }) {
-  const P = (u: number, v: number): [number, number] => (flat ? [u, v] : [v, u]), mid = P((a + b) / 2, at - 4), [x1, y1] = P(a, at), [x2, y2] = P(b, at);
+function Dim({ a, b, at, flat, from, per = 1, ts = 1 }: { a: number; b: number; at: number; flat: boolean; /** Where the extension lines start. */ from?: number; /** Drawing units to an inch. */ per?: number; /** How much bigger to write the size. */ ts?: number }) {
+  const P = (u: number, v: number): [number, number] => (flat ? [u, v] : [v, u]), mid = P((a + b) / 2, at - 4 * ts), [x1, y1] = P(a, at), [x2, y2] = P(b, at);
   return (
     <g stroke={INK} strokeWidth={0.6} fill="none">
       <line x1={x1} y1={y1} x2={x2} y2={y2} />
       {[a, b].map((u) => { const [x, y] = P(u, at), [ex, ey] = P(u, from ?? at); return <g key={u}><line x1={ex} y1={ey} x2={x} y2={y} stroke={THIN} strokeWidth={0.4} /><line x1={x - 3} y1={y + 3} x2={x + 3} y2={y - 3} strokeWidth={1.2} /></g>; })}
-      <text x={mid[0]} y={mid[1]} fontSize={9} textAnchor="middle" fill={INK} stroke="none" transform={flat ? undefined : `rotate(-90 ${mid[0]} ${mid[1]})`}>{formatIn(Math.abs(b - a) / per)}</text>
+      <text x={mid[0]} y={mid[1]} fontSize={9 * ts} textAnchor="middle" fill={INK} stroke="none" transform={flat ? undefined : `rotate(-90 ${mid[0]} ${mid[1]})`}>{formatIn(Math.abs(b - a) / per)}</text>
     </g>
   );
 }
@@ -110,10 +115,14 @@ function OpeningPlan({ o, p, tag }: { o: Opening; p: Project; tag?: string }) {
   return <g>{parts}</g>;
 }
 
-/** The house in plan, with the walls poched and the doors swinging. What goes on top differs by sheet. */
-function PlanBase({ p, tags, fill, children, label }: { p: Project; tags?: Map<string, string>; fill?: (r: Room) => string; children?: ReactNode; label?: (r: Room) => ReactNode[] }) {
-  const b = bounds(p), k = Math.min(1, (AREA.x1 - AREA.x0 - 120) / (b.x1 - b.x0), (AREA.y1 - AREA.y0 - 120) / (b.y1 - b.y0));
-  const ox = (AREA.x0 + AREA.x1) / 2 - ((b.x0 + b.x1) / 2) * k, oy = (AREA.y0 + AREA.y1) / 2 - ((b.y0 + b.y1) / 2) * k;
+/**
+ * The house in plan, with the walls poched and the doors swinging. What goes on top differs by sheet.
+ * At most 1/8 in. = 1 ft., smaller if it must to fit the area; `text` keeps the writing that size on paper however small the house is drawn.
+ */
+function PlanBase({ p, tags, fill, children, label, area = AREA, text = false }: { p: Project; tags?: Map<string, string>; fill?: (r: Room) => string; children?: ReactNode; label?: (r: Room) => ReactNode[]; area?: typeof AREA; text?: boolean }) {
+  const b = bounds(p), fits = (ts: number) => Math.min(1, (area.x1 - area.x0 - 120 * ts) / (b.x1 - b.x0), (area.y1 - area.y0 - 120 * ts) / (b.y1 - b.y0));
+  const k = text ? fits(1 / fits(1)) : fits(1), ts = text ? 1 / k : 1;
+  const ox = (area.x0 + area.x1) / 2 - ((b.x0 + b.x1) / 2) * k, oy = (area.y0 + area.y1) / 2 - ((b.y0 + b.y1) / 2) * k;
   return (
     <g transform={`translate(${ox} ${oy}) scale(${k})`} fontFamily="Helvetica, Arial, sans-serif">
       {p.rooms.filter((r) => r.shape.length).map((r) => <polygon key={r.id} points={r.shape.map((q) => q.join(',')).join(' ')} fill={fill?.(r) ?? 'none'} stroke="none" />)}
@@ -122,11 +131,11 @@ function PlanBase({ p, tags, fill, children, label }: { p: Project; tags?: Map<s
       {children}
       {p.rooms.filter((r) => r.shape.length && r.id !== OUTSIDE).map((r) => {
         const [x, y] = middleOf(p, r), lines = label?.(r) ?? [];
-        return <g key={r.id} textAnchor="middle"><text x={x} y={y - 4} fontSize={11} fontWeight={700} fill={INK}>{r.name.toUpperCase()}</text>{lines.map((l, i) => <text key={i} x={x} y={y + 9 + i * 10} fontSize={8.5} fill={INK}>{l}</text>)}</g>;
+        return <g key={r.id} textAnchor="middle"><text x={x} y={y - 4 * ts} fontSize={11 * ts} fontWeight={700} fill={INK}>{r.name.toUpperCase()}</text>{lines.map((l, i) => <text key={i} x={x} y={y + (9 + i * 10) * ts} fontSize={8.5 * ts} fill={INK}>{l}</text>)}</g>;
       })}
-      <Dim a={b.x0} b={b.x1} at={b.y0 - 34} flat from={b.y0 - 4} />
-      <Dim a={b.y0} b={b.y1} at={b.x0 - 34} flat={false} from={b.x0 - 4} />
-      <g transform={`translate(${b.x0 - 10} ${b.y1 + 36}) rotate(${NORTH})`}><circle r={14} fill="none" stroke={INK} strokeWidth={0.8} /><path d="M 0 -12 L 6 8 L 0 3 L -6 8 Z" fill={INK} /><text y={-17} fontSize={10} fontWeight={700} textAnchor="middle" transform={`rotate(${-NORTH} 0 -21)`}>N</text></g>
+      <Dim a={b.x0} b={b.x1} at={b.y0 - 34 * ts} flat from={b.y0 - 4} ts={ts} />
+      <Dim a={b.y0} b={b.y1} at={b.x0 - 34 * ts} flat={false} from={b.x0 - 4} ts={ts} />
+      <g transform={`translate(${b.x0 - 10 * ts} ${b.y1 + 36 * ts}) rotate(${NORTH}) scale(${ts})`}><circle r={14} fill="none" stroke={INK} strokeWidth={0.8} /><path d="M 0 -12 L 6 8 L 0 3 L -6 8 Z" fill={INK} /><text y={-17} fontSize={10} fontWeight={700} textAnchor="middle" transform={`rotate(${-NORTH} 0 -21)`}>N</text></g>
     </g>
   );
 }
@@ -242,9 +251,8 @@ function elevationSheets(p: Project): Sheet[] {
     const fits = (k: number) => { let x = 0, y = 0, row = 0; for (const e of els) { const w = Math.max(e.len * k, 170) + gap; if (x + w > width && x) { y += row + gap + 30; x = 0; row = 0; } x += w; row = Math.max(row, e.high * k); } return y + row + 60 <= AREA.y1 - AREA.y0; };
     let k = 2;
     while (k > 0.5 && !fits(k)) k -= 0.1;
-    const scale = k >= 2 ? '1/4 in. = 1 ft.' : `${(k / 2 * 0.25).toFixed(2)} in. = 1 ft. (fit to sheet)`;
     out.push({
-      id: `A-${n++}`, title: `${room.name} elevations`, scale,
+      id: `A-${n++}`, title: `${room.name} elevations`, scale: k >= 2 ? 0.25 : (k / 2) * 0.25, fit: k < 2,
       body: (c) => {
         let x = 0, y = 0, row = 0;
         const placed = els.map((e) => { const w = Math.max(e.len * k, 170) + gap; if (x + w > width && x) { y += row + gap + 30; x = 0; row = 0; } const at = { e, x: left + x, y: AREA.y0 + 20 + y }; x += w; row = Math.max(row, e.high * k); return at; });
@@ -314,7 +322,7 @@ function wallName(p: Project, w: Wall) {
 function structureSheets(p: Project, lookup: Lookup): Sheet[] {
   const all = frame(p, skylights(p, lookup));
   const walls = p.walls.filter((w) => all.some((m) => m.wall === w.id)), number = new Map(walls.map((w, i) => [w.id, `${i + 1}`]));
-  const scale = '1/8 in. = 1 ft.';
+  const scale = 0.125;
   const draw = (list: Member[], stroke = INK, dash?: string, fill?: (m: Member) => string) => list.map((m, i) => <polygon key={i} points={pts(footOf(m))} fill={fill ? fill(m) : fillOf(m)} stroke={stroke} strokeWidth={0.4} strokeDasharray={dash} />);
   const label = (m: Member, k = 0) => { const [x, y] = [(m.a[0] + m.b[0]) / 2, (m.a[1] + m.b[1]) / 2], along = Math.abs(m.b[0] - m.a[0]) > Math.abs(m.b[1] - m.a[1]); return <text key={`${k}-${x}-${y}`} x={x} y={y} dy={along ? -m.s[0] / 2 - 3 : 3} fontSize={7} textAnchor="middle" fill={TAG} transform={along ? undefined : `rotate(-90 ${x} ${y})`}>{m.label}</text>; };
   const of = (...kinds: Member['kind'][]) => all.filter((m) => kinds.includes(m.kind));
@@ -397,7 +405,7 @@ function structureSheets(p: Project, lookup: Lookup): Sheet[] {
     x += wv; row = Math.max(row, hv);
   }
   pagesOf.forEach((page, i) => sheets.push({
-    id: `S-${201 + i}`, title: pagesOf.length > 1 ? `Wall framing, ${i + 1} of ${pagesOf.length}` : 'Wall framing', scale: '3/16 in. = 1 ft.',
+    id: `S-${201 + i}`, title: pagesOf.length > 1 ? `Wall framing, ${i + 1} of ${pagesOf.length}` : 'Wall framing', scale: 0.1875,
     body: () => {
       let yy = AREA.y0 + 20;
       return <>{page.map((r, j) => {
@@ -434,13 +442,13 @@ function sheetsFor(p: Project, lookup: Lookup): Sheet[] {
     body: (c: Ctx) => { const half = Math.ceil(page.length / 2), w = cols.reduce((s, q) => s + q.w, 0); return <>{[page.slice(0, half), page.slice(half)].map((part, j) => part.length ? <Table key={j} x={AREA.x0 + j * (w + 30)} y={AREA.y0 + 30} title={j ? `${title}, continued` : title} cols={cols} rows={part.map((r) => tagged(c, r))} /> : null)}</>; },
   }));
   const list: Sheet[] = [
-    { id: 'A-101', title: 'Floor plan', scale: '1/8 in. = 1 ft.', body: (c) => <PlanBase p={c.p} tags={c.tags} label={(r) => { const z = roomSize(c.p, r); return [z.text, sqFt(z.area)]; }} /> },
-    { id: 'A-102', title: 'Furniture and fixture plan', scale: '1/8 in. = 1 ft.', body: (c) => <PlanBase p={c.p} label={() => []}>{floorThings.map((t) => <ThingPlan key={t.id} t={t} lookup={c.lookup} tag={c.tags.get(t.id)} />)}</PlanBase> },
-    { id: 'A-103', title: 'Finish plan', scale: '1/8 in. = 1 ft.', body: (c) => (
+    { id: 'A-101', title: 'Floor plan', scale: 0.125, body: (c) => <PlanBase p={c.p} tags={c.tags} label={(r) => { const z = roomSize(c.p, r); return [z.text, sqFt(z.area)]; }} /> },
+    { id: 'A-102', title: 'Furniture and fixture plan', scale: 0.125, body: (c) => <PlanBase p={c.p} label={() => []}>{floorThings.map((t) => <ThingPlan key={t.id} t={t} lookup={c.lookup} tag={c.tags.get(t.id)} />)}</PlanBase> },
+    { id: 'A-103', title: 'Finish plan', scale: 0.125, body: (c) => (
       <PlanBase p={c.p} fill={(r) => { const o = c.lookup(r.cover.floor?.optionId); return o ? o.swatch.replace(/hsl\(([^)]+)\)/, (_, v: string) => `hsla(${v}, 0.35)`) : 'hsl(0, 0%, 97%)'; }}
         label={(r) => [`Floor ${codeOf(c.codes, 'F', r.cover.floor?.optionId, r.now.replace('-', ' ')) ?? ''}`, r.sky ? '' : `Ceiling ${codeOf(c.codes, 'C', r.cover.ceiling?.optionId, 'painted') ?? ''}`, `Walls ${[...new Set(facesOf(c.p, r.id).map((f) => codeOf(c.codes, 'W', coverOf(r, { kind: 'wall', room: r.id, face: f.id })?.optionId, 'painted')))].join(', ')}`]} />
     ) },
-    { id: 'A-104', title: 'Reflected ceiling and electrical plan', scale: '1/8 in. = 1 ft.', body: (c) => (
+    { id: 'A-104', title: 'Reflected ceiling and electrical plan', scale: 0.125, body: (c) => (
       <><PlanBase p={c.p} label={(r) => [ceilingText(c.p, r)]}>{fixtures.map((t) => <Fixture key={t.id} t={t} lookup={c.lookup} tag={ELECTRIC.has(shapeOf(t)) ? undefined : c.tags.get(t.id)} />)}</PlanBase>
         <g transform={`translate(${AREA.x0} ${AREA.y1 - 70})`} fontSize={9} fontFamily="Helvetica, Arial, sans-serif" fill={INK}>
           <text fontSize={11} fontWeight={700}>LEGEND</text>
@@ -465,53 +473,95 @@ function sheetsFor(p: Project, lookup: Lookup): Sheet[] {
     ...schedule('Door and window schedule', fit([{ name: 'Tag', w: 34 }, { name: 'Type', w: 110 }, { name: 'Size', w: 110 }, { name: 'Sill', w: 52 }, { name: 'Product', w: 120 }, { name: 'Paint', w: 80 }, { name: 'Between', w: 0 }]), doors, tagged),
     ...schedule('Furniture schedule', fit([{ name: 'Tag', w: 32 }, { name: 'Kind', w: 86 }, { name: 'Product', w: 200 }, { name: 'W × D × H', w: 120 }, { name: 'Room', w: 0 }]), rows, tagged),
     ...schedule('Lighting and electrical schedule', fit([{ name: 'Tag', w: 32 }, { name: 'Kind', w: 90 }, { name: 'Product', w: 170 }, { name: 'Size', w: 80 }, { name: 'Height', w: 60 }, { name: 'Room', w: 0 }]), fixRows, tagged),
-  ].map((s, i) => ({ ...s, id: `A-${501 + i}`, scale: 'None' }));
+  ].map((s, i) => ({ ...s, id: `A-${501 + i}`, scale: null }));
   return [...list, ...elevationSheets(p), ...tables, ...structureSheets(p, lookup)];
 }
 
+/* ---------- Paper ---------- */
+
+/** How a sheet sits on its paper: its size, margins and title block in units, `t` for the title block's writing and `k` for the drawing. */
+interface Layout { w: number; h: number; m: number; left: number; block: number; t: number; k: number }
+const TABLOID: Layout = { w: W, h: H, m: M, left: M, block: BLOCK, t: 1, k: 1 };
+/** 36 x 24 in., with the wider margin on the left for binding and the drawings twice the size. */
+const ARCH_D: Layout = { w: 36 * 96, h: 24 * 96, m: 48, left: 144, block: 420, t: 1.75, k: 2 };
+
+type PaperId = 'letter' | 'tabloid' | 'archd';
+const PAPERS: { id: PaperId; icon: IconName; label: string }[] = [
+  { id: 'letter', icon: 'letter', label: 'Letter, 8.5 x 11 in.: the floor plan alone, with its sizes and areas' },
+  { id: 'tabloid', icon: 'tabloid', label: '17 x 11 in.: every sheet' },
+  { id: 'archd', icon: 'archD', label: 'ARCH D, 24 x 36 in.: every sheet, twice the size' },
+];
+const PAPER_KEY = 'window-dresser:paper';
+const savedPaper = (): PaperId => { try { const v = localStorage.getItem(PAPER_KEY); return PAPERS.some((q) => q.id === v) ? (v as PaperId) : 'tabloid'; } catch { return 'tabloid'; } };
+
 /** The border and title block every sheet shares. */
-function Frame({ sheet, n, of, children }: { sheet: Sheet; n: number; of: number; children: ReactNode }) {
-  const x = W - M - BLOCK;
+function Frame({ sheet, n, of, layout = TABLOID, children }: { sheet: Sheet; n: number; of: number; layout?: Layout; children: ReactNode }) {
+  const { w, h, m, left, block, t, k } = layout, x = w - m - block, X = x + 16 * t, top = (v: number) => m + v * t, bottom = (v: number) => h - m - v * t;
+  // The drawing's own area on a 17 x 11 in. sheet, centred in the one on this paper.
+  const dx = (left + 8 + x - 16) / 2 - (k * (AREA.x0 + AREA.x1)) / 2, dy = h / 2 - (k * (AREA.y0 + AREA.y1)) / 2;
   return (
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox={`0 0 ${W} ${H}`} width="17in" height="11in" className="sheet" role="img" aria-label={`${sheet.id}, ${sheet.title}`} fontFamily="Helvetica, Arial, sans-serif">
-      <rect width={W} height={H} fill="hsl(0, 0%, 100%)" />
-      <rect x={M} y={M} width={W - M * 2} height={H - M * 2} fill="none" stroke={INK} strokeWidth={2} />
-      <line x1={x} y1={M} x2={x} y2={H - M} stroke={INK} strokeWidth={1.4} />
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox={`0 0 ${w} ${h}`} width={`${w / 96}in`} height={`${h / 96}in`} className="sheet" role="img" aria-label={`${sheet.id}, ${sheet.title}`} fontFamily="Helvetica, Arial, sans-serif">
+      <rect width={w} height={h} fill="hsl(0, 0%, 100%)" />
+      <rect x={left} y={m} width={w - left - m} height={h - m * 2} fill="none" stroke={INK} strokeWidth={2 * t} />
+      <line x1={x} y1={m} x2={x} y2={h - m} stroke={INK} strokeWidth={1.4 * t} />
       <g fill={INK}>
-        <text x={x + 16} y={M + 34} fontSize={16} fontWeight={700}>INTERIOR DESIGN</text>
-        <text x={x + 16} y={M + 54} fontSize={11}>Remodel drawings</text>
-        <line x1={x} y1={M + 74} x2={W - M} y2={M + 74} stroke={INK} />
-        <text x={x + 16} y={M + 100} fontSize={9} fill={THIN}>DATE</text><text x={x + 16} y={M + 116} fontSize={12}>{today()}</text>
-        <text x={x + 16} y={M + 146} fontSize={9} fill={THIN}>SCALE</text><text x={x + 16} y={M + 162} fontSize={12}>{sheet.scale}</text>
-        <text x={x + 16} y={M + 192} fontSize={9} fill={THIN}>SIZES</text><text x={x + 16} y={M + 208} fontSize={10}>Check every size on site.</text><text x={x + 16} y={M + 222} fontSize={10}>Do not scale the drawing.</text>
-        <line x1={x} y1={H - M - 150} x2={W - M} y2={H - M - 150} stroke={INK} />
-        <text x={x + 16} y={H - M - 120} fontSize={9} fill={THIN}>SHEET TITLE</text>
-        <text x={x + 16} y={H - M - 100} fontSize={14} fontWeight={700}>{clip(sheet.title.toUpperCase(), BLOCK + 20)}</text>
-        <text x={x + 16} y={H - M - 30} fontSize={44} fontWeight={700}>{sheet.id}</text>
-        <text x={W - M - 16} y={H - M - 30} fontSize={11} textAnchor="end">{n} of {of}</text>
+        <text x={X} y={top(34)} fontSize={16 * t} fontWeight={700}>INTERIOR DESIGN</text>
+        <text x={X} y={top(54)} fontSize={11 * t}>Remodel drawings</text>
+        <line x1={x} y1={top(74)} x2={w - m} y2={top(74)} stroke={INK} strokeWidth={t} />
+        <text x={X} y={top(100)} fontSize={9 * t} fill={THIN}>DATE</text><text x={X} y={top(116)} fontSize={12 * t}>{today()}</text>
+        <text x={X} y={top(146)} fontSize={9 * t} fill={THIN}>SCALE</text><text x={X} y={top(162)} fontSize={12 * t}>{scaleText(sheet, k)}</text>
+        <text x={X} y={top(192)} fontSize={9 * t} fill={THIN}>SIZES</text><text x={X} y={top(208)} fontSize={10 * t}>Check every size on site.</text><text x={X} y={top(222)} fontSize={10 * t}>Do not scale the drawing.</text>
+        <line x1={x} y1={bottom(150)} x2={w - m} y2={bottom(150)} stroke={INK} strokeWidth={t} />
+        <text x={X} y={bottom(120)} fontSize={9 * t} fill={THIN}>SHEET TITLE</text>
+        <text x={X} y={bottom(100)} fontSize={14 * t} fontWeight={700}>{clip(sheet.title.toUpperCase(), block / t + 20)}</text>
+        <text x={X} y={bottom(30)} fontSize={44 * t} fontWeight={700}>{sheet.id}</text>
+        <text x={w - m - 16 * t} y={bottom(30)} fontSize={11 * t} textAnchor="end">{n} of {of}</text>
       </g>
-      {children}
+      <g transform={`translate(${dx} ${dy}) scale(${k})`}>{children}</g>
+    </svg>
+  );
+}
+
+/** Letter in units, on its side when the house is wider than it is deep. */
+const letterOf = (p: Project) => { const b = bounds(p), wide = b.x1 - b.x0 >= b.y1 - b.y0; return { w: (wide ? 11 : 8.5) * 96, h: (wide ? 8.5 : 11) * 96, wide }; };
+
+/** The floor plan alone on a Letter page, turned to suit the house: no border, title block or tags, just the rooms, their sizes and areas. */
+function LetterPlan({ p }: { p: Project }) {
+  const { w, h, wide } = letterOf(p), m = 48;
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox={`0 0 ${w} ${h}`} width={`${w / 96}in`} height={`${h / 96}in`} className={`sheet${wide ? '' : ' portrait'}`} role="img" aria-label="Floor plan" fontFamily="Helvetica, Arial, sans-serif">
+      <rect width={w} height={h} fill="hsl(0, 0%, 100%)" />
+      <PlanBase p={p} area={{ x0: m, y0: m, x1: w - m, y1: h - m }} text label={(r) => { const z = roomSize(p, r); return [z.text, sqFt(z.area)]; }} />
     </svg>
   );
 }
 
 export default function Docs() {
-  const project = useStore((s) => s.project), [at, setAt] = useState(0), box = useRef<HTMLDivElement>(null);
+  const project = useStore((s) => s.project), [at, setAt] = useState(0), [paper, setPaper] = useState(savedPaper), box = useRef<HTMLDivElement>(null);
   const ctx = useMemo<Ctx>(() => { const lookup = makeLookup(project.catalog); return { p: project, lookup, tags: tagsFor(project), codes: finishCodes(project, lookup) }; }, [project]);
-  const sheets = useMemo(() => sheetsFor(project, ctx.lookup), [project, ctx]), sheet = sheets[Math.min(at, sheets.length - 1)];
-  const save = () => { const svg = box.current?.querySelector('svg'); if (svg) download(`${sheet.id} ${sheet.title}.svg`, `<?xml version="1.0" encoding="UTF-8"?>\n${svg.outerHTML}`, 'image/svg+xml'); };
+  const sheets = useMemo(() => sheetsFor(project, ctx.lookup), [project, ctx]);
+  // What prints on the paper chosen: the floor plan alone on Letter, or every sheet in its frame.
+  const pages = useMemo(() => paper === 'letter'
+    ? [{ id: 'Plan', title: 'Floor plan', draw: () => <LetterPlan p={project} /> }]
+    : sheets.map((s, i) => ({ id: s.id, title: s.title, draw: () => <Frame sheet={s} n={i + 1} of={sheets.length} layout={paper === 'archd' ? ARCH_D : TABLOID}>{s.body(ctx)}</Frame> })), [paper, sheets, project, ctx]);
+  const page = pages[Math.min(at, pages.length - 1)], sheet = paper === 'letter' ? letterOf(project) : paper === 'archd' ? ARCH_D : TABLOID;
+  const pick = (id: PaperId) => { setPaper(id); try { localStorage.setItem(PAPER_KEY, id); } catch { /* private mode */ } };
+  const save = () => { const svg = box.current?.querySelector('svg'); if (svg) download(`${page.id} ${page.title}.svg`, `<?xml version="1.0" encoding="UTF-8"?>\n${svg.outerHTML}`, 'image/svg+xml'); };
   return (
     <main className="docs">
+      {/* The paper the browser's print window starts on. */}
+      <style>{`@media print { @page { size: ${sheet.w / 96}in ${sheet.h / 96}in; margin: 0; } }`}</style>
       <nav className="docs-list" aria-label="Sheets">
         <div className="docs-actions">
+          <div className="docs-paper" role="group" aria-label="Paper">{PAPERS.map((q) => <IconButton key={q.id} icon={q.icon} label={q.label} size={22} pressed={paper === q.id} onClick={() => pick(q.id)} />)}</div>
           <button className="btn primary" onClick={() => print()}><Icon name="sheet" size={18} /> Print or save as PDF</button>
           <button className="btn" onClick={save}><Icon name="import" size={18} /> This sheet as SVG</button>
         </div>
-        <ol>{sheets.map((s, i) => <li key={s.id}><button aria-current={i === at ? 'page' : undefined} onClick={() => setAt(i)}><strong>{s.id}</strong><span>{s.title}</span></button></li>)}</ol>
+        <ol>{pages.map((s, i) => <li key={s.id}><button aria-current={s === page ? 'page' : undefined} onClick={() => setAt(i)}><strong>{s.id}</strong><span>{s.title}</span></button></li>)}</ol>
       </nav>
-      <div className="docs-view" ref={box}><Frame sheet={sheet} n={at + 1} of={sheets.length}>{sheet.body(ctx)}</Frame></div>
+      <div className="docs-view" ref={box}>{page.draw()}</div>
       {/* Every sheet, one to a page, for printing. */}
-      <div className="docs-print" aria-hidden="true">{sheets.map((s, i) => <Frame key={s.id} sheet={s} n={i + 1} of={sheets.length}>{s.body(ctx)}</Frame>)}</div>
+      <div className="docs-print" aria-hidden="true">{pages.map((s) => <Fragment key={s.id}>{s.draw()}</Fragment>)}</div>
     </main>
   );
 }
