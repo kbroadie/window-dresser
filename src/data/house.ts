@@ -13,7 +13,7 @@ import type { Combo, House, NowFloor, Opening, OpeningKind, Pt, Room, RoomType, 
 export const NORTH = 180;
 
 /** Goes up when the house is measured again, so saved projects can be brought up to date. */
-export const PLAN = 10;
+export const PLAN = 11;
 
 const wall = (id: string, x0: number, y0: number, x1: number, y1: number, t = 5.5, h?: number): Wall =>
   ({ id, a: [x0, y0], b: [x1, y1], t, ...(h ? { h } : {}) });
@@ -24,8 +24,8 @@ const BLOCK = 7.25, FRAME = 4.25;
 
 const WALLS: Wall[] = [
   wall('back', 2.75, 2.75, 563.25, 2.75), wall('end', 2.75, 2.75, 2.75, 347.5), wall('patio-side', 563.25, 2.75, 563.25, 348.375),
-  // The front is stucco, then window framing, then block, all level with each other inside.
-  wall('front-stucco', -17, 347.5, 122.125, 347.5), wall('front', 122.125, 346.875, 338.625, 346.875, FRAME), wall('front-block', 338.625, 348.375, 563.25, 348.375, BLOCK),
+  // The front is stucco, then window framing, level with each other inside, then block, which stands 1.5 in. further in: the family room is 11 ft. 3.5 in. from back to front.
+  wall('front-stucco', -17, 347.5, 122.125, 347.5), wall('front', 122.125, 346.875, 338.625, 346.875, FRAME), wall('front-block', 338.625, 347.625, 563.25, 347.625, BLOCK + 1.5),
   // Between the bedrooms
   wall('closet-1', 150.25, 2.75, 150.25, 133.25, 3.5), wall('closet-2', 182.25, 2.75, 182.25, 133.25, 3.5),
   // The two closets back to back, each with an end wall of its own.
@@ -183,7 +183,7 @@ const THINGS: Thing[] = [
   thing('Ceiling fan', 326.5, 219.25, 0, { id: 'kitchen-fan' }), thing('Ceiling light', 397, 237.25, 0, { id: 'kitchen-spot', size: { w: 7, d: 7, h: 1.5 } }),
   thing('Air vent', 384.5, 178, 0, { id: 'kitchen-vent', size: { w: 13.5, d: 0.6, h: 8 }, elev: 85 }),
   // Entry
-  thing('Cabinets', 406.5, 344.75, 180, { id: 'entry-cabinet', ...cut(63, 22, 36) }),
+  thing('Cabinets', 406.5, 343.25, 180, { id: 'entry-cabinet', ...cut(63, 22, 36) }),
   light('entry', 312, 317.5),
   // Laundry
   thing('Washer', 584.25, 35.75, 0, { id: 'washer' }), thing('Dryer', 616.5, 35.75, 0, { id: 'dryer' }), light('laundry', 600.375, 74.875),
