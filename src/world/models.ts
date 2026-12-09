@@ -105,6 +105,8 @@ function grounding(w: number, d: number): THREE.Mesh {
   m.raycast = () => {};
   m.renderOrder = 1;
   m.layers.set(CLEAR);
+  // Not part of the thing's shape, so it isn't outlined with it.
+  m.userData.unmarked = true;
   return m;
 }
 

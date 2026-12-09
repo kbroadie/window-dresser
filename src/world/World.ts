@@ -1046,7 +1046,10 @@ export class World {
     if (moved || flying || doors || this.aimed) this.on.view();
     this.aimed = false;
     this.balance(this.drawn ? dt : 99);
+    const held = this.drawn && !this.still ? this.spreadShadows() : [];
     this.lens.draw(this.scene, this.camera);
+    // The shadows held back are drawn with the next pictures.
+    if (held.length) { for (const l of held) l.shadow.needsUpdate = true; this.renderer.shadowMap.needsUpdate = true; this.dim = true; }
     // The first picture, and the first one after a jump, is exposed right away.
     if (!this.drawn && !this.lens.even) { for (let i = 0; i < 2; i++) { const s = this.lens.meterNow(); if (Number.isFinite(s)) this.lens.stops = this.wants = s; this.lens.draw(this.scene, this.camera); } }
     else this.lens.meter((stops) => { if (!Number.isFinite(stops) || Math.abs(stops - this.wants) < 0.04 || this.stopped) return; this.wants = stops; });
@@ -1054,6 +1057,19 @@ export class World {
     this.drawn = true;
     this.tag();
   };
+
+  /**
+   * Draw at most one shadow again in a picture: four lamps at once take two pictures' time, which shows as a stutter on walking into another room.
+   * A lamp that moved goes first, since its old shadow is from somewhere else. Gives back the ones held for later.
+   */
+  private spreadShadows(): (THREE.PointLight | THREE.DirectionalLight)[] {
+    if (!this.renderer.shadowMap.needsUpdate) return [];
+    const due = [...this.inside.lights, this.sun].filter((l) => l.castShadow && l.shadow?.needsUpdate);
+    if (due.length < 2) return [];
+    const first = due.find((l) => l instanceof THREE.PointLight && l.shadow.camera.position.distanceToSquared(l.position) > 0.25) ?? due[0], held = due.filter((l) => l !== first);
+    for (const l of held) l.shadow.needsUpdate = false;
+    return held;
+  }
 
   private tag() {
     const r = this.canvas.getBoundingClientRect();

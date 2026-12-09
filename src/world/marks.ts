@@ -8,10 +8,11 @@ import { CLEAR } from './lens';
 
 export type Mark = 'hover' | 'pick' | 'good' | 'bad';
 const LOOK: Record<Mark, { color: string; fill: number; width: number }> = {
-  hover: { color: 'hsl(0, 0%, 100%)', fill: 0.07, width: 2 },
-  pick: { color: 'hsl(42, 95%, 58%)', fill: 0, width: 3 },
-  good: { color: 'hsl(150, 85%, 45%)', fill: 0.16, width: 3 },
-  bad: { color: 'hsl(6, 95%, 55%)', fill: 0.4, width: 3 },
+  // What you point at is only outlined, so its finish shows as it is.
+  hover: { color: 'hsl(0, 0%, 100%)', fill: 0, width: 1 },
+  pick: { color: 'hsl(42, 95%, 58%)', fill: 0, width: 1.5 },
+  good: { color: 'hsl(150, 85%, 45%)', fill: 0.16, width: 1.5 },
+  bad: { color: 'hsl(6, 95%, 55%)', fill: 0.4, width: 1.5 },
 };
 const AROUND = Array.from({ length: 8 }, (_, i) => [Math.cos((i * Math.PI) / 4), Math.sin((i * Math.PI) / 4)] as const);
 
@@ -49,7 +50,7 @@ export class Marks {
     }
   }
 
-  private meshes(node: THREE.Object3D) { const all: THREE.Mesh[] = []; node.traverse((c) => { if (c instanceof THREE.Mesh && c.visible && !this.shown.includes(c)) all.push(c); }); return all; }
+  private meshes(node: THREE.Object3D) { const all: THREE.Mesh[] = []; node.traverse((c) => { if (c instanceof THREE.Mesh && c.visible && !c.userData.unmarked && !this.shown.includes(c)) all.push(c); }); return all; }
 
   private fill(how: Mark) {
     let m = this.fills.get(how);
@@ -71,7 +72,7 @@ export class Marks {
         uniforms: { opacity: { value: i === 8 ? fill : 1 }, color: { value: new THREE.Color(color) }, by: { value: new THREE.Vector2(x * width, y * width) }, size: this.size, pull: { value: inWall ? 7 : 0 } },
         vertexShader: 'uniform vec2 by; uniform vec2 size; uniform float pull; void main() { vec4 p = modelViewMatrix * vec4(position, 1.0); p.xyz *= 1.0 - min(0.9, pull / length(p.xyz)); gl_Position = projectionMatrix * p; gl_Position.xy += (by * 2.0 / size) * gl_Position.w; }',
         fragmentShader: 'uniform vec3 color; uniform float opacity; void main() { gl_FragColor = vec4(color, opacity); \n#include <colorspace_fragment>\n }',
-        transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, stencilWrite: true, stencilRef: 1, ...(i === 8 ? { stencilZPass: THREE.ReplaceStencilOp } : { stencilFunc: THREE.NotEqualStencilFunc }),
+        transparent: true, depthWrite: false, colorWrite: i !== 8 || fill > 0, side: THREE.DoubleSide, toneMapped: false, stencilWrite: true, stencilRef: 1, ...(i === 8 ? { stencilZPass: THREE.ReplaceStencilOp } : { stencilFunc: THREE.NotEqualStencilFunc }),
       })));
     }
     return all;

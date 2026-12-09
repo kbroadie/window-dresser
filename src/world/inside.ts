@@ -15,6 +15,9 @@ interface Known { key: string; plan: Plan; field: Field }
 export const rgb = (color: string): Rgb => { const c = new THREE.Color(color), g = c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722; return [c.r, c.g, c.b].map((v) => Math.min(0.76, v + (g - v) * 0.3)) as Rgb; };
 const NONE: Rgb = [0, 0, 0], ONE: Rgb = [1, 1, 1];
 
+/** Add one list of numbers onto another, or take it away. */
+function plus(to: Float32Array, from: Float32Array, by = 1) { for (let i = 0; i < to.length; i++) to[i] += from[i] * by; }
+
 export class Inside {
   /** Always the same number, so nothing has to be built again when you walk away from one. */
   readonly lights: THREE.PointLight[];
@@ -72,7 +75,7 @@ export class Inside {
   }
 
   setLamps(lamps: Lamp[]) {
-    this.lamps = lamps;
+    this.lamps = lamps; this.chosen = undefined;
     for (const l of lamps) for (const m of l.bulbs) m.emissiveIntensity = l.on ? (m.userData.lamp as number) * 4.5 : 0;
     this.lights.forEach((l, i) => { const lamp = lamps.find((q) => q.id === this.shown[i]); if (!lamp?.on) { this.shown[i] = undefined; l.intensity = 0; } else this.hang(l, lamp); });
     if (!this.plan || this.job) return;
@@ -89,8 +92,12 @@ export class Inside {
     l.color.copy(c); l.intensity = strong;
   }
 
+  /** Where the lamps were last chosen from. Seeing which lamps are in view takes a while, so it waits until you have gone a few inches. */
+  private chosen?: { x: number; y: number };
   /** Give the nearest lamps that are on a light of their own. True when that changed. */
   choose(at: { x: number; y: number }): boolean {
+    if (this.chosen && Math.hypot(at.x - this.chosen.x, at.y - this.chosen.y) < 6) return false;
+    this.chosen = { x: at.x, y: at.y };
     const p = this.plan, on = this.lamps.filter((l) => l.on), far = (l: Lamp) => Math.hypot(l.at.x - at.x, l.at.z - at.y) * (p && sees(p, l.at.x, l.at.z, at.x, at.y) > 0.1 ? 0.5 : 1) * (this.shown.includes(l.id) ? 0.85 : 1);
     const best = on.length <= this.lights.length ? on : on.map((l) => ({ l, d: far(l) })).sort((a, b) => a.d - b.d).slice(0, this.lights.length).map((q) => q.l);
     const fresh = best.filter((l) => !this.shown.includes(l.id));
@@ -139,7 +146,7 @@ export class Inside {
       yield false;
       // Until a lamp's light is worked out again, it stays as it was, unless the house is another size now.
       if (this.plan?.nx !== p.nx || this.plan.ny !== p.ny) this.known.clear();
-      this.plan = p; this.sky = sky;
+      this.plan = p; this.sky = sky; this.chosen = undefined;
       this.indoors(p); this.sunlight(p);
       yield false;
     }
@@ -175,16 +182,15 @@ export class Inside {
       room.uField.value = this.field;
     }
     room.uFieldBox.value.set(p.box.x0, p.box.y0, p.box.x1 - p.box.x0, p.box.y1 - p.box.y0);
-    const light = new Float32Array(n * 3), way = new Float32Array(n * 6), add = (l: Float32Array, w: Float32Array, k: Rgb) => { for (let i = 0; i < l.length; i++) light[i] += l[i] * k[i % 3]; for (let i = 0; i < w.length; i++) way[i] += w[i] * k[i % 3]; };
-    add(sky.light, sky.way, this.day.out);
-    if (this.sun) add(this.sun.light, this.sun.way, ONE);
+    const light = new Float32Array(n * 3), way = new Float32Array(n * 6), [r, g, b] = this.day.out;
+    for (let i = 0; i < light.length; i += 3) { light[i] = sky.light[i] * r; light[i + 1] = sky.light[i + 1] * g; light[i + 2] = sky.light[i + 2] * b; }
+    for (let i = 0; i < way.length; i += 3) { way[i] = sky.way[i] * r; way[i + 1] = sky.way[i + 1] * g; way[i + 2] = sky.way[i + 2] * b; }
+    if (this.sun) { plus(light, this.sun.light); plus(way, this.sun.way); }
     this.daylight = light.slice();
-    for (const l of this.lamps) {
-      const f = l.on ? this.known.get(l.id)?.field : undefined;
-      if (!f) continue;
-      add(f.light, f.way, ONE);
-      if (!this.shown.includes(l.id)) add(f.shown, f.shownWay, ONE);
-    }
+    // Every lamp's light, all of it, is kept added up, since walking into another room only changes which few lamps are drawn on their own.
+    const lamps = this.lampSum(p, n);
+    plus(light, lamps.light); plus(way, lamps.way);
+    for (const l of this.lamps) { const f = l.on && this.shown.includes(l.id) ? this.known.get(l.id)?.field : undefined; if (f) { plus(light, f.shown, -1); plus(way, f.shownWay, -1); } }
     // Even out the squares it was worked out in.
     blur(p, light, 3, 1.5); blur(p, way, 6, 1.5);
     this.total = light.slice(); this.version++;
@@ -199,6 +205,19 @@ export class Inside {
       out[(n + i) * 4 + 3] = half(p.room[from] < 0 ? 0 : p.zones[p.room[from]] + 1);
     }
     this.field.needsUpdate = true;
+  }
+
+  private summed?: { from: unknown[]; light: Float32Array; way: Float32Array };
+  /** The light of every lamp that is on, as if none of them were drawn on its own. */
+  private lampSum(p: Plan, n: number) {
+    const from: unknown[] = [p, ...this.lamps.flatMap((l) => [l.id, l.on && this.known.get(l.id)?.field])], was = this.summed;
+    if (was && was.from.length === from.length && was.from.every((v, i) => v === from[i])) return was;
+    const light = new Float32Array(n * 3), way = new Float32Array(n * 6);
+    for (const l of this.lamps) {
+      const f = l.on ? this.known.get(l.id)?.field : undefined;
+      if (f) { plus(light, f.light); plus(light, f.shown); plus(way, f.way); plus(way, f.shownWay); }
+    }
+    return (this.summed = { from, light, way });
   }
 
   /** The part of it that came from outside. */

@@ -182,7 +182,20 @@ export class Hands {
   }
 
   /** You moved, or looked somewhere else. */
-  viewed = () => { this.see(); };
+  viewed = () => { this.see(); if (this.locked && !this.presses.size && !S().tool) { const m = this.middle(); this.pointAt(m.x, m.y, false); } };
+
+  /** Where the pointer is, looked at once a picture however often the mouse reports, since finding what is under it takes a while. */
+  private pointing?: { x: number; y: number; ctrl: boolean };
+  private pointAt(x: number, y: number, ctrl: boolean) {
+    const due = !this.pointing;
+    this.pointing = { x, y, ctrl };
+    if (due) requestAnimationFrame(() => { const q = this.pointing; this.pointing = undefined; if (q && !this.presses.size && (this.live || this.walkEdits) && !S().tool) this.hoverAt(q.x, q.y, q.ctrl); });
+  }
+  private hoverAt(x: number, y: number, ctrl: boolean) {
+    const { world } = this, at = world.at(x, y)?.target, t = S().mode === 'build' || (at?.kind === 'thing' && this.isCabinetId(at.id)) ? at : undefined, h = t && JSON.stringify(t);
+    world.canvas.style.cursor = world.gripAt(x, y) ? 'grab' : h ? ((h === JSON.stringify(S().sel) || (t!.kind === 'thing' && S().also.includes(t!.id))) && (t!.kind === 'thing' || t!.kind === 'opening') && !ctrl ? 'grab' : 'pointer') : 'default';
+    if (h !== this.hover) { this.hover = h; this.remark(); }
+  }
 
   /** Work out what the tool would do where it is aimed, and show it. */
   see = () => {
@@ -701,9 +714,7 @@ export class Hands {
       if (this.sizing && !S().sel) this.remeasure();
       if (!this.live && !this.walkEdits) return;
       if (S().tool) { this.grip = { x: 0, y: 0, z: 0 }; this.see(); return; }
-      const at = world.at(e.clientX, e.clientY)?.target, t = S().mode === 'build' || (at?.kind === 'thing' && this.isCabinetId(at.id)) ? at : undefined, h = t && JSON.stringify(t);
-      world.canvas.style.cursor = world.gripAt(e.clientX, e.clientY) ? 'grab' : h ? ((h === JSON.stringify(S().sel) || (t!.kind === 'thing' && S().also.includes(t!.id))) && (t!.kind === 'thing' || t!.kind === 'opening') && !e.ctrlKey ? 'grab' : 'pointer') : 'default';
-      if (h !== this.hover) { this.hover = h; this.remark(); }
+      this.pointAt(e.clientX, e.clientY, e.ctrlKey);
       return;
     }
     const dx = e.clientX - p.x, dy = e.clientY - p.y, px = p.x, py = p.y;
