@@ -76,6 +76,10 @@ interface State {
   turn: Turn;
   /** Every door held open. */
   doors: boolean;
+  /** Every door taken off its hinges. */
+  bare: boolean;
+  /** Every lamp in the house is on. */
+  lightsOn: boolean;
   /** Sun and shadows, or the same light on everything. */
   shade: boolean;
   /** Where the sun is: the date and time on a clock in Palm Springs, like 2026-10-15T14:30. */
@@ -166,16 +170,16 @@ let lastAt = 0;
 
 const PREFS = 'window-dresser:view';
 /** Goes up when doors or eyes start out differently. What was saved before that only held the old start. */
-const PREFS_VERSION = 2;
+const PREFS_VERSION = 3;
 const prefs = (() => {
-  try { return JSON.parse(localStorage.getItem(PREFS) ?? '{}') as { mode?: Mode; view?: View; roomId?: string; theme?: Theme; turn?: number; doors?: boolean; shade?: boolean; sensitivity?: number; eye?: number; field?: number; speed?: number; detail?: number; framing?: boolean; favorites?: string[]; off?: string[]; pose?: Pose; v?: number }; } catch { return {}; }
+  try { return JSON.parse(localStorage.getItem(PREFS) ?? '{}') as { mode?: Mode; view?: View; roomId?: string; theme?: Theme; turn?: number; doors?: boolean; bare?: boolean; shade?: boolean; sensitivity?: number; eye?: number; field?: number; speed?: number; detail?: number; framing?: boolean; favorites?: string[]; off?: string[]; pose?: Pose; v?: number }; } catch { return {}; }
 })();
 if (prefs.v !== PREFS_VERSION) { delete prefs.doors; delete prefs.eye; }
 let pose = prefs.pose;
 export const lastPose = () => pose;
 const savePrefs = () => {
   const s = useStore.getState();
-  try { localStorage.setItem(PREFS, JSON.stringify({ mode: s.mode, view: s.view, roomId: s.roomId, theme: s.theme, turn: s.turn, doors: s.doors, shade: s.shade, sensitivity: s.sensitivity, eye: s.eye, field: s.field, speed: s.speed, detail: s.detail, framing: s.framing, favorites: s.favorites, off: s.off, pose, v: PREFS_VERSION })); } catch { /* private mode */ }
+  try { localStorage.setItem(PREFS, JSON.stringify({ mode: s.mode, view: s.view, roomId: s.roomId, theme: s.theme, turn: s.turn, doors: s.doors, bare: s.bare, shade: s.shade, sensitivity: s.sensitivity, eye: s.eye, field: s.field, speed: s.speed, detail: s.detail, framing: s.framing, favorites: s.favorites, off: s.off, pose, v: PREFS_VERSION })); } catch { /* private mode */ }
 };
 /** How much a change takes in, remembered for each kind of thing. */
 /** What was open along the bar before something was picked, to go back to after. */
@@ -219,7 +223,9 @@ export const useStore = create<State>()((set, get) => ({
   goto: null,
   turn: asTurn(Number(prefs.turn) || 0),
   ...plainView(),
-  doors: prefs.doors !== false,
+  doors: prefs.doors === true,
+  bare: prefs.bare === true,
+  lightsOn: false,
   shade: prefs.shade !== false,
   sensitivity: within(prefs.sensitivity, SENSITIVITY),
   eye: within(prefs.eye, EYE),
@@ -342,7 +348,7 @@ async function readSaved() {
 
 export async function startStorage() {
   useStore.subscribe((s, prev) => {
-    if (s.doors !== prev.doors || s.shade !== prev.shade || s.sensitivity !== prev.sensitivity || s.eye !== prev.eye || s.field !== prev.field || s.speed !== prev.speed || s.detail !== prev.detail || s.favorites !== prev.favorites || s.off !== prev.off || s.mode !== prev.mode || s.view !== prev.view || s.roomId !== prev.roomId || s.theme !== prev.theme || s.turn !== prev.turn || s.framing !== prev.framing) savePrefs();
+    if (s.doors !== prev.doors || s.bare !== prev.bare || s.shade !== prev.shade || s.sensitivity !== prev.sensitivity || s.eye !== prev.eye || s.field !== prev.field || s.speed !== prev.speed || s.detail !== prev.detail || s.favorites !== prev.favorites || s.off !== prev.off || s.mode !== prev.mode || s.view !== prev.view || s.roomId !== prev.roomId || s.theme !== prev.theme || s.turn !== prev.turn || s.framing !== prev.framing) savePrefs();
   });
   // Samples and what you try on are kept even while the rest of the house can't be changed.
   try {

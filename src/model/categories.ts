@@ -33,7 +33,13 @@ export const CATEGORIES: CategoryDef[] = [
   { name: 'Surround install', group: 'Bath', kind: 'item', unit: 'allowance', hints: /panel adhesive|caulk|edge trim/ },
   { name: 'Kitchen faucet', group: 'Kitchen & laundry', kind: 'object', unit: 'each', shape: 'faucet', mount: 'top', size: { w: 9, d: 8, h: 14 }, elev: 36, hints: /kitchen.*faucet|pull.?down.*faucet/ },
   { name: 'Sink faucet', group: 'Bath', kind: 'object', unit: 'each', shape: 'faucet', mount: 'top', size: { w: 6, d: 6, h: 7 }, elev: 34, hints: /faucet/ },
+  // Light that is mostly seen where it lands: a strip under a cupboard or along the top of a bookcase, a light over a picture, a can on the floor washing a wall.
+  // A strip's height is its thickness. Its light goes down, unless its form says up.
+  { name: 'Strip light', group: 'Lighting & air', kind: 'object', unit: 'each', shape: 'strip', mount: 'top', size: { w: 36, d: 1.2, h: 0.6 }, elev: 53, hints: /led strip|tape light|strip light|under.?cabinet light|cove light/ },
+  { name: 'Picture light', group: 'Lighting & air', kind: 'object', unit: 'each', shape: 'pictureLight', mount: 'wall', size: { w: 16, d: 6, h: 5 }, elev: 78, hints: /picture light|art light/ },
+  { name: 'Uplight', group: 'Lighting & air', kind: 'object', unit: 'each', shape: 'uplight', mount: 'floor', size: { w: 6, d: 6, h: 5 }, elev: 0, hints: /uplight|up light|accent can/ },
   { name: 'Sconces', group: 'Lighting & air', kind: 'object', unit: 'each', shape: 'sconce', mount: 'wall', size: { w: 7, d: 8, h: 11 }, elev: 60, hints: /sconce|vanity light/ },
+  { name: 'Floor mirror', group: 'Furniture', kind: 'object', unit: 'each', shape: 'mirror', mount: 'wall', size: { w: 30, d: 1.5, h: 66 }, elev: 0, hints: /floor mirror|full.?length mirror|leaning mirror|dressing mirror/ },
   { name: 'Mirror', group: 'Bath', kind: 'object', unit: 'each', shape: 'mirror', mount: 'wall', size: { w: 24, d: 1.5, h: 24 }, elev: 44, hints: /mirror|medicine cabinet/ },
   { name: 'Vanity', group: 'Bath', kind: 'object', unit: 'each', shape: 'vanity', mount: 'floor', size: { w: 30, d: 18, h: 34 }, elev: 0, hints: /vanity|vanities/ },
   { name: 'Toilet paper holder', group: 'Bath', kind: 'object', unit: 'each', shape: 'paperHolder', mount: 'wall', size: { w: 6.5, d: 3, h: 6 }, elev: 20, hints: /(toilet paper|tissue|paper roll).*holder/ },
@@ -86,6 +92,13 @@ export const CATEGORIES: CategoryDef[] = [
   { name: 'Bookcase', group: 'Furniture', kind: 'object', unit: 'each', shape: 'bookcase', mount: 'floor', size: { w: 36, d: 12, h: 72 }, elev: 0, hints: /bookcase|bookshelf|shelving/ },
   { name: 'Desk', group: 'Furniture', kind: 'object', unit: 'each', shape: 'desk', mount: 'floor', size: { w: 48, d: 24, h: 30 }, elev: 0, hints: /\bdesk\b/ },
   { name: 'TV', group: 'Furniture', kind: 'object', unit: 'each', shape: 'tv', mount: 'wall', size: { w: 49, d: 3, h: 28 }, elev: 36, hints: /\b(tv|television)\b/ },
+  { name: 'Speaker', group: 'Furniture', kind: 'object', unit: 'each', shape: 'speaker', mount: 'floor', size: { w: 10, d: 12, h: 40 }, elev: 0, hints: /speaker|loudspeaker/ },
+  // Open units for a walk-in closet: rails of clothes, shelves of shoes, or shelves of bags and sweaters, each with a light under its top.
+  { name: 'Closet system', group: 'Furniture', kind: 'object', unit: 'each', shape: 'closet', mount: 'floor', size: { w: 36, d: 24, h: 84 }, elev: 0, hints: /closet (system|organizer|unit)|wardrobe|clothes rail|shoe (rack|shel)/ },
+  { name: 'Ottoman', group: 'Furniture', kind: 'object', unit: 'each', shape: 'ottoman', mount: 'floor', size: { w: 36, d: 24, h: 17 }, elev: 0, hints: /ottoman|pouf|footstool|vanity stool/ },
+  { name: 'Bar cart', group: 'Furniture', kind: 'object', unit: 'each', shape: 'barCart', mount: 'floor', size: { w: 30, d: 17, h: 32 }, elev: 0, hints: /bar cart|drinks trolley|bar trolley/ },
+  // Hangs from the ceiling. The height is how far it hangs below it.
+  { name: 'Hanging plant', group: 'Furniture', kind: 'object', unit: 'each', shape: 'plant', mount: 'ceiling', size: { w: 16, d: 16, h: 36 }, hints: /hanging (plant|fern|pothos|basket)|trailing plant/ },
   { name: 'Rug', group: 'Furniture', kind: 'object', unit: 'each', shape: 'rug', mount: 'floor', size: { w: 96, d: 60, h: 0.4 }, elev: 0, hints: /\brug\b/ },
   { name: 'Plant', group: 'Furniture', kind: 'object', unit: 'each', shape: 'plant', mount: 'floor', size: { w: 22, d: 22, h: 54 }, elev: 0, hints: /\bplant\b|planter/ },
   { name: 'Floor lamp', group: 'Furniture', kind: 'object', unit: 'each', shape: 'floorLamp', mount: 'floor', size: { w: 16, d: 16, h: 60 }, elev: 0, hints: /floor lamp/ },

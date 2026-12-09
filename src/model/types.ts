@@ -18,7 +18,7 @@ export type QtyRule = number | 'floorBoxes' | 'coverage';
 export type TextureMode = 'seamless' | 'mirror' | 'single';
 
 export type GenKind =
-  | 'terrazzo' | 'limestone' | 'marble' | 'checker' | 'wood' | 'palm' | 'cane' | 'grasscloth' | 'diamond' | 'plaster' | 'carpet' | 'block' | 'grain' | 'veneer' | 'stripe' | 'damask' | 'persian' | 'wainscot';
+  | 'terrazzo' | 'limestone' | 'marble' | 'checker' | 'wood' | 'palm' | 'cane' | 'grasscloth' | 'diamond' | 'plaster' | 'carpet' | 'block' | 'grain' | 'veneer' | 'stripe' | 'damask' | 'persian' | 'wainscot' | 'clouds';
 
 /** A texture drawn by code. Small enough to travel in a share link. */
 export interface GenTexture {
@@ -85,6 +85,8 @@ export interface Option {
   form?: string;
   /** HSL color of the bedding on a bed. */
   bedding?: string;
+  /** How warm or cool the light it gives is, in kelvin: 2200 is candlelight, 2700 a warm lamp, 3000 soft white, 4000 cool white. */
+  kelvin?: number;
   /** True once someone has confirmed the texture's real width. */
   scaleVerified?: boolean;
   /** The product itself is printed with a checker pattern. */
@@ -125,7 +127,8 @@ export type Shape =
   | 'cabinetBase' | 'cabinetUpper' | 'cabinetTall' | 'sink' | 'fridge' | 'range' | 'hood' | 'microwave' | 'dishwasher'
   | 'washer' | 'dryer' | 'ceilingFan' | 'ceilingLight' | 'ledge' | 'box' | 'hangingShelf' | 'wallShelf'
   | 'sofa' | 'armchair' | 'coffeeTable' | 'diningTable' | 'chair' | 'bed' | 'nightstand' | 'dresser' | 'bookcase' | 'desk'
-  | 'tv' | 'rug' | 'plant' | 'floorLamp' | 'tableLamp' | 'curtain' | 'art';
+  | 'tv' | 'rug' | 'plant' | 'floorLamp' | 'tableLamp' | 'curtain' | 'art'
+  | 'strip' | 'pictureLight' | 'uplight' | 'speaker' | 'closet' | 'ottoman' | 'barCart';
 
 /** Walls run straight along x or y. `a` is always the end with the smaller number. */
 export interface Wall {
@@ -269,8 +272,8 @@ export interface ProductSet { id: string; name: string }
 export interface HouseLook {
   /** Each room's floor, walls, ceiling, any one wall or part of one, and its baseboards, by room. */
   rooms: Record<string, { cover: Room['cover']; trimId?: string }>;
-  /** The product of every fixture already in the house, and the counter or tile on it, by its id. Null is what is there now. */
-  things: Record<string, { optionId: string | null; topId?: string }>;
+  /** The product of every fixture already in the house, the counter or tile on it, and the stock piece a cabinet is (a glass-door cupboard, say), by its id. Null is what is there now. */
+  things: Record<string, { optionId: string | null; topId?: string; piece?: string }>;
   /** Doors inside the house, by id, and any paint on them. */
   doors: Record<string, { optionId: string | null; paintId?: string | null }>;
   /** Furniture, rugs, lamps, art and curtains, in place of what the house has. */
@@ -318,7 +321,7 @@ export interface Project extends House {
 }
 
 /** A file kept with the project as a data address: a picture, or a 3D model. */
-export interface StoredTexture { src: string; w: number; h: number; normal?: string; rough?: string }
+export interface StoredTexture { src: string; w: number; h: number; normal?: string; rough?: string; /** Heights, white highest, for a made-up finish with relief. */ height?: string }
 export type Textures = Record<string, StoredTexture>;
 
 export type Lookup = (id: string | null | undefined) => Option | undefined;

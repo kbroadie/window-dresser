@@ -12,7 +12,7 @@ Walk through the house in 3D, change its finishes, add furniture and fixtures at
 
 There is no menu bar. Esc, or the round button in the top corner, brings up **Options**, the way a game pauses. Every option and setting is there and nowhere else, and every tab fits without scrolling. It slides in from the side with the house still showing, so a change to the light or the camera shows as you make it (on a phone it comes up from the bottom). The mode is along the top, then tabs:
 
-- **House**: go to a room, roof off, as it is now, framing, doors open, shading, and the date and time. In Rooms this tab is **Light**: shading and the date and time.
+- **House**: go to a room, roof off, as it is now, framing, doors open, no doors, lights, shading, and the date and time. In Rooms this tab is **Light**: shading and the date and time.
 - **Camera**: speed, field of view and eye height.
 - **Display**: full screen, dark mode and detail. Until you choose light or dark, the app follows your device.
 - **Keys**: every key, and the controller buttons, with a mouse. On a computer they take three columns.
@@ -107,7 +107,8 @@ Changing any of them doesn't affect a project already saved in a browser.
 | Faster | Hold Shift | Click the left stick | Push the stick all the way |
 | Sizes of what is picked or under the mouse | Hold Shift | | |
 | Look | Drag: up looks down | Right stick | Drag |
-| Doors and windows | E, in Show | A, in Show | In Show, tap one |
+| Doors, windows, switches and lamps | E, in Show | A, in Show | In Show, tap one |
+| Every light on or off | G | Options | Options |
 | Go to another room | M | Options | Options |
 | Take the roof off | Middle click | Click the right stick | Options |
 | From above | Drag to move, right-drag to tilt, scroll to zoom | | Drag to move, pinch to zoom, twist to turn |
@@ -140,11 +141,17 @@ The compass turns the view from above. Click it for a quarter turn, or drag the 
 
 These are in **Options** and on keys, in Build and Show, on foot and from above.
 
-- **Doors** (O) holds every door open, which is how the house starts. With it off, E opens or shuts the one in front of you. On a phone, each one opens as you walk up to it and shuts behind you. Windows only open when you ask.
+- **Doors open** (O) holds every door open. With it off, which is how the house starts, doors stay shut until you open one: E opens or shuts the one in front of you. Doors never open by themselves. Windows only open when you ask.
+- **No doors** takes every door and closet door out of its opening, to see and walk straight through. Sliding glass doors and windows stay.
+- **Lights** (G) turns every lamp in the house on, or every one off.
 - **Shading** (H) turns off the sun, lamps, shadows and dark corners, so everything gets nearly the same light and shows its true color. Use it to compare finishes.
 - **Date and time** (T, which opens Options at it) puts the sun and moon where they are in the sky over Palm Springs, CA, with the moon's phase. It follows the clock there until you change it, and the clock button goes back to that. The strip under the time shows night, sunrise and sunset.
 
-Lamps come on by themselves when it gets dark. Press a light switch with E, or tap it in Show, to turn the lamps in its room on or off. In Build, pick the switch and use the bulb button.
+Lamps come on by themselves when it gets dark. Press a light switch with E, or tap it in Show, to turn the lamps in its room on or off. Point at one lamp and press E to turn just that one on or off. In Build, pick the switch and use the bulb button.
+
+A light shines in the color its product gives, from 2200 K, amber like candlelight, to 4000 K, near white. Strip lights under cupboards and along the tops of bookcases, picture lights and floor uplights shine the way they face, so their light lands on what they light.
+
+Seen from inside, window glass shows the lamps in the room but never the sun or the moon.
 
 Light works the way it does for a camera. The sun, the sky and each lamp are about as bright next to each other as they really are, daylight comes in through the windows and bounces from room to room, and the picture brightens or darkens as you walk from one to the next. White balance takes most of the color out of lamplight. The night is brighter than it really is, because a screen can't show what your eyes get used to.
 
@@ -212,7 +219,6 @@ They are under **Doors & windows** in the bar along the bottom.
 - **Slide a wall**: click it, then the arrows button. The rooms on both sides change size, and whatever stands against the wall goes with it.
 - **Take out a wall** with the red button next to it.
 
-Doors open as you walk up to them.
 
 ## How it is built
 
@@ -245,7 +251,18 @@ Floors are laid the way they would be: up to the face of each wall, and through 
 
 **Presets** in Options styles everything inside the house at once and furnishes it, without moving a wall. A preset holds each room's floor, walls, ceiling, baseboards, and any paper, paneling or tile on part of a wall; the product of every fixture already in the house, with the counters and vanity tops; the doors inside the house; and its own furniture, rugs, lamps, art, curtains and plants, which take the place of the ones there before. Shelves on the kitchen walls stay with the kitchen. The one the house has now is marked In use.
 
-The first is **Dark academia**: the living room as a library, with green raised-panel wainscoting under green walls, a wall of walnut bookcases, an oxblood leather Chesterfield and cognac club chairs on a Persian rug; the family room for dining, in oxblood damask over tobacco paneling, with a walnut table and sideboard; a green-striped entry and hall; an ink navy primary bedroom with a botanical paper behind a walnut king bed; a guest room in forest damask; a tobacco study; and black and white marble checkerboard baths with cream subway tile to 48 in. Everything is dark walnut floors and furniture, green shaker cabinets, warm marble and aged brass. Its paints, papers, paneling and baseboards are new swatches made for it, and the papers, paneling and Persian rugs are drawn in code, so they repeat without seams. More presets will be built one at a time.
+The first is **Dark academia**. Light comes first from what it falls on: strips washing up the bookcases and under the kitchen shelves, brass picture lights over the paintings, floor uplights in the corners and lamps, at 2700 K where people sit and 3000 K where they work. The bedrooms have no ceiling lights.
+
+- **Living room**, for conversation first: an oxblood Chesterfield and two cognac club chairs across a walnut trunk, with two green wingbacks at its end, on a Persian rug, before a wall of walnut bookcases full of old bindings and curios. A 55 in. TV hangs on the west wall over a low console, where the wingbacks face it. Green walls over raised-panel wainscoting.
+- **Kitchen**, timeless and for cocktails: cream inset shaker cabinets, cupboards and pantry, honed Calacatta marble on the counters and up the wall, brass faucet, a glass-front cupboard over a bar of bottles and coupes, lit from under it.
+- **Family room**, for dining: a walnut table and sideboard under a lit landscape, a brass bar cart, oxblood damask over tobacco paneling.
+- **Primary bedroom**, a study and listening room: a record console between floor-standing speakers under a lit landscape, a club chair and ottoman facing them, a desk under the window and a record shelf, in ink navy with a botanical paper.
+- **Bedroom 3**, a walk-in closet: ivory units with rails, shoe shelves and shelves for bags, each lit under its top, a dressing table with an oval mirror, an island, a full-length mirror and a blush rug, in blush limewash.
+- **Hall bath**, dreamy: a sky painted on the ceiling around the skylight, ferns hung where its light falls, blush limewash and zellige, a terrazzo floor and a sheer linen curtain at the tub.
+- **Ensuite**, classically masculine: bottle green glazed tile to 48 in. and around the tub, a black marble floor, a walnut vanity and an aged brass framed glass door.
+- A guest room in forest damask, a green-striped entry and hall, and a terracotta laundry floor.
+
+Its paints, papers, paneling, tile and baseboards are new swatches made for it, and the papers, paneling, painted sky and Persian rugs are drawn in code, so they repeat without seams. Each Persian rug is drawn at its own size, with borders and motifs sized in inches, in one of five designs: a medallion, flowers all over, a herati lattice, garden panels, or a row of guls on a runner. More presets will be built one at a time.
 
 Change anything after using one, then **Save the house as it is now** to keep it as a preset of your own, named after the one you started from. Your own can be renamed, deleted, or saved over with what the house has now. Presets saved before they styled the whole interior are left out when the house opens. A fixture that would run into a wall or another thing at its new size keeps what it had, and the message says which. Every size the app shows is in inches.
 
@@ -258,7 +275,7 @@ Save how a room looks with P, or **Looks saved for this room** in Options, then 
 Choose **Make a texture** on any product.
 
 - **From a photo**: mark the four corners of one tile or one pattern repeat, and enter its real width. The app straightens it, evens out the light and blends the edges so it repeats.
-- **Draw one**: terrazzo, limestone, marble, checker, wood, palm leaves and others, in your colors.
+- **Draw one**: terrazzo, limestone, marble, checker, wood, palm leaves, a painted sky and others, in your colors. Ones with depth, like paneling, planks, cane and carpet, also get a height map, so light and shadow fall across their relief instead of being painted on. Tile and planks stand up from their joints the same way.
 
 Textures repeat at their real size. A 24 x 12 in. tile is always 24 x 12 in. next to a 60 in. tub.
 

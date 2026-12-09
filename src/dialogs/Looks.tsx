@@ -21,7 +21,7 @@ export function lookOf(p: Project, roomId: string, name: string): Combo {
 const signed = (n: number) => (Math.abs(n) < 0.005 ? 'Same' : `${n > 0 ? '+' : '−'}${usd(Math.abs(n))}`);
 
 /** Set by the 3D view while it is on screen. */
-export const camera: { shot?: () => string } = {};
+export const camera: { shot?: () => string; lights?: (on: boolean) => void } = {};
 
 export function LooksDialog({ room, onClose }: { room: Room; onClose: () => void }) {
   const project = useStore((s) => s.project);

@@ -13,6 +13,7 @@ import { moonAt, phaseName, phasePath } from '../model/moon';
 import { daylight, moment, readClock, sayTime, writeClock } from '../model/sun';
 import type { Option, Project } from '../model/types';
 import { fullScreen } from '../modes/build/hands';
+import { camera } from './Looks';
 import { KINDS, kindOf } from '../modes/rooms/kinds';
 import { entriesIn, LIBRARIES, type Library } from '../model/libraries';
 import { plainView, useStore, type Mode, type OptionsTab } from '../store';
@@ -71,7 +72,7 @@ function Tile({ icon, label, tip, on, onClick, disabled }: { icon: IconName; lab
 }
 
 function HouseTab({ walk, then }: { walk: boolean; then: (f: () => void) => () => void }) {
-  const view = useStore((s) => s.view), doors = useStore((s) => s.doors), shade = useStore((s) => s.shade), framing = useStore((s) => s.framing), original = useStore((s) => s.original);
+  const view = useStore((s) => s.view), doors = useStore((s) => s.doors), bare = useStore((s) => s.bare), lightsOn = useStore((s) => s.lightsOn), shade = useStore((s) => s.shade), framing = useStore((s) => s.framing), original = useStore((s) => s.original);
   const build = useStore((s) => s.mode === 'build' && !s.shared), shared = useStore((s) => s.shared), roomId = useStore((s) => s.roomId), past = useStore((s) => s.past.length), future = useStore((s) => s.future.length);
   const s = useStore.getState();
   return (
@@ -81,7 +82,9 @@ function HouseTab({ walk, then }: { walk: boolean; then: (f: () => void) => () =
         <Tile icon="over" label="Roof off" tip="Take the roof off and look down (middle click)" on={view === 'over'} onClick={() => s.setView(view === 'walk' ? 'over' : 'walk')} />
         <Tile icon="house" label="As it is now" tip="The house before the remodel (N)" on={original} onClick={() => useStore.setState({ original: !original })} />
         <Tile icon="framing" label="Framing" tip="Take the finishes off to see the studs, headers, beams and roof joists (F)" on={framing} onClick={() => useStore.setState({ framing: !framing })} />
-        <Tile icon="doorOpen" label="Doors open" tip="Hold every door open (O)" on={doors} onClick={() => s.setDoors(!doors)} />
+        <Tile icon="doorOpen" label="Doors open" tip="Hold every door open (O)" on={doors} disabled={bare} onClick={() => s.setDoors(!doors)} />
+        <Tile icon="noDoors" label="No doors" tip="Take every door off its hinges" on={bare} onClick={() => useStore.setState({ bare: !bare })} />
+        <Tile icon="bulb" label="Lights" tip="Turn every light in the house on or off (G)" on={lightsOn} onClick={() => camera.lights?.(!lightsOn)} />
         <Tile icon="shade" label="Shading" tip="Shadows and bounced light (H)" on={shade} onClick={() => s.setShade(!shade)} />
         {build && <Tile icon="list" label="In this room" tip="Everything in this room" onClick={then(() => useStore.setState({ list: true }))} />}
         {build && <Tile icon="undo" label="Undo" tip="Undo (Ctrl + Z)" disabled={!past} onClick={s.undo} />}
@@ -161,11 +164,11 @@ function DisplayTab({ threeD }: { threeD: boolean }) {
 
 const MOVES: [string, string][] = [
   ['Drag', 'Look around. Drag up to look down'], ['W A S D', 'Fly the way you look'], ['Space, Shift + Space', 'Up, down'], ['Shift', 'Hold to go faster and see sizes'], ['Minus, Equals', 'Slower, faster'], ['Page Up, Down', 'Look up, down'],
-  ['E', 'Open a door or window, or press a switch, under the mouse'], ['Middle click', 'Roof off, or back inside'], ['Esc', 'Shut what is open, then Options'],
+  ['E', 'Open a door or window, press a switch, or turn a lamp on or off, under the mouse'], ['Middle click', 'Roof off, or back inside'], ['Esc', 'Shut what is open, then Options'],
   ['Right click', 'Finishes, swap it, or add a cabinet'], ['Click a cabinet', 'Pick it, drag it or its handles, or Delete it'], ['Ctrl + click', 'Pick more than one, to move together'], ['Ctrl + Z, Ctrl + Y', 'Undo, redo'],
 ];
 const SWITCHES: [string, string][] = [
-  ['M', 'Rooms'], ['N', 'As it is now, or the remodel'], ['F', 'Framing'], ['O', 'Doors open'], ['H', 'Shading'], ['T', 'Time'], ...(EDITING ? [['V', 'Build or Show'], ['B', 'Buy, and back again']] as [string, string][] : []),
+  ['M', 'Rooms'], ['N', 'As it is now, or the remodel'], ['F', 'Framing'], ['O', 'Doors open'], ['G', 'Every light on or off'], ['H', 'Shading'], ['T', 'Time'], ...(EDITING ? [['V', 'Build or Show'], ['B', 'Buy, and back again']] as [string, string][] : []),
 ];
 const BUILDS: [string, string][] = [
   ['E', 'Pick up or set down, under the mouse'], ['Click', 'Pick it, or set down what you hold'], ['Right click', 'Let go, or finishes for what is there'], ['Scroll', 'Push what you hold away or closer, or the next product'], ['Shift + scroll', 'Turn what you hold'],

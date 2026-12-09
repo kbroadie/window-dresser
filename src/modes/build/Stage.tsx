@@ -25,7 +25,7 @@ export default function Stage() {
   const [problem, setProblem] = useState<string>();
   const [turned, setTurned] = useState<number>(useStore.getState().turn);
   const menu = useStore((s) => s.menu), sel = useStore((s) => s.sel), tool = useStore((s) => s.tool), mode = useStore((s) => s.mode), view = useStore((s) => s.view), goto = useStore((s) => s.goto), shared = useStore((s) => s.shared), list = useStore((s) => s.list);
-  const doors = useStore((s) => s.doors), shade = useStore((s) => s.shade), sun = useStore((s) => s.sun), eye = useStore((s) => s.eye), field = useStore((s) => s.field), live = useStore((s) => s.live), speed = useStore((s) => s.speed), detail = useStore((s) => s.detail), framing = useStore((s) => s.framing);
+  const doors = useStore((s) => s.doors), bare = useStore((s) => s.bare), shade = useStore((s) => s.shade), sun = useStore((s) => s.sun), eye = useStore((s) => s.eye), field = useStore((s) => s.field), live = useStore((s) => s.live), speed = useStore((s) => s.speed), detail = useStore((s) => s.detail), framing = useStore((s) => s.framing);
   const build = mode === 'build' && !shared, touch = !useMedia('(hover: hover) and (pointer: fine)');
 
   useEffect(() => {
@@ -34,23 +34,26 @@ export default function Stage() {
     try {
       world = new World(host.current!, {
         room: (roomId) => useStore.setState({ roomId }), moved: savePose, view: () => hands?.viewed(), opened: () => setOpen(true),
+        lit: (all) => { if (all !== useStore.getState().lightsOn) useStore.setState({ lightsOn: all }); },
         turned: (deg) => { setTurned(deg); const t = asTurn(deg); if (t !== useStore.getState().turn) useStore.getState().setTurn(t); },
       }, pose);
     } catch (e) { console.error(e); setFailed(true); return; }
     // The first picture already has the doors and the light as they should be.
-    world.setDoors(s.doors); world.setBody(s.eye, s.field); world.setLight(s.sun, s.shade);
+    world.setDoors(s.doors); world.setBare(s.bare); world.setBody(s.eye, s.field); world.setLight(s.sun, s.shade);
     hands = new Hands(world, setProblem);
     camera.shot = () => { const url = world.shot(); hands!.see(); return url; };
+    camera.lights = (on) => world.allLights(on);
     if (!pose) world.goto(s.roomId);
     world.turn(s.turn);
     world.setView(s.view);
     setRig({ world, hands });
     if (import.meta.env.DEV) Object.assign(window, { rig: { world, hands }, store: useStore });
-    return () => { camera.shot = undefined; hands!.stop(); world.dispose(); setRig(null); };
+    return () => { camera.shot = undefined; camera.lights = undefined; hands!.stop(); world.dispose(); setRig(null); };
   }, []);
 
   useEffect(() => { rig?.world.setView(view); }, [rig, view]);
   useEffect(() => { rig?.world.setDoors(doors); }, [rig, doors]);
+  useEffect(() => { rig?.world.setBare(bare); }, [rig, bare]);
   useEffect(() => { rig?.world.setBody(eye, field); }, [rig, eye, field]);
   useEffect(() => { if (rig) rig.world.speed = speed; }, [rig, speed]);
   useEffect(() => { rig?.world.setDetail(detail); }, [rig, detail]);
@@ -241,6 +244,7 @@ function keyboard(rig: Rig) {
       case 'KeyN': useStore.setState({ original: !s.original }); return;
       case 'KeyM': s.open({ kind: 'rooms' }); return;
       case 'KeyO': s.setDoors(!s.doors); return;
+      case 'KeyG': camera.lights?.(!s.lightsOn); return;
       case 'KeyH': s.setShade(!s.shade); return;
       case 'KeyT': e.preventDefault(); s.open({ kind: 'options', tab: 'house' }); return;
       case 'Minus': s.setSpeed(s.speed - 1); s.say(`Speed: ${['slow', 'normal', 'fast'][useStore.getState().speed]}`); return;

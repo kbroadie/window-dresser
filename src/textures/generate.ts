@@ -22,6 +22,7 @@ export const GEN_INFO: Record<GenKind, { label: string; feature: string; colors:
   damask: { label: 'Damask', feature: 'Motif width', colors: ['Ground', 'Motif'], defaults: { widthIn: 21, featureIn: 10.5 } },
   persian: { label: 'Persian rug', feature: 'Rug depth', colors: ['Field', 'Border', 'Motif', 'Accent'], defaults: { widthIn: 108, featureIn: 72 } },
   wainscot: { label: 'Wainscot panels', feature: 'Panel width', colors: ['Paint'], defaults: { widthIn: 36, featureIn: 18 } },
+  clouds: { label: 'Painted sky', feature: 'Cloud size', colors: ['Sky', 'Cloud', 'Cloud shade'], defaults: { widthIn: 120, featureIn: 30 } },
 };
 
 function random(seed: number) {
@@ -153,7 +154,7 @@ export function paint(ctx: CanvasRenderingContext2D, g: GenTexture, W: number, H
       fillPixels(ctx, W, H, (u, v) => {
         const p = Math.floor(u * planks), edge = (u * planks) % 1;
         const t = grain(u, v + tone[p]) * 0.5 + fine(u, v + tone[p] * 2) * 0.3 + tone[p] * 0.28;
-        const gap = edge < 0.02 || edge > 0.98 ? 0.55 : 0;
+        const gap = edge < 0.008 || edge > 0.992 ? 0.35 : 0;
         return mix(base, second, t * 0.95 - 0.12 + gap);
       });
       break;
@@ -202,7 +203,7 @@ export function paint(ctx: CanvasRenderingContext2D, g: GenTexture, W: number, H
       const n = whole(g.widthIn, g.featureIn), s = W / n;
       ctx.fillStyle = c(0);
       ctx.fillRect(0, 0, W, H);
-      for (const [off, color] of [[0, c(1)], [Math.max(1.5, ppi * 0.12), shade(c(0), 2)]] as const) {
+      for (const [off, color] of [[0, c(1)]] as const) {
         ctx.strokeStyle = color;
         ctx.lineWidth = Math.max(1.2, ppi * 0.12);
         ctx.beginPath();
@@ -226,16 +227,6 @@ export function paint(ctx: CanvasRenderingContext2D, g: GenTexture, W: number, H
           ctx.fill();
         });
       }
-      ctx.strokeStyle = shade(c(0), -9);
-      ctx.lineWidth = s * 0.04;
-      ctx.beginPath();
-      for (let i = -n; i <= n * 2; i++) {
-        ctx.moveTo(i * s, 0); ctx.lineTo(i * s + H, H);
-        ctx.moveTo(i * s, 0); ctx.lineTo(i * s - H, H);
-        ctx.moveTo(i * s, 0); ctx.lineTo(i * s, H);
-        ctx.moveTo(0, i * s); ctx.lineTo(W, i * s);
-      }
-      ctx.stroke();
       break;
     }
     case 'palm': {
@@ -336,60 +327,208 @@ export function paint(ctx: CanvasRenderingContext2D, g: GenTexture, W: number, H
       break;
     }
     case 'persian': {
-      // One whole rug, its middle at the corner so it lines up with the middle of the rug it is laid on. The width is the rug's, the feature its depth.
-      const hw = W / 2, hd = Math.min(hw, (hw * g.featureIn) / g.widthIn), b = Math.min(hw, hd) * 0.2;
+      // One whole rug. A top is pictured across its depth from its back and along its width from its middle, so the rug is drawn turned, its back at the left edge.
+      // The width is the rug's, the feature its depth.
+      // Borders and motifs are sized in inches, as a weaver would, so a small rug has fewer of them rather than smaller ones.
+      // A runner has a row of guls down its length; others take one of four designs, by the seed.
+      const hw = W / 2, hd = Math.min(hw, (hw * g.featureIn) / g.widthIn), short = Math.min(g.widthIn, g.featureIn), inch = ppi;
+      const b = Math.min(13, Math.max(4.5, short * 0.13)) * inch, guard = Math.max(0.8, short * 0.012) * inch, runner = g.widthIn / g.featureIn > 2.2;
+      const style = runner ? 'gul' : (['medallion', 'allover', 'herati', 'garden'] as const)[Math.abs(Math.round(g.seed)) % 4];
+      const poly = (pts: [number, number][], color: string) => { ctx.fillStyle = color; ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); ctx.fill(); };
+      /** A star of `n` points, or a hooked octagon when `inner` is close to 1. */
+      const star = (x: number, y: number, rx: number, ry: number, n: number, inner: number, color: string) => poly(Array.from({ length: n * 2 }, (_, i): [number, number] => { const a = (i / (n * 2)) * Math.PI * 2, k = i % 2 ? inner : 1; return [x + Math.cos(a) * rx * k, y + Math.sin(a) * ry * k]; }), color);
+      const rosette = (x: number, y: number, r: number, petal: string, heart: string) => { for (let p = 0; p < 8; p++) { const a = (p / 8) * Math.PI * 2; ctx.fillStyle = petal; ctx.beginPath(); ctx.ellipse(x + Math.cos(a) * r * 0.55, y + Math.sin(a) * r * 0.55, r * 0.42, r * 0.2, a, 0, 6.29); ctx.fill(); } ctx.fillStyle = heart; ctx.beginPath(); ctx.arc(x, y, r * 0.3, 0, 6.29); ctx.fill(); };
       ctx.fillStyle = c(0); ctx.fillRect(0, 0, W, H);
-      wrapped(ctx, W, H, 0, 0, () => {
+      wrapped(ctx, W, H, hd, 0, () => {
+        ctx.rotate(Math.PI / 2);
         const box = (inset: number, color: string) => { ctx.fillStyle = color; ctx.fillRect(-hw + inset, -hd + inset, (hw - inset) * 2, (hd - inset) * 2); };
-        box(0, c(3)); box(b * 0.08, c(1)); box(b * 0.92, c(3)); box(b, c(0));
-        // Little flowers along the border.
-        const step = b * 0.9;
-        ctx.fillStyle = c(2);
-        for (let x = -hw + b; x <= hw - b; x += step) for (const y of [-hd + b / 2, hd - b / 2]) diamondAt(ctx, x, y, b * 0.22);
-        for (let y = -hd + b; y <= hd - b; y += step) for (const x of [-hw + b / 2, hw - b / 2]) diamondAt(ctx, x, y, b * 0.22);
-        // A field of small flowers.
-        const fx = hw - b * 1.4, fy = hd - b * 1.4, k = b * 0.75;
-        for (let x = -fx; x <= fx + 0.1; x += k) for (let y = -fy; y <= fy + 0.1; y += k) {
-          ctx.fillStyle = (Math.round(x / k) + Math.round(y / k)) % 2 ? c(2) : c(3);
-          diamondAt(ctx, x, y, k * 0.16);
+        box(0, c(3)); box(guard, c(1)); box(b - guard, c(3)); box(b, c(0));
+        // The main border: diamonds and small rosettes in turn, about every 6 in.
+        const step = Math.max(4.5, Math.min(7, short * 0.07)) * inch, mid = b / 2;
+        for (const [len, along] of [[hw, (t: number, s: number): [number, number] => [t, s * (hd - mid)]], [hd, (t: number, s: number): [number, number] => [s * (hw - mid), t]]] as const) {
+          const count = Math.max(2, Math.round(((len - b) * 2) / step));
+          for (let i = 0; i <= count; i++) for (const s of [-1, 1]) {
+            const [x, y] = along(-(len - b) + (i * (len - b) * 2) / count, s);
+            if (i % 2) rosette(x, y, (b - guard * 2) * 0.32, c(2), c(3)); else { ctx.fillStyle = c(2); diamondAt(ctx, x, y, (b - guard * 2) * 0.36); ctx.fillStyle = c(0); diamondAt(ctx, x, y, (b - guard * 2) * 0.14); }
+          }
         }
-        // Corners and the medallion in the middle, each a few rings.
-        for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) for (const [r, color] of [[b * 1.5, c(1)], [b * 1.1, c(3)], [b * 0.7, c(2)]] as const) {
-          ctx.save(); ctx.beginPath(); ctx.rect(-hw + b, -hd + b, (hw - b) * 2, (hd - b) * 2); ctx.clip();
-          ctx.fillStyle = color; ctx.beginPath(); ctx.ellipse(sx * (hw - b), sy * (hd - b), r * 1.3, r, 0, 0, 6.29); ctx.fill(); ctx.restore();
+        const fx = hw - b, fy = hd - b;
+        ctx.save(); ctx.beginPath(); ctx.rect(-fx, -fy, fx * 2, fy * 2); ctx.clip();
+        if (style === 'medallion') {
+          // A stepped medallion with pendants at its ends, quarter medallions in the corners, and small motifs scattered about the field.
+          const rx = fx * 0.36, ry = fy * 0.5, cell = 7 * inch;
+          for (let x = -fx + cell / 2; x < fx; x += cell) for (let y = -fy + cell / 2; y < fy; y += cell) { ctx.fillStyle = (Math.round(x / cell) + Math.round(y / cell)) % 2 ? c(3) : c(2); diamondAt(ctx, x, y, inch * 0.9); }
+          for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { star(sx * fx, sy * fy, rx * 0.8, ry * 0.8, 8, 0.86, c(1)); star(sx * fx, sy * fy, rx * 0.55, ry * 0.55, 8, 0.86, c(3)); }
+          for (const s of [-1, 1]) { star(s * (rx + inch * 3), 0, inch * 3, ry * 0.25, 4, 0.5, c(1)); }
+          star(0, 0, rx, ry, 8, 0.86, c(1)); star(0, 0, rx * 0.78, ry * 0.78, 8, 0.86, c(3)); star(0, 0, rx * 0.56, ry * 0.56, 8, 0.86, c(0)); rosette(0, 0, Math.min(rx, ry) * 0.42, c(2), c(1));
+        } else if (style === 'allover') {
+          // Rows of flowers joined by vines, every 9 in.
+          const cell = 9 * inch;
+          ctx.strokeStyle = c(3); ctx.lineWidth = inch * 0.35;
+          for (let x = -fx; x < fx + cell; x += cell) for (let y = -fy; y < fy + cell; y += cell) { ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + cell * 0.5, y - cell * 0.3, x + cell, y); ctx.moveTo(x, y); ctx.quadraticCurveTo(x - cell * 0.3, y + cell * 0.5, x, y + cell); ctx.stroke(); }
+          for (let x = -fx; x < fx + cell; x += cell) for (let y = -fy; y < fy + cell; y += cell) {
+            const odd = (Math.round(x / cell) + Math.round(y / cell)) % 2;
+            rosette(x, y, inch * 3, odd ? c(2) : c(1), odd ? c(1) : c(2));
+            ctx.fillStyle = c(2); diamondAt(ctx, x + cell / 2, y + cell / 2, inch);
+          }
+        } else if (style === 'herati') {
+          // A lattice of diamonds, each with a rosette in it and a leaf curling at each point.
+          const cw = 8 * inch, ch = 10 * inch;
+          for (let x = -fx - cw; x < fx + cw; x += cw) for (let y = -fy - ch; y < fy + ch; y += ch) {
+            const sx = x + ((Math.round(y / ch) % 2) * cw) / 2;
+            ctx.strokeStyle = c(1); ctx.lineWidth = inch * 0.5; ctx.beginPath(); ctx.moveTo(sx, y - ch / 2); ctx.lineTo(sx + cw / 2, y); ctx.lineTo(sx, y + ch / 2); ctx.lineTo(sx - cw / 2, y); ctx.closePath(); ctx.stroke();
+            rosette(sx, y, inch * 1.6, c(2), c(3));
+            for (const [lx, ly, a] of [[sx + cw * 0.3, y, 0], [sx - cw * 0.3, y, Math.PI], [sx, y + ch * 0.3, Math.PI / 2], [sx, y - ch * 0.3, -Math.PI / 2]] as const) { ctx.fillStyle = c(3); ctx.beginPath(); ctx.ellipse(lx, ly, inch * 1.3, inch * 0.45, a + 0.5, 0, 6.29); ctx.fill(); }
+          }
+        } else if (style === 'garden') {
+          // Garden compartments, each with a cypress or a flowering tree, in panels of field and border colors.
+          const across = Math.max(2, Math.round((fx * 2) / (16 * inch))), down = Math.max(2, Math.round((fy * 2) / (16 * inch))), pw = (fx * 2) / across, ph = (fy * 2) / down;
+          for (let i = 0; i < across; i++) for (let j = 0; j < down; j++) {
+            const x0 = -fx + i * pw, y0 = -fy + j * ph, cx = x0 + pw / 2, cy = y0 + ph / 2, odd = (i + j) % 2;
+            ctx.fillStyle = odd ? c(1) : c(0); ctx.fillRect(x0, y0, pw, ph);
+            ctx.strokeStyle = c(3); ctx.lineWidth = inch * 0.6; ctx.strokeRect(x0, y0, pw, ph);
+            if (odd) poly([[cx, cy - ph * 0.36], [cx + pw * 0.16, cy + ph * 0.26], [cx - pw * 0.16, cy + ph * 0.26]], c(3));
+            else { rosette(cx, cy - ph * 0.08, Math.min(pw, ph) * 0.24, c(2), c(1)); ctx.fillStyle = c(3); ctx.fillRect(cx - inch * 0.3, cy + ph * 0.1, inch * 0.6, ph * 0.28); }
+          }
+        } else {
+          // A runner: a row of octagonal guls down its length, small diamonds between them.
+          const along = hw > hd, len = along ? fx : fy, wide = along ? fy : fx, n = Math.max(2, Math.round((len * 2) / (16 * inch))), gap = (len * 2) / n;
+          for (let i = 0; i < n; i++) {
+            const t = -len + gap * (i + 0.5), [x, y] = along ? [t, 0] : [0, t], rx = (along ? gap : wide * 2) * 0.36, ry = (along ? wide * 2 : gap) * 0.36;
+            star(x, y, rx, ry, 4, 0.92, c(1)); star(x, y, rx * 0.72, ry * 0.72, 4, 0.92, c(3));
+            for (const [qx, qy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { ctx.fillStyle = (qx * qy > 0) ? c(2) : c(0); ctx.fillRect(x, y, qx * rx * 0.36, qy * ry * 0.36); }
+            ctx.fillStyle = c(2); const [dx, dy] = along ? [gap / 2, 0] : [0, gap / 2]; diamondAt(ctx, x + dx, y + dy, Math.min(rx, ry) * 0.3);
+          }
         }
-        for (const [k2, color] of [[1, c(1)], [0.78, c(3)], [0.56, c(2)], [0.32, c(1)], [0.14, c(3)]] as const) {
-          ctx.fillStyle = color; ctx.beginPath();
-          const rx = (hw - b) * 0.42 * k2, ry = (hd - b) * 0.6 * k2;
-          for (let a = 0; a < 16; a++) { const t = (a / 16) * 6.283, r = a % 2 ? 0.8 : 1; ctx.lineTo(Math.cos(t) * rx * r, Math.sin(t) * ry * r); }
-          ctx.closePath(); ctx.fill();
-        }
-        for (const y of [-1, 1]) { ctx.fillStyle = c(1); diamondAt(ctx, 0, y * (hd - b) * 0.78, b * 0.45); }
+        ctx.restore();
       });
-      paper(ctx, W, H, rnd, 18);
+      paper(ctx, W, H, rnd, 14);
+      break;
+    }
+    case 'clouds': {
+      // A sky painted on a ceiling: soft clouds, each a little darker on one side where the painter shaded it, over a pale blue.
+      const n = whole(g.widthIn, g.featureIn), layers = [1, 2, 4, 9].map((k) => wrapNoise(n * k, n * k, rnd)), tint = wrapNoise(n * 2, n * 2, rnd), sky = rgb(c(0)), cloud = rgb(c(1)), dim = rgb(c(2));
+      fillPixels(ctx, W, H, (u, v) => {
+        const t = layers[0](u, v) * 0.5 + layers[1](u, v) * 0.27 + layers[2](u, v) * 0.15 + layers[3](u, v) * 0.08, puff = Math.min(1, Math.max(0, (t - 0.47) / 0.2));
+        return mix(sky, mix(cloud, dim, Math.max(0, tint(u, v) - 0.45) * 1.6), puff * puff * (3 - 2 * puff));
+      });
       break;
     }
     case 'wainscot': {
       // Raised panels between stiles, a rail along the bottom and a chair rail along the top. The picture's top is the top of the paneling.
-      const n = whole(g.widthIn, g.featureIn), s = W / n, light = shade(c(0), 9), dark = shade(c(0), -16), deep = shade(c(0), -26);
+      // Painted all one color: the light and shade on the panels come from their shape, in relief().
       ctx.fillStyle = c(0); ctx.fillRect(0, 0, W, H);
-      const cap = H * 0.07, rail = H * 0.13, base = H * 0.16, stile = s * 0.14, line = Math.max(1, ppi * 0.12);
-      ctx.fillStyle = light; ctx.fillRect(0, 0, W, cap * 0.45);
-      ctx.fillStyle = deep; ctx.fillRect(0, cap, W, line * 1.5);
-      for (let i = 0; i < n; i++) {
-        const x0 = i * s + stile / 2, x1 = (i + 1) * s - stile / 2, y0 = cap + rail, y1 = H - base, bev = Math.min(s, y1 - y0) * 0.09;
-        ctx.fillStyle = dark; ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
-        ctx.fillStyle = shade(c(0), 4); ctx.fillRect(x0 + line, y0 + line, x1 - x0 - line, y1 - y0 - line);
-        // The bevel: lit along the top and left, in shade along the bottom and right.
-        ctx.fillStyle = light; ctx.beginPath(); ctx.moveTo(x0 + line, y0 + line); ctx.lineTo(x1, y0 + line); ctx.lineTo(x1 - bev, y0 + bev); ctx.lineTo(x0 + bev, y0 + bev); ctx.lineTo(x0 + bev, y1 - bev); ctx.lineTo(x0 + line, y1); ctx.closePath(); ctx.fill();
-        ctx.fillStyle = dark; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x0 + line, y1); ctx.lineTo(x0 + bev, y1 - bev); ctx.lineTo(x1 - bev, y1 - bev); ctx.lineTo(x1 - bev, y0 + bev); ctx.lineTo(x1, y0 + line); ctx.closePath(); ctx.fill();
-        ctx.fillStyle = c(0); ctx.fillRect(x0 + bev, y0 + bev, x1 - x0 - bev * 2, y1 - y0 - bev * 2);
-      }
-      ctx.fillStyle = deep; ctx.fillRect(0, H - line * 1.5, W, line * 1.5);
       paper(ctx, W, H, rnd, 4);
       break;
     }
   }
+}
+
+/** How deep the relief of each kind is, in inches from its lowest to its highest. Kinds that aren't here are flat. */
+export const RELIEF: Partial<Record<GenKind, number>> = { wainscot: 0.75, block: 0.4, wood: 0.06, cane: 0.12, grasscloth: 0.05, diamond: 0.12, plaster: 0.05, carpet: 0.3, persian: 0.12, damask: 0.015, grain: 0.02, veneer: 0.008 };
+
+/**
+ * The shape of a finish as heights, white highest and black lowest, from 0 to RELIEF inches, made into bumps that the light falls on.
+ * It lines up with paint() and wraps the same way. False for a finish that is flat.
+ */
+export function relief(ctx: CanvasRenderingContext2D, g: GenTexture, W: number, H: number): boolean {
+  if (!RELIEF[g.kind]) return false;
+  const rnd = random(g.seed + 7), ppi = W / g.widthIn, gray = (k: number) => `rgb(${Math.round(k * 255)}, ${Math.round(k * 255)}, ${Math.round(k * 255)})`;
+  const noise = (f: (u: number, v: number) => number) => fillPixels(ctx, W, H, (u, v) => { const k = Math.max(0, Math.min(255, f(u, v) * 255)); return [k, k, k]; });
+  switch (g.kind) {
+    case 'wainscot': {
+      // The cap rail stands proud, the stiles and rails are flat, and each panel steps down at its edge and rises over a bevel to its field.
+      const n = whole(g.widthIn, g.featureIn), s = W / n, cap = H * 0.07, rail = H * 0.13, base = H * 0.16, stile = s * 0.14, step = Math.max(1, ppi * 0.25);
+      ctx.fillStyle = gray(0.5); ctx.fillRect(0, 0, W, H);
+      const lip = ctx.createLinearGradient(0, 0, 0, cap); lip.addColorStop(0, gray(0.8)); lip.addColorStop(0.45, gray(1)); lip.addColorStop(1, gray(0.62));
+      ctx.fillStyle = lip; ctx.fillRect(0, 0, W, cap);
+      ctx.fillStyle = gray(0.44); ctx.fillRect(0, cap, W, step);
+      for (let i = 0; i < n; i++) {
+        const x0 = i * s + stile / 2, x1 = (i + 1) * s - stile / 2, y0 = cap + rail, y1 = H - base, bev = Math.min(s, y1 - y0) * 0.09;
+        // The bevel as rings that rise from the bottom of the groove to the field.
+        const rings = Math.max(4, Math.round(bev));
+        for (let k = 0; k <= rings; k++) {
+          const t = k / rings, inset = step + t * (bev - step);
+          ctx.fillStyle = gray(0.2 + t * 0.32);
+          ctx.fillRect(x0 + inset, y0 + inset, x1 - x0 - inset * 2, y1 - y0 - inset * 2);
+        }
+        ctx.fillStyle = gray(0.2); ctx.fillRect(x0, y0, x1 - x0, step); ctx.fillRect(x0, y1 - step, x1 - x0, step); ctx.fillRect(x0, y0, step, y1 - y0); ctx.fillRect(x1 - step, y0, step, y1 - y0);
+      }
+      // A small bead where the base board meets the panels.
+      ctx.fillStyle = gray(0.66); ctx.fillRect(0, H - base, W, step);
+      return true;
+    }
+    case 'block': {
+      const rows = whole(g.widthIn, g.featureIn), rough = wrapNoise(56, 56, rnd), joint = 0.2 / g.featureIn;
+      noise((u, v) => {
+        const r = v * rows, row = Math.floor(r), y = r - row, x = ((u * rows) / 2 + (row % 2) * 0.5) % 1;
+        const edge = Math.min(y, 1 - y, x * 2, (1 - x) * 2) / joint;
+        return (edge < 1 ? 0.15 : Math.min(1, 0.7 + (edge - 1) * 0.15)) + rough(u, v) * 0.15;
+      });
+      return true;
+    }
+    case 'wood': {
+      const planks = whole(g.widthIn, g.featureIn), grain = wrapNoise(planks * 14, 4, rnd);
+      noise((u, v) => { const edge = (u * planks) % 1, d = Math.min(edge, 1 - edge) * g.featureIn; return (d < 0.04 ? 0 : Math.min(1, 0.6 + d * 2)) - grain(u, v) * 0.08; });
+      return true;
+    }
+    case 'grain': case 'veneer': {
+      // Open grain sits a little lower than the wood around it.
+      const n = whole(g.widthIn, g.featureIn), across = g.kind === 'grain', streak = across ? wrapNoise(3, n * 9, rnd) : wrapNoise(n, 3, rnd), fine = across ? wrapNoise(7, n * 34, rnd) : wrapNoise(n * 4, 5, rnd);
+      noise((u, v) => 1 - streak(u, v) * 0.5 - fine(u, v) * 0.5);
+      return true;
+    }
+    case 'cane': {
+      // Strands woven over and under, with open holes between them.
+      const n = whole(g.widthIn, g.featureIn), s = W / n;
+      ctx.fillStyle = gray(0.55); ctx.fillRect(0, 0, W, H);
+      ctx.lineCap = 'round';
+      for (const [w, k] of [[s * 0.2, 0.75], [s * 0.1, 1]] as const) {
+        ctx.strokeStyle = gray(k); ctx.lineWidth = w; ctx.beginPath();
+        for (let i = -n; i <= n * 2; i++) { ctx.moveTo(i * s, 0); ctx.lineTo(i * s + H, H); ctx.moveTo(i * s, 0); ctx.lineTo(i * s - H, H); ctx.moveTo(i * s, 0); ctx.lineTo(i * s, H); ctx.moveTo(0, i * s); ctx.lineTo(W, i * s); }
+        ctx.stroke();
+      }
+      ctx.fillStyle = gray(0);
+      for (let y = 0; y < Math.round(H / s); y++) for (let x = 0; x < n; x++) wrapped(ctx, W, H, (x + 0.5) * s, (y + 0.5) * s, () => {
+        ctx.beginPath();
+        for (let k = 0; k < 8; k++) ctx.lineTo(Math.cos(k * 0.785 + 0.39) * s * 0.24, Math.sin(k * 0.785 + 0.39) * s * 0.24);
+        ctx.fill();
+      });
+      return true;
+    }
+    case 'grasscloth': {
+      const n = whole(g.widthIn, g.featureIn), strands = wrapNoise(5, n, rnd), knots = wrapNoise(Math.ceil(n / 3), n, rnd);
+      noise((u, v) => 0.3 + strands(u, v) * 0.5 + Math.pow(knots(u, v), 4) * 0.4);
+      return true;
+    }
+    case 'diamond': {
+      const n = whole(g.widthIn, g.featureIn), s = W / n;
+      ctx.fillStyle = gray(1); ctx.fillRect(0, 0, W, H);
+      for (const [w, k] of [[Math.max(2.4, ppi * 0.3), 0.5], [Math.max(1.2, ppi * 0.12), 0]] as const) {
+        ctx.strokeStyle = gray(k); ctx.lineWidth = w; ctx.beginPath();
+        for (let i = -n * 2; i <= n * 3; i++) { ctx.moveTo(i * s, 0); ctx.lineTo(i * s + H / 2, H); ctx.moveTo(i * s, 0); ctx.lineTo(i * s - H / 2, H); }
+        ctx.stroke();
+      }
+      return true;
+    }
+    case 'plaster': {
+      const n = whole(g.widthIn, g.featureIn), layers = [1, 4, 12].map((k) => wrapNoise(n * k, n * k, rnd));
+      noise((u, v) => layers[0](u, v) * 0.5 + layers[1](u, v) * 0.3 + layers[2](u, v) * 0.2);
+      return true;
+    }
+    case 'carpet': case 'persian': {
+      // Pile: tufts of yarn, each a little taller or shorter.
+      const n = g.kind === 'carpet' ? whole(g.widthIn, g.featureIn) : Math.round(g.widthIn * 4), tufts = wrapNoise(n, Math.round(n * H / W), rnd), fine = wrapNoise(n * 2, Math.round(n * 2 * H / W), rnd);
+      noise((u, v) => tufts(u, v) * 0.6 + fine(u, v) * 0.4);
+      return true;
+    }
+    case 'damask': {
+      // The motif is printed thick, so it stands a little off the ground.
+      paint(ctx, { ...g, colors: ['hsl(0, 0%, 20%)', 'hsl(0, 0%, 90%)'] }, W, H);
+      return true;
+    }
+  }
+  return false;
 }
 
 function diamondAt(ctx: CanvasRenderingContext2D, x: number, y: number, r: number) {
@@ -428,7 +567,8 @@ export function generateTexture(g: GenTexture): StoredTexture {
   canvas.width = canvas.height = W;
   const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
   paint(ctx, g, W, W);
-  const out = { src: canvas.toDataURL('image/png'), w: W, h: W };
+  const out: StoredTexture = { src: canvas.toDataURL('image/png'), w: W, h: W };
+  if (relief(ctx, g, W, W)) out.height = canvas.toDataURL('image/png');
   if (cache.size > 80) cache.delete(cache.keys().next().value!);
   cache.set(key, out);
   return out;

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { lightness, shade } from '../model/color';
 import type { Cover, GenKind, GenTexture, Lookup, NowFloor, Option, Textures } from '../model/types';
 import { lit, type Sort } from './shade';
-import { fillWith, isTiled, resolveTexture, sheetCell, staggerOf, tileCell, type Placed, type Tex } from '../textures/pattern';
+import { fillWith, isPlank, isTiled, resolveTexture, sheetCell, staggerOf, tileCell, type Placed, type Tex } from '../textures/pattern';
 
 /** Turns products into materials. Pictures are drawn to a canvas at their real size and repeat by the inch. */
 
@@ -30,7 +30,10 @@ function drawPicture(ctx: CanvasRenderingContext2D, img: HTMLImageElement, p: Pl
   ctx.restore();
 }
 
-interface Laid { canvas: HTMLCanvasElement; w: number; h: number; angle: number; /** Set when one repeat is one picture. */ sheet?: Tex }
+interface Laid { canvas: HTMLCanvasElement; w: number; h: number; angle: number; /** Set when one repeat is one picture. */ sheet?: Tex; /** Heights to make bumps from, white highest, `depth` inches from black to white. */ bump?: HTMLCanvasElement; depth?: number }
+
+/** How deep the joints between tiles and planks are. */
+const JOINT_DEPTH = 0.08;
 
 /** One repeat of a finish, drawn in inches. */
 async function lay(option: Option, textures: Textures, { layout = 'grid', turned }: Partial<Cover>, alt: Option | undefined, most: number): Promise<Laid | null> {
@@ -38,6 +41,7 @@ async function lay(option: Option, textures: Textures, { layout = 'grid', turned
   await Promise.all([option, alt].map((o) => o?.gen && !o.textureId && !o.look?.maps && generateLater(o.gen)));
   const tex = resolveTexture(option, textures), texAlt = alt ? resolveTexture(alt, textures) : null;
   const img = tex && (await picture(tex.src)), imgAlt = texAlt && (await picture(texAlt.src));
+  const high = tex?.height ? await picture(tex.height).catch(() => null) : null, highAlt = texAlt?.height ? await picture(texAlt.height).catch(() => null) : null;
   const sheetOf = (w: number, h: number, ppi = Math.min(26, most / Math.max(w, h))) => {
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(4, Math.round(w * ppi));
@@ -52,7 +56,10 @@ async function lay(option: Option, textures: Textures, { layout = 'grid', turned
     const size = option.sizeIn, usable = layout === 'checker' && Math.abs(size.w - size.h) >= 0.1 ? 'grid' : layout, base = tileCell(size, usable, turned, staggerOf(option));
     // Generated stone is bigger than a tile: cut each tile from a different part so they don't all match.
     const vary = !!tex && !option.textureId && (tex.w > size.w * 1.2 || tex.h > size.h * 1.2), n = vary ? 4 : 1;
-    const { canvas, ctx } = sheetOf(base.w * n, base.h * n), joint = shade(option.swatch, lightness(option.swatch) > 45 ? -22 : 14);
+    const { canvas, ctx } = sheetOf(base.w * n, base.h * n), plank = isPlank(option), L = lightness(option.swatch), joint = plank ? shade(option.swatch, -12) : `hsl(40, 6%, ${Math.round(L > 45 ? L - 20 : L + 18)}%)`, line = plank ? JOINT : JOINT * 2;
+    // Grout is a warm gray, darker than light tile and lighter than dark tile. The faces of the tiles stand up from the joints between them. Any relief of their own is laid the same way.
+    const depth = Math.max(JOINT_DEPTH, tex?.depth ?? 0, texAlt?.depth ?? 0), face = Math.round(255 * (1 - JOINT_DEPTH / depth / 2)), bump = sheetOf(base.w * n, base.h * n);
+    bump.ctx.fillStyle = `rgb(${face}, ${face}, ${face})`; bump.ctx.fillRect(0, 0, base.w * n, base.h * n);
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) base.tiles.forEach((t, k) => {
       // Tiles split across the cell edge must show the same cut on both sides.
       const col = t.x < 0 ? (i + n - 1) % n : i, row = t.y < 0 ? (j + n - 1) % n : j, pick = (row * 5 + col * 3 + (t.which || k ? 7 : 0)) % 16;
@@ -67,25 +74,43 @@ async function lay(option: Option, textures: Textures, { layout = 'grid', turned
       if (use.tex && use.img) for (const p of fillWith(use.tex, size.w + ox, size.h + oy)) drawPicture(ctx, use.img, { ...p, x: p.x - ox, y: p.y - oy });
       if (other && !alt) { ctx.fillStyle = 'hsla(160, 20%, 12%, 0.62)'; ctx.fillRect(0, 0, size.w, size.h); }
       ctx.restore();
+      const b = bump.ctx, hi = other && alt ? highAlt : high;
+      b.save();
+      b.translate(i * base.w + t.x, j * base.h + t.y);
+      b.beginPath(); b.rect(0, 0, t.w, t.h); b.clip();
+      if (hi && use.tex) {
+        b.save();
+        if (turned) { b.translate(t.w, 0); b.rotate(Math.PI / 2); }
+        // Relief is drawn over the face, from the joints up.
+        b.globalAlpha = (use.tex.depth ?? depth) / depth;
+        for (const p of fillWith(use.tex, size.w + ox, size.h + oy)) drawPicture(b, hi, { ...p, x: p.x - ox, y: p.y - oy });
+        b.restore();
+      }
+      // The joint, with its edges eased into it.
+      b.strokeStyle = `rgb(${Math.round(face * 0.55)}, ${Math.round(face * 0.55)}, ${Math.round(face * 0.55)})`; b.lineWidth = line * 1.8; b.strokeRect(0, 0, t.w, t.h);
+      b.strokeStyle = 'rgb(0, 0, 0)'; b.lineWidth = line; b.strokeRect(0, 0, t.w, t.h);
+      b.restore();
       // No two tiles are quite the same.
       const tone = ((pick * 37) % 11) / 11 - 0.5;
       ctx.fillStyle = tone > 0 ? `hsla(0, 0%, 100%, ${tone * 0.05})` : `hsla(0, 0%, 0%, ${-tone * 0.05})`; ctx.fillRect(0, 0, t.w, t.h);
-      ctx.strokeStyle = joint; ctx.lineWidth = JOINT * 2; ctx.strokeRect(0, 0, t.w, t.h);
+      ctx.strokeStyle = joint; ctx.lineWidth = line; ctx.strokeRect(0, 0, t.w, t.h);
       ctx.restore();
     });
-    return { canvas, w: base.w * n, h: base.h * n, angle: base.angle };
+    return { canvas, w: base.w * n, h: base.h * n, angle: base.angle, bump: bump.canvas, depth };
   }
   if (!tex || !img) return null;
   const cell = sheetCell(tex), { canvas, ctx } = sheetOf(cell.w, cell.h, Math.min(60, most / Math.max(cell.w, cell.h), img.naturalWidth / tex.w));
   ctx.fillStyle = option.swatch; ctx.fillRect(0, 0, cell.w, cell.h);
   for (const p of cell.images) drawPicture(ctx, img, p);
-  return { canvas, w: cell.w, h: cell.h, angle: turned ? 90 : 0, sheet: cell.images.length === 1 ? tex : undefined };
+  let bump: HTMLCanvasElement | undefined;
+  if (high && tex.depth) { const b = sheetOf(cell.w, cell.h, canvas.width / cell.w); for (const p of cell.images) drawPicture(b.ctx, high, p); bump = b.canvas; }
+  return { canvas, w: cell.w, h: cell.h, angle: turned ? 90 : 0, sheet: cell.images.length === 1 ? tex : undefined, bump, depth: tex.depth };
 }
 
 /** How shiny a finish is, from 1 for chalk to 0 for a mirror. */
 function roughOf(o: Option): number {
   if (ROUGH[o.id]) return ROUGH[o.id];
-  if (o.gen) return ({ terrazzo: 0.3, limestone: 0.5, marble: 0.22, checker: 0.42, wood: 0.55, palm: 0.9, cane: 0.8, grasscloth: 0.95, diamond: 0.5, plaster: 0.62, carpet: 1, block: 0.92, grain: 0.5, veneer: 0.45, stripe: 0.9, damask: 0.8, persian: 1, wainscot: 0.6 } satisfies Record<GenKind, number>)[o.gen.kind];
+  if (o.gen) return ({ terrazzo: 0.3, limestone: 0.5, marble: 0.22, checker: 0.42, wood: 0.55, palm: 0.9, cane: 0.8, grasscloth: 0.95, diamond: 0.5, plaster: 0.62, carpet: 1, block: 0.92, grain: 0.5, veneer: 0.45, stripe: 0.9, damask: 0.8, persian: 1, wainscot: 0.6, clouds: 0.95 } satisfies Record<GenKind, number>)[o.gen.kind];
   if (o.look?.maps) return 0.7;
   return { 'Wall tile': 0.2, Backsplash: 0.2, 'Wall paint': 0.88, Ceiling: 0.95, Floor: 0.5, 'Accent wallpaper': 0.9, Countertop: 0.25, 'Tub surround': 0.3 }[o.category] ?? 0.55;
 }
@@ -227,6 +252,13 @@ export class Materials {
       map.anisotropy = this.anisotropy;
       m.map = map;
       m.color.set(0xffffff);
+      if (laid.bump && laid.depth) {
+        // Bumps from the heights, so the light and shade on them come from the lamps and the sun.
+        const n = new THREE.CanvasTexture(normalsOf(laid.bump, laid.w / laid.bump.width, laid.h / laid.bump.height, laid.depth));
+        n.wrapS = n.wrapT = THREE.RepeatWrapping;
+        n.repeat.copy(map.repeat); n.rotation = map.rotation; n.anisotropy = this.anisotropy;
+        m.normalMap = n;
+      }
       m.needsUpdate = true;
       this.loaded();
       if (!laid.sheet) return;
@@ -255,6 +287,22 @@ export class Materials {
 }
 
 export type { Tex };
+
+/** A normal map from heights that wrap at the edges: white is `depth` inches above black, and each pixel is `dx` by `dy` inches. */
+function normalsOf(height: HTMLCanvasElement, dx: number, dy: number, depth: number): HTMLCanvasElement {
+  const W = height.width, H = height.height, from = height.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, W, H).data;
+  const out = document.createElement('canvas');
+  out.width = W; out.height = H;
+  const ctx = out.getContext('2d')!, img = ctx.createImageData(W, H), d = img.data, k = depth / 255;
+  const at = (x: number, y: number) => from[(((y + H) % H) * W + ((x + W) % W)) * 4];
+  for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i += 4) {
+    // Up the picture is up the surface, and the picture's rows run down.
+    const sx = ((at(x - 1, y) - at(x + 1, y)) * k) / (2 * dx), sy = ((at(x, y + 1) - at(x, y - 1)) * k) / (2 * dy), l = Math.hypot(sx, sy, 1);
+    d[i] = (sx / l * 0.5 + 0.5) * 255; d[i + 1] = (sy / l * 0.5 + 0.5) * 255; d[i + 2] = (1 / l * 0.5 + 0.5) * 255; d[i + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  return out;
+}
 
 /** Fine lines across, each a slightly different gray, at least `floor` of white, for brushed metal. */
 function streaks(floor: number): THREE.CanvasTexture {

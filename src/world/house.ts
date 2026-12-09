@@ -11,7 +11,7 @@ import { NOW_BEAM, NOW_BLOCK, NOW_CEILING, NOW_FLOOR, NOW_FRAME, NOW_FRAME_OUT, 
 /** The house itself: walls, floors, ceilings, doors, windows, the roof and the yard. */
 
 /** A panel that moves: a door that opens when you come near, or a window, which only opens by hand. */
-interface Leaf { node: THREE.Object3D; open: number; want: number; move: (k: number) => void; x: number; y: number; reach: number; window?: boolean }
+interface Leaf { node: THREE.Object3D; open: number; want: number; move: (k: number) => void; x: number; y: number; reach: number; window?: boolean; /** A door that comes off with the rest. */ door?: boolean }
 
 const quad = (pos: number[], uv: number[], p: [number, number, number][], t: [number, number][]) => {
   for (const i of [0, 1, 2, 0, 2, 3]) { pos.push(...p[i]); uv.push(...t[i]); }
@@ -51,6 +51,8 @@ export class HouseView {
   private yard = new THREE.Group();
   leaves: Leaf[] = [];
   private held = false;
+  /** True when the doors are taken off their hinges. */
+  private bare = false;
   private wallMesh = new Map<string, THREE.Mesh>();
   /** Which face each wall mesh is, for deciding which walls are in the way. */
   private faceOf = new Map<string, Face>();
@@ -346,7 +348,12 @@ export class HouseView {
     this.leaves = [];
     for (const o of h.openings) { const w = h.walls.find((x) => x.id === o.wall); if (w) this.doorway(h, o, w, lookup, textures); }
     for (const l of this.leaves) { l.open = l.want = open.get(l.node.userData.id as string) ?? (this.held && !l.window ? 1 : 0); l.move(l.open); }
+    this.unhang(this.bare);
   }
+
+  /** Take every door off, or hang them all again. Windows and sliding glass stay. */
+  unhang(off: boolean) { this.bare = off; for (const l of this.leaves) if (l.door) l.node.visible = !off; }
+  private gone(l: Leaf) { return this.bare && !!l.door; }
 
   private doorway(h: House, o: Opening, w: Wall, lookup: Lookup, textures: Textures) {
     const { mats } = this, flat = isFlat(w), line = wallLine(w), target: Target = { kind: 'opening', id: o.id }, k = new Kit(), way = isWay(o);
@@ -412,7 +419,7 @@ export class HouseView {
     }
     set(k.build());
 
-    const x = flat ? o.at + o.w / 2 : line, y = flat ? line : o.at + o.w / 2, add = (node: THREE.Object3D, id: string, reach: number, move: Leaf['move']) => { node.userData.target = target; node.userData.id = id; this.doors.add(node); this.leaves.push({ node, open: 0, want: 0, move, x, y, reach }); };
+    const x = flat ? o.at + o.w / 2 : line, y = flat ? line : o.at + o.w / 2, add = (node: THREE.Object3D, id: string, reach: number, move: Leaf['move']) => { node.userData.target = target; node.userData.id = id; this.doors.add(node); this.leaves.push({ node, open: 0, want: 0, move, x, y, reach, door: o.kind === 'door' || o.kind === 'closet' }); };
     /** The shadow where two painted edges meet, so they can be told apart. */
     const seam = mats.flat(brown ? 'hsl(19, 12%, 21%)' : 'hsl(40, 9%, 62%)', 0.9);
     if (how === 'slide' || how === 'pair') {
@@ -494,19 +501,18 @@ export class HouseView {
   hold(open: boolean) { if (open !== this.held) for (const l of this.leaves) if (!l.window) l.want = open ? 1 : 0; this.held = open; }
 
   /** True for a door or window you could open or shut. */
-  hinged(id: string) { return this.leaves.some((l) => l.node.userData.id === id); }
+  hinged(id: string) { return this.leaves.some((l) => l.node.userData.id === id && !this.gone(l)); }
   /** Open it, or shut it. */
   use(id: string) { for (const l of this.leaves) if (l.node.userData.id === id) l.want = l.want > 0.5 ? 0 : 1; }
   /** How far open a door or window is. Anything that doesn't move counts as shut. */
-  openness(id: string) { return this.leaves.find((l) => l.node.userData.id === id)?.open ?? 0; }
+  openness(id: string) { const l = this.leaves.find((q) => q.node.userData.id === id); return !l ? 0 : this.gone(l) ? 1 : l.open; }
   /** Doors that aren't open far enough to walk through. */
-  closed(): Set<string> { return new Set(this.leaves.filter((l) => l.open < 0.6).map((l) => l.node.userData.id as string)); }
+  closed(): Set<string> { return new Set(this.leaves.filter((l) => l.open < 0.6 && !this.gone(l)).map((l) => l.node.userData.id as string)); }
 
-  /** Doors open for whoever walks up to them, unless they are opened by hand. Returns true while something is moving. */
-  swing(at: { x: number; y: number } | null, dt: number, walking: boolean, byHand: boolean): boolean {
+  /** Doors and windows move only when they are opened or shut by hand, or all held open. Returns true while something is moving. */
+  swing(dt: number): boolean {
     let moving = false;
     for (const l of this.leaves) {
-      if (!l.window && !this.held && !byHand && (!at || walking)) l.want = at && Math.hypot(at.x - l.x, at.y - l.y) < (l.open > 0.5 ? l.reach + 12 : l.reach) ? 1 : 0;
       if (Math.abs(l.want - l.open) < 0.001) continue;
       l.open = Math.abs(l.want - l.open) < 0.01 ? l.want : l.open + (l.want - l.open) * (1 - Math.exp(-dt * 7));
       l.move(l.open);

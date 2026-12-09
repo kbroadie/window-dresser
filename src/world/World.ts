@@ -40,6 +40,8 @@ export interface WorldEvents {
   opened: () => void;
   /** Degrees clockwise the plan is turned on the screen. */
   turned: (deg: number) => void;
+  /** Whether every lamp in the house is on. */
+  lit?: (all: boolean) => void;
 }
 
 const TAU = Math.PI * 2;
@@ -65,11 +67,15 @@ function bulbsOf(node: THREE.Group): THREE.MeshStandardMaterial[] {
 }
 
 /** About how much light each kind of lamp gives, in lumens. */
-const LUMENS: Record<string, number> = { ceilingLight: 1700, ceilingFan: 1700, sconce: 900, heatLamp: 600, floorLamp: 1100, tableLamp: 800 };
+const LUMENS: Record<string, number> = { ceilingLight: 1700, ceilingFan: 1700, sconce: 900, heatLamp: 600, floorLamp: 1100, tableLamp: 800, pictureLight: 300, uplight: 350, closet: 450 };
 function lampOf(node: THREE.Group, shape: string, count: number) {
   const box = new THREE.Box3(), color = new THREE.Color();
   node.traverse((c) => { if (c instanceof THREE.Mesh && !Array.isArray(c.material) && c.material.userData.lamp) { box.expandByObject(c); color.copy(c.material.emissive); } });
-  return { at: box.getCenter(new THREE.Vector3()), color, lumens: (LUMENS[shape] ?? 900) * count };
+  // A light that shines one way is set a few inches out that way, so it lights what it faces more than what it is fixed to.
+  const at = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
+  at.y += (node.userData.aim as number | undefined) ?? 0;
+  // A strip gives about 240 lumens a foot.
+  return { at, color, lumens: shape === 'strip' ? Math.max(size.x, size.z) * 20 : (LUMENS[shape] ?? 900) * count };
 }
 
 /** How much of the light that reaches the ground outside comes back up, over sand and concrete. */
@@ -88,6 +94,8 @@ export class World {
   private wants = 2;
   /** Rooms whose lamps were turned on or off by hand. */
   private switched = new Map<string, boolean>();
+  /** Lamps turned on or off by themselves, which their switch overrules. */
+  private lampOn = new Map<string, boolean>();
   private sky = new Sky();
   /** Where the sun is, on a clock in Palm Springs, and whether it makes light and dark sides. */
   private lit = { at: clockAt(new Date()), shade: true };
@@ -353,11 +361,12 @@ export class World {
     this.lamps = [...this.things.values()].flatMap((b): Lamp[] => {
       if (!b.bulbs.length) return [];
       b.node.updateMatrixWorld(true);
-      const id = roomOf(p, b.thing, this.lookup) ?? '', on = this.lit.shade && (this.switched.get(id) ?? this.dark);
+      const id = roomOf(p, b.thing, this.lookup) ?? '', on = this.lit.shade && (this.lampOn.get(b.thing.id) ?? this.switched.get(id) ?? this.dark);
       return [{ id: b.thing.id, on, ...lampOf(b.node, shapeOf(b.thing), b.thing.repeat?.count ?? 1), bulbs: b.bulbs }];
     });
     this.inside.setLamps(this.lamps);
     this.nearby();
+    this.on.lit?.(this.lamps.length > 0 && this.lamps.every((l) => l.on));
   }
 
   /** The lamps that matter most from here get their own light and shadows. */
@@ -365,9 +374,26 @@ export class World {
 
   /** The room whose lamps a switch works. */
   private wired(id: string) { const b = this.things.get(id), p = this.project; return p && b && (shapeOf(b.thing) === 'switch' || /switch/i.test(b.thing.name ?? '')) ? roomOf(p, b.thing, this.lookup) : undefined; }
-  /** True for a switch in a room with lamps. */
-  works(id: string) { const r = this.wired(id), p = this.project; return !!r && !!p && [...this.things.values()].some((b) => b.bulbs.length && roomOf(p, b.thing, this.lookup) === r); }
-  private flip(id: string) { const r = this.wired(id); if (!r || !this.project) return; this.switched.set(r, !(this.switched.get(r) ?? this.dark)); this.wire(this.project); this.redraw(); }
+  /** True for a lamp, or a switch in a room with lamps. */
+  works(id: string) { const r = this.wired(id), p = this.project; return !!this.things.get(id)?.bulbs.length || (!!r && !!p && [...this.things.values()].some((b) => b.bulbs.length && roomOf(p, b.thing, this.lookup) === r)); }
+  /** A switch turns every lamp in its room on or off together. */
+  private flip(id: string) {
+    const r = this.wired(id), p = this.project;
+    if (!r || !p) return;
+    this.switched.set(r, !(this.switched.get(r) ?? this.dark));
+    for (const b of this.things.values()) if (b.bulbs.length && roomOf(p, b.thing, this.lookup) === r) this.lampOn.delete(b.thing.id);
+    this.wire(p); this.redraw();
+  }
+  /** Turn one lamp on or off by itself. */
+  private lamp(id: string) { if (!this.project) return; this.lampOn.set(id, !this.lamps.find((l) => l.id === id)?.on); this.wire(this.project); this.redraw(); }
+  /** Turn every lamp in the house on or off. */
+  allLights(on: boolean) {
+    const p = this.project;
+    if (!p) return;
+    this.lampOn.clear();
+    for (const b of this.things.values()) if (b.bulbs.length) this.switched.set(roomOf(p, b.thing, this.lookup) ?? '', on);
+    this.wire(p); this.redraw();
+  }
 
   /** A camera takes most of the color out of the light, so white walls look white under a lamp and by a window. */
   private balance(dt: number) {
@@ -420,7 +446,7 @@ export class World {
       seen.add(t.id);
       const option = this.lookup(t.optionId), top = this.lookup(t.topId), size = thingSize(t, option), holes = this.holes(p, t, size), bays = this.bays(p, t, size), well = this.well(p, t, size), gap = this.gap(p, t), outer = this.outer(p, t);
       const shape = shapeOf(t), tall = shape === 'panel' ? Math.min(size.h, Math.max(1, (this.ceiling(t) ?? size.h + t.elev) - t.elev)) : size.h + (well?.up ?? 0), real = { ...size, w: shape === 'tubDoor' ? Math.min(size.w, this.tubOf(p, t)?.w ?? size.w) : size.w, h: tall };
-      const look = (o?: Option) => o && [o.id, o.name, o.swatch, o.gen, o.textureId, o.textureWidthIn, o.textureHeightIn, o.textureMode, o.halfDrop, o.sizeIn, o.isNone, o.look, this.files.state(o.look), o.textureId ? this.textures[o.textureId]?.src.length : 0];
+      const look = (o?: Option) => o && [o.id, o.name, o.swatch, o.gen, o.textureId, o.textureWidthIn, o.textureHeightIn, o.textureMode, o.halfDrop, o.sizeIn, o.isNone, o.form, o.kelvin, o.bedding, o.look, this.files.state(o.look), o.textureId ? this.textures[o.textureId]?.src.length : 0];
       const key = JSON.stringify([t.category, real, t.repeat, t.flip, t.corner, t.piece, t.leg, t.boxes, t.deep, t.now, look(option), look(top), holes, bays, well, gap, outer]);
       let b = this.things.get(t.id);
       if (!b || b.key !== key) {
@@ -652,8 +678,8 @@ export class World {
       return k > 0 && along > q.at && along < q.at + q.w && up > q.sill && up < q.sill + q.h && near(x, y) && (!hit || Math.hypot(hit.aim.x - o.x, hit.aim.y - o.z, hit.aim.z - o.y) > k);
     })?.id;
   }
-  /** Open or shut it, or turn the lights it works on or off. */
-  use(id: string) { if (this.things.has(id)) this.flip(id); else this.house.use(id); this.redraw(); }
+  /** Open or shut it, turn a lamp on or off, or the lights a switch works. */
+  use(id: string) { if (this.things.get(id)?.bulbs.length) this.lamp(id); else if (this.things.has(id)) this.flip(id); else this.house.use(id); this.redraw(); }
 
   private ground(x: number, y: number): THREE.Vector3 | null {
     this.camera.updateMatrixWorld();
@@ -764,6 +790,8 @@ export class World {
   }
 
   setDoors(open: boolean) { this.house.hold(open); this.redraw(); }
+  /** Take every door off its hinges, or hang them again. */
+  setBare(off: boolean) { this.house.unhang(off); this.cast(true); this.redraw(); }
 
   /**
    * Look down into one room from outside it, with the ceiling off and only the walls facing you, so no wall is ever in
@@ -968,7 +996,7 @@ export class World {
     this.last = now;
     const moved = this.step(dt), flying = !!this.fly;
     if (moved) this.changed();
-    const doors = this.house.swing(this.view === 'walk' && !flying ? this.walk : null, dt, !!(this.glide.x || this.glide.y || this.vel.x || this.vel.y), false);
+    const doors = this.house.swing(dt);
     if (doors) this.cast(true); else if (this.ajar) this.trace();
     if (this.lampsDue && now > this.lampsDue) { this.lampsDue = 0; this.inside.cast(); this.renderer.shadowMap.needsUpdate = true; this.dim = true; }
     this.ajar = doors;

@@ -31,7 +31,7 @@ describe('whole-house presets', () => {
     }
     for (const [id, t] of Object.entries(look.things)) {
       if (t.optionId) expect(lookup(t.optionId), id).toBeDefined();
-      if (t.topId) expect(kind(t.topId), id).toBe('Countertop');
+      if (t.topId) expect(kind(t.topId), id).toBe(id.endsWith('surround') ? 'Wall tile' : 'Countertop');
     }
     for (const [id, d] of Object.entries(look.doors)) if (d.optionId) expect(['Interior door', 'Closet door'], id).toContain(kind(d.optionId));
   });
@@ -50,7 +50,22 @@ describe('whole-house presets', () => {
     expect(fitIssues(project, project.things, lookup)).toEqual([]);
     // Every piece stands in a room of the house.
     for (const t of project.things.filter(isFurnishing)) expect(roomAt(project.rooms.filter((r) => !r.sky), t.x, t.y), t.id).toBeDefined();
-    expect(project.things.filter((t) => t.category === 'Bookcase')).toHaveLength(8);
+    expect(project.things.filter((t) => t.category === 'Bookcase')).toHaveLength(7);
+  });
+
+  it('lights rooms from what the light falls on, warm where people rest, with no ceiling lights in the bedrooms and no checkerboard floors', () => {
+    const { p, look } = academia(), { project } = withLook(p, look), lookup = makeLookup(project.catalog);
+    for (const id of ['primary-bedroom-light', 'bedroom-2-light', 'bedroom-3-light']) expect(lookup(project.things.find((t) => t.id === id)!.optionId)?.isNone, id).toBe(true);
+    const lit = project.things.filter((t) => ['Strip light', 'Picture light', 'Uplight'].includes(t.category));
+    expect(lit.length).toBeGreaterThanOrEqual(14);
+    for (const t of [...lit, ...project.things.filter((x) => ['Floor lamp', 'Table lamp'].includes(x.category))]) {
+      const k = lookup(t.optionId)!.kelvin!;
+      expect(k, t.id).toBeGreaterThanOrEqual(2700);
+      expect(k, t.id).toBeLessThanOrEqual(3000);
+    }
+    for (const r of Object.values(look.rooms)) expect(lookup(r.cover.floor.optionId)?.gen?.kind).not.toBe('checker');
+    expect(project.things.find((t) => t.id === 'coffee-cabinet')!.piece).toBe('wall-glass');
+    expect(project.things.find((t) => t.id === 'hall-surround')!.topId).toBe(look.things['hall-surround'].topId);
   });
 
   it('takes away the furniture of the look before, but not the shelves of the kitchen', () => {

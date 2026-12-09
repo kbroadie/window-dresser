@@ -39,6 +39,8 @@ const PATHS = {
   rooms: 'M3 11l9-7 9 7M6 9v11h12V9M12 11v6M9 14h6',
   door: 'M6 20V4h12v16M3 20h18M14.500 12h.010',
   doorOpen: 'M3 20.500h18M6 20.500V3.500h12v17M6 3.500l7 3v16l-7-2M10.300 13h.010',
+  // An empty doorway, its door gone.
+  noDoors: 'M3 20.500h18M6 20.500V3.500h12v17M9 9l6 6M15 9l-6 6',
   shade: 'M12 3.500a8.500 8.500 0 1 0 0 17a8.500 8.500 0 1 0 0-17M12 3.500v17M15.200 4.500v15M18.400 7v10',
   sunUp: 'M2 19h20M7 19a5 5 0 0 1 10 0M12 10V5.500M5.600 12.600L2.800 9.800M18.400 12.600l2.800-2.800',
   clock: 'M12 3.500a8.500 8.500 0 1 0 0 17a8.500 8.500 0 1 0 0-17M12 7v5l3.500 2',
@@ -180,6 +182,7 @@ const CATEGORY_ICONS: Record<string, IconName> = {
   'Kitchen sink': 'sink', Washer: 'washer', Dryer: 'dryer', 'Water heater': 'heater', 'Ceiling fan': 'ceilingFan', 'Ceiling light': 'pendant', 'Heating & cooling': 'hvac',
   'Tall cabinet': 'tallCabinet', 'Wall area': 'patch', 'Raised bar': 'countertop',
   Sofa: 'sofa', Armchair: 'armchair', 'Coffee table': 'coffeeTable', 'Dining table': 'diningTable', Chair: 'chair', Bed: 'bed', Nightstand: 'nightstand', Dresser: 'dresser', Bookcase: 'bookcase',
+  'Strip light': 'bulb', 'Picture light': 'sconce', Uplight: 'bulb', 'Floor mirror': 'mirror', Speaker: 'box', 'Closet system': 'closet', Ottoman: 'coffeeTable', 'Bar cart': 'coffeeTable', 'Hanging plant': 'plant',
   Desk: 'desk', TV: 'tv', Rug: 'rug', Plant: 'plant', 'Floor lamp': 'floorLamp', 'Table lamp': 'tableLamp', Curtains: 'curtain', 'Wall art': 'art',
   'Interior door': 'door', 'Closet door': 'closet', Window: 'window', Skylight: 'skylight', Hardware: 'handle', Decor: 'vase', Other: 'box',
 };

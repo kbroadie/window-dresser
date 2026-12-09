@@ -14,8 +14,10 @@ import type { HouseLook, Opening, Project, Room, Thing } from './types';
 const indoors = (r: Room) => r.shape.length > 0 && !r.sky;
 /** Doors inside the house: the front door and the ones out to the yard or patio keep their own. */
 const inside = (p: Project, o: Opening) => o.kind !== 'window' && openingRooms(p, o).every((id) => id !== OUTSIDE && !p.rooms.find((r) => r.id === id)?.sky);
-/** Things a look brings with it: furniture, rugs, lamps, art, curtains and plants. Shelves on the wall belong to the room. */
-export const isFurnishing = (t: Pick<Thing, 'category'>) => categoryDef(t.category).group === 'Furniture' && t.category !== 'Wall shelf';
+/** Fixtures a look brings with it, beside its furniture: lights that wash walls and shelves, and what closes off a shower. */
+const BROUGHT = new Set(['Strip light', 'Picture light', 'Uplight', 'Tub door']);
+/** Things a look brings with it: furniture, rugs, lamps, art, curtains and plants, its own lights, and shower doors and curtains. Shelves on the wall belong to the room. */
+export const isFurnishing = (t: Pick<Thing, 'category'>) => (categoryDef(t.category).group === 'Furniture' && t.category !== 'Wall shelf') || BROUGHT.has(t.category);
 
 const copy = <T,>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
 
@@ -25,7 +27,7 @@ export function lookOf(p: Project): HouseLook {
   for (const r of p.rooms) if (indoors(r)) look.rooms[r.id] = { cover: copy(r.cover), ...(r.trimId ? { trimId: r.trimId } : {}) };
   for (const t of p.things) {
     if (isFurnishing(t)) look.furnish.push(copy(t));
-    else look.things[t.id] = { optionId: t.optionId, ...(t.topId ? { topId: t.topId } : {}) };
+    else look.things[t.id] = { optionId: t.optionId, ...(t.topId ? { topId: t.topId } : {}), ...(t.piece ? { piece: t.piece } : {}) };
   }
   for (const o of p.openings) if (inside(p, o)) look.doors[o.id] = { optionId: o.optionId ?? null, ...(o.paintId ? { paintId: o.paintId } : {}) };
   return look;
@@ -74,6 +76,7 @@ export function withLook(p: Project, look: HouseLook): { project: Project; kept:
     const l = look.things[t.id];
     if (!l) continue;
     if (usable(l.topId)) { if (l.topId) t.topId = l.topId; else delete t.topId; }
+    if (l.piece) t.piece = l.piece;
     if (t.optionId === l.optionId || !usable(l.optionId)) continue;
     const was = { ...t }, next = { ...t, optionId: l.optionId };
     if (!t.custom && blockedBy(q, next, lookup) && !blockedBy(q, was, lookup)) { kept.push(t.name ?? lookup(t.optionId)?.name ?? t.category); continue; }

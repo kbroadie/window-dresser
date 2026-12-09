@@ -228,6 +228,13 @@ vec3 roomLight(vec3 p, vec3 flatN, vec3 nw, out float inside) {
   return all;
 }
 
+/** For glass: 0 on the face seen from inside the house, which the sun and moon can't reach, so they never shine in it there. */
+float outerFace(vec3 n) {
+  vec3 p = ((vec4(-vViewPosition, 1.0) - viewMatrix[3]) * viewMatrix).xyz, w = transformNormalByInverseViewMatrix(n, viewMatrix);
+  vec2 at = (p.xz + w.xz * 1.5 - uInsideBox.xy) / uInsideBox.zw;
+  return at == clamp(at, 0.0, 1.0) ? 1.0 - texture2D(uInside, at).r * (1.0 - uOpen) : 1.0;
+}
+
 vec3 skyLight(vec3 d) { return d.y > 0.0 ? mix(uSkyLow, uSkyTop, pow(min(1.0, d.y / 0.55), 0.6)) : mix(uSkyLow, uGroundE / PI, smoothstep(0.0, -0.06, d.y)); }
 
 /** How much of the light around it a spot gets, where it is close to something else. */
@@ -287,7 +294,11 @@ export function lit<M extends THREE.Material>(m: M, quick: boolean, sort: Sort =
       .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>\n${PARS}`)
       .replace('#include <lights_fragment_end>', `${BEFORE}#include <lights_fragment_end>${AFTER}`)
       .replace('#include <opaque_fragment>', `outgoingLight *= uWhite;\n#include <opaque_fragment>`);
-    if (sort === 'glass') s.fragmentShader = s.fragmentShader.replace('#include <premultiplied_alpha_fragment>', '');
+    if (sort === 'glass') {
+      s.fragmentShader = s.fragmentShader.replace('#include <premultiplied_alpha_fragment>', '');
+      // Seen from inside, glass shows the lamps in the room but never the sun or the moon, which can't reach that side.
+      s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= outerFace(nonPerturbedNormal);'));
+    }
   };
   m.customProgramCacheKey = () => sort;
   return m;

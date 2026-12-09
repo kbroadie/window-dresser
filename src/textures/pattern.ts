@@ -1,12 +1,12 @@
 import type { Layout, Option, TextureMode, Textures } from '../model/types';
-import { generateTexture } from './generate';
+import { generateTexture, RELIEF } from './generate';
 
 /**
  * Pure tiling math, in inches. A renderer turns a Cell into an SVG pattern today;
  * a 3D renderer can use the same numbers for texture repeats.
  */
 
-export interface Tex { src: string; w: number; h: number; mode: TextureMode; halfDrop: boolean; normal?: string; rough?: string }
+export interface Tex { src: string; w: number; h: number; mode: TextureMode; halfDrop: boolean; normal?: string; rough?: string; /** Heights, with how many inches from black to white. */ height?: string; depth?: number }
 
 /** The picture for a product with its real size, or null when only the swatch is available. */
 export function resolveTexture(o: Option | undefined, textures: Textures): Tex | null {
@@ -19,7 +19,7 @@ export function resolveTexture(o: Option | undefined, textures: Textures): Tex |
   if (o.look?.maps) return { ...o.look.maps, src: o.look.maps.color, mode: 'seamless', halfDrop: false };
   if (o.gen) {
     const g = generateTexture(o.gen);
-    return { src: g.src, w: o.gen.widthIn, h: (o.gen.widthIn * g.h) / g.w, mode: 'seamless', halfDrop: !!o.halfDrop };
+    return { src: g.src, w: o.gen.widthIn, h: (o.gen.widthIn * g.h) / g.w, mode: 'seamless', halfDrop: !!o.halfDrop, ...(g.height && { height: g.height, depth: RELIEF[o.gen.kind] }) };
   }
   return null;
 }
