@@ -19,7 +19,7 @@ There is no menu bar. Esc, or the round button in the top corner, brings up **Op
 - **Samples**: add a sample with a photo, and every sample you have added, to change (click it) or remove (its x). You try them on in Rooms.
 - **Data**: back up and restore.
 
-**Changing the house is switched off for now**, while its structure is worked out. The app opens to walking through the house as it is (or to Rooms on a phone), and Options has only Rooms, Walk through and Drawings. Samples you try in Rooms are still saved. Build, Buy, looks, the paint mixer and texture making are still in the code; set `EDITING` in [`src/config.ts`](src/config.ts) to `true` to bring them back.
+Build, Buy, looks, the paint mixer and texture making are all on. To open the house only to walk through and draw, set `EDITING` in [`src/config.ts`](src/config.ts) to `false`; anything saved is kept either way.
 
 Everything is saved in your browser. There is no account and no server, and the app never reads a store's website by itself.
 
