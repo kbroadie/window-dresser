@@ -10,6 +10,7 @@ import eighth from '../data/house-8.json';
 import ninth from '../data/house-9.json';
 import tenth from '../data/house-10.json';
 import eleventh from '../data/house-11.json';
+import twelfth from '../data/house-12.json';
 import { rotFrom } from '../model/place';
 import { faces, isFlat, wallSpan } from '../model/structure';
 import { remap } from '../model/remap';
@@ -23,7 +24,7 @@ import { asJson, diff, patch, same } from './change';
  */
 
 /** The starting house as it was. */
-export const houseAt = (plan: number): House => (plan >= PLAN ? defaultHouse() : (structuredClone([first, second, third, fourth, fifth, sixth, seventh, eighth, ninth, tenth, eleventh][plan - 1] ?? first) as unknown as House));
+export const houseAt = (plan: number): House => (plan >= PLAN ? defaultHouse() : (structuredClone([first, second, third, fourth, fifth, sixth, seventh, eighth, ninth, tenth, eleventh, twelfth][plan - 1] ?? first) as unknown as House));
 /** Which measurements something saved started from. The first ones weren't marked. */
 export const planOf = (plan: unknown) => (typeof plan === 'number' ? plan : 1);
 
@@ -121,9 +122,9 @@ function cut(mine: Opening[], was: House, now: House): Opening[] {
   return out;
 }
 
-/** Adds what the house has gained since, such as a wall split in two, after what comes before it in the house. */
+/** Adds what the house has gained since, such as a wall split in two, after what comes before it in the house, and drops what it has lost. */
 function joined<T extends { id: string }>(mine: T[], was: T[], now: T[]): T[] {
-  const out = [...mine];
+  const out = mine.filter((x) => !was.some((q) => q.id === x.id) || now.some((q) => q.id === x.id));
   now.forEach((x, i) => {
     if (was.some((q) => q.id === x.id) || out.some((q) => q.id === x.id)) return;
     const before = now.slice(0, i).reverse().find((q) => out.some((o) => o.id === q.id));

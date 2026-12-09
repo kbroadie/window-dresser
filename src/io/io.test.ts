@@ -144,7 +144,7 @@ describe('saving and sharing', () => {
       expect([get('hood')!.optionId, get('microwave')]).toEqual(['my-hood', undefined]);
       expect([get('upper-3'), get('upper-corner'), get('hall-mirror')]).toEqual([undefined, undefined, undefined]);
       expect(get('my-sofa')!.y).toBe(178);
-      expect(p.openings.find((o) => o.id === 'high-6')).toMatchObject({ wall: 'family-front', optionId: 'my-window' });
+      expect(p.openings.find((o) => o.id === 'high-6')).toMatchObject({ wall: 'front-block', optionId: 'my-window' });
       expect(Object.keys(p.rooms.find((r) => r.id === 'living')!.cover)).toEqual(['front-stucco-', 'front-', 'front-block-']);
     });
     it('leaves walls where someone moved them', () => {

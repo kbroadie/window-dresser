@@ -13,7 +13,7 @@ import type { Combo, House, NowFloor, Opening, OpeningKind, Pt, Room, RoomType, 
 export const NORTH = 180;
 
 /** Goes up when the house is measured again, so saved projects can be brought up to date. */
-export const PLAN = 12;
+export const PLAN = 13;
 
 const wall = (id: string, x0: number, y0: number, x1: number, y1: number, t = 5.5, h?: number): Wall =>
   ({ id, a: [x0, y0], b: [x1, y1], t, ...(h ? { h } : {}) });
@@ -24,9 +24,8 @@ const BLOCK = 7.25, FRAME = 4.25;
 
 const WALLS: Wall[] = [
   wall('back', 2.75, 2.75, 563.25, 2.75), wall('end', 2.75, 2.75, 2.75, 347.5), wall('patio-side', 563.25, 2.75, 563.25, 348.375),
-  // The front is stucco, then window framing, then block, all level with each other inside, until the post between the last two high windows,
-  // where the block stands 1.5 in. further in: the family room is 11 ft. 3.5 in. from back to front and the entry 13 ft. 10.5 in. from the kitchen's back wall.
-  wall('front-stucco', -17, 347.5, 122.125, 347.5), wall('front', 122.125, 346.875, 338.625, 346.875, FRAME), wall('front-block', 338.625, 348.375, 486.25, 348.375, BLOCK), wall('family-front', 486.25, 347.625, 563.25, 347.625, BLOCK + 1.5),
+  // The front is stucco, then window framing, then block, all level with each other inside.
+  wall('front-stucco', -17, 347.5, 122.125, 347.5), wall('front', 122.125, 346.875, 338.625, 346.875, FRAME), wall('front-block', 338.625, 348.375, 563.25, 348.375, BLOCK),
   // Between the bedrooms
   wall('closet-1', 150.25, 2.75, 150.25, 133.25, 3.5), wall('closet-2', 182.25, 2.75, 182.25, 133.25, 3.5),
   // The two closets back to back, each with an end wall of its own.
@@ -35,8 +34,8 @@ const WALLS: Wall[] = [
   wall('bath-1', 302.25, 2.75, 302.25, 133.25), 
   // Thick enough for the pipes of both baths.
   wall('bath-2', 302.25, 68.25, 404, 68.25, 7.5), wall('bath-3', 404, 2.75, 404, 133.25),
-  // The primary closet is 30 in. from its back wall to the bedroom side of its front, and the wall behind it, on the family room, is 5 in.
-  wall('hall-west', 447.75, 133.25, 447.75, 205.25), wall('closet-5', 447.75, 175.25, 563.25, 175.25, 5), wall('closet-6', 469, 175.25, 469, 205.25, 3), wall('family-back', 447.75, 205.25, 563.25, 205.25, 5),
+  // The primary closet's front wall is 5.25 in. and it is 25.25 in. inside. The wall behind it, on the family room, comes out 5.5 in. from the readings on either side.
+  wall('hall-west', 447.75, 133.25, 447.75, 206), wall('closet-5', 447.75, 175.375, 563.25, 175.375, 5.25), wall('closet-6', 469, 175.375, 469, 206, 3), wall('family-back', 447.75, 206, 563.25, 206),
   // Living room and kitchen
   wall('living-back', 2.75, 175.25, 277.25, 175.25), wall('kitchen-hall', 277.25, 175.25, 403.25, 175.25), wall('kitchen-living', 277.25, 175.25, 277.25, 280.5),
   // The second part stops short of the ceiling.
@@ -44,7 +43,7 @@ const WALLS: Wall[] = [
   wall('furnace-1', 329.5, 175.25, 329.5, 202.25, 3), wall('furnace-2', 306, 202.25, 329.5, 202.25), wall('furnace-3', 306, 202.25, 306, 215.25), wall('furnace-4', 277.25, 215.25, 306, 215.25),
   // A post, and the low walls that hold up the bar.
   wall('kitchen-family', 403.25, 175.25, 403.25, 228.75), wall('bar', 402.625, 228.75, 402.625, 284.125, 4.25, 39.5), wall('bar-end', 376.375, 284.125, 402.625, 284.125, 4.25, 39.5),
-  wall('passage', 403.25, 205.25, 447.75, 205.25, 5),
+  wall('passage', 403.25, 206, 447.75, 206),
   // Patio, laundry and garage
   wall('patio-front', 563.25, 348.375, 712.375, 348.375, BLOCK, YARD), wall('yard-1', 566, 33, 712.375, 33, 5.5, YARD), wall('laundry-1', 566, 95.25, 636.75, 95.25, 3, YARD), wall('laundry-2', 636.75, 33, 636.75, 95.25, 5.5, YARD),
   wall('garage-1', 712.375, 33, 712.375, 348, BLOCK, YARD), wall('garage-2', 946.75, 33, 946.75, 348, 5.5, YARD), wall('garage-3', 712.375, 33, 946.75, 33, 5.5, YARD), wall('garage-4', 712.375, 348, 946.75, 348, 5.5, YARD), wall('storage', 712.375, 97.5, 946.75, 97.5, 5.5, YARD),
@@ -55,7 +54,7 @@ const open = (id: string, on: string, kind: OpeningKind, at: number, to: number,
 
 /** Windows between the posts along the top of the front wall, up to the roof beam. */
 const high = [[127.5, 221.5], [227.875, 295.875], [300.5, 335.5], [340.875, 408.875], [413, 483], [489.625, 556.625]]
-  .map(([a, b], i) => open(`high-${i + 1}`, a < 338.625 ? 'front' : a < 486.25 ? 'front-block' : 'family-front', 'window', a, b, 10, { sill: 83, sloped: true, frosted: true }));
+  .map(([a, b], i) => open(`high-${i + 1}`, a < 338.625 ? 'front' : 'front-block', 'window', a, b, 10, { sill: 83, sloped: true, frosted: true }));
 
 const OPENINGS: Opening[] = [
   open('end-window', 'back', 'window', 74.375, 142.375, 47.5, { sill: 31.5 }),
@@ -97,10 +96,10 @@ const room = (id: string, name: string, type: RoomType, now: NowFloor, shape: Pt
 const ROOMS: Room[] = [
   room('living', 'Living Room', 'living', 'carpet', [[2.75, 175.25], [277.25, 175.25], [277.25, 283.25], [243.375, 283.25], [243.375, 347.25], [2.75, 347.25]]),
   room('kitchen', 'Kitchen', 'kitchen', 'tile', [[277.25, 215.25], [306, 215.25], [306, 202.25], [329.5, 202.25], [329.5, 175.25], [402.625, 175.25], [402.625, 284.125], [376.375, 284.125], [376.375, 280.5], [277.25, 280.5]]),
-  room('entry', 'Entry', 'hall', 'tile', [[243.375, 283.25], [277.25, 283.25], [277.25, 280.5], [376.375, 280.5], [376.375, 284.125], [402.625, 284.125], [402.625, 175.25], [469, 175.25], [469, 205.25], [445, 205.25], [445, 347.25], [243.375, 347.25]]),
-  room('family', 'Family Room', 'living', 'carpet', [[445, 205.25], [563.25, 205.25], [563.25, 347.25], [445, 347.25]]),
+  room('entry', 'Entry', 'hall', 'tile', [[243.375, 283.25], [277.25, 283.25], [277.25, 280.5], [376.375, 280.5], [376.375, 284.125], [402.625, 284.125], [402.625, 175.25], [469, 175.25], [469, 206], [445, 206], [445, 347.25], [243.375, 347.25]]),
+  room('family', 'Family Room', 'living', 'carpet', [[445, 206], [563.25, 206], [563.25, 347.25], [445, 347.25]]),
   room('hall', 'Hall', 'hall', 'carpet', [[181.25, 133.25], [447.75, 133.25], [447.75, 175.25], [329.5, 175.25], [329.5, 202.25], [306, 202.25], [306, 215.25], [277.25, 215.25], [277.25, 175.25], [181.25, 175.25]]),
-  room('primary-bedroom', 'Primary Bedroom', 'bedroom', 'carpet', [[404, 2.75], [563.25, 2.75], [563.25, 205.25], [469, 205.25], [469, 175.25], [447.75, 175.25], [447.75, 133.25], [404, 133.25]]),
+  room('primary-bedroom', 'Primary Bedroom', 'bedroom', 'carpet', [[404, 2.75], [563.25, 2.75], [563.25, 206], [469, 206], [469, 175.25], [447.75, 175.25], [447.75, 133.25], [404, 133.25]]),
   room('primary-bath', 'Primary Bath', 'bath', 'bath-tile', [[302.25, 2.75], [404, 2.75], [404, 68.25], [302.25, 68.25]], { budget: 6000 }),
   room('hall-bath', 'Hall Bath', 'bath', 'tile', [[302.25, 68.25], [404, 68.25], [404, 133.25], [302.25, 133.25]]),
   room('bedroom-2', 'Bedroom 2', 'bedroom', 'carpet', [[2.75, 2.75], [182.25, 2.75], [182.25, 68], [150.25, 68], [150.25, 133.25], [181.25, 133.25], [181.25, 175.25], [2.75, 175.25]]),
@@ -191,13 +190,13 @@ const THINGS: Thing[] = [
   // Everywhere else
   // The top is 23.5 below the ceiling.
   thing('Evaporative cooler', 5.5, 280, 270, { id: 'living-cooler', elev: 68.75 }),
-  thing('Ceiling fan', 499.75, 248.375, 0, { id: 'family-fan' }), thing('Air vent', 425.25, 207.75, 0, { id: 'family-vent', size: { w: 18.5, d: 0.6, h: 9 }, elev: 88 }),
+  thing('Ceiling fan', 499.75, 248.375, 0, { id: 'family-fan' }), thing('Air vent', 425.25, 208.75, 0, { id: 'family-vent', size: { w: 18.5, d: 0.6, h: 9 }, elev: 88 }),
   thing('Sconces', 307.125, 136, 0, { id: 'hallway-sconce', size: { w: 4.5, d: 4.5, h: 7.5 }, elev: 70 }), light('primary-bedroom', 483.5, 89), light('bedroom-2', 77.125, 89), light('bedroom-3', 237.875, 65.625),
   thing('Air vent', 161.25, 178, 0, { id: 'living-vent', size: { w: 18.5, d: 0.6, h: 9 }, elev: 88.5 }),
   // A guess: the bedrooms are fed from over the lowered hall ceiling.
   thing('Air vent', 178.5, 154.75, 90, { id: 'bedroom-2-vent' }), thing('Air vent', 206.375, 130.5, 180, { id: 'bedroom-3-vent' }), thing('Air vent', 450.5, 155, 270, { id: 'primary-vent' }),
   // Switches
-  switch3('entry-switch', 314.75, 283.25, 0, 47.5), switch1('family-switch', 452, 207.75, 0, 47.5, TOGGLE), switch1('hall-switch', 397.875, 172.5, 180, 45.5, TOGGLE), switch1('primary-switch', 450.5, 135.75, 270, 48),
+  switch3('entry-switch', 314.75, 283.25, 0, 47.5), switch1('family-switch', 452, 208.75, 0, 47.5, TOGGLE), switch1('hall-switch', 397.875, 172.5, 180, 45.5, TOGGLE), switch1('primary-switch', 450.5, 135.75, 270, 48),
   switch2('hall-bath-switch', 333.875, 130.5, 180, 44),
   // A guess
   switch1('bedroom-2-switch', 173, 136, 0, 47.5, TOGGLE), switch1('bedroom-3-switch', 226.5, 130.5, 180, 47.5, TOGGLE), switch1('laundry-switch', 634, 75.375, 90, 47.5, TOGGLE),
@@ -205,7 +204,7 @@ const THINGS: Thing[] = [
   outlet('hall-bath-outlet', 305, 100, 270, 42), outlet('primary-outlet-1', 406.75, 84.375, 270, 12), outlet('bar-outlet', 406, 213.875, 270, 12), outlet('front-outlet', 113.25, 350.25, 0, 11),
   thing('Power outlet', 400.5, 195.75, 90, { id: 'kitchen-outlet', name: 'Outlet and switch', size: { w: 4.5, d: 0.3, h: 4.5 }, elev: 43.75 }),
   // A guess
-  ...([['living', 5.5, 218.375, 270], ['living', 5.5, 318.625, 270], ['living', 71.75, 178, 0], ['living', 205.375, 178, 0], ['living', 274.5, 233.375, 90], ['family', 510.125, 207.75, 0], ['family', 560.5, 227, 90],
+  ...([['living', 5.5, 218.375, 270], ['living', 5.5, 318.625, 270], ['living', 71.75, 178, 0], ['living', 205.375, 178, 0], ['living', 274.5, 233.375, 90], ['family', 510.125, 208.75, 0], ['family', 560.5, 227, 90],
     ['primary', 560.5, 57.875, 90], ['primary', 560.5, 134.75, 90], ['primary', 536.5, 5.5, 0], ['bedroom-2', 5.5, 48.25, 270], ['bedroom-2', 5.5, 125.125, 270], ['bedroom-2', 83.75, 172.5, 180], ['bedroom-2', 42.625, 5.5, 0],
     ['bedroom-3', 184, 38.5, 270], ['bedroom-3', 299.5, 57.625, 90], ['hall', 248.25, 136, 0]] as const).map(([room, x, y, rot], i) => outlet(`${room}-outlet-${i + 2}`, x, y, rot, 12)),
   outlet('laundry-outlet', 600.375, 35.75, 0, 40),
@@ -235,7 +234,7 @@ export const PLANNED_BATH: Pick<Combo, 'roomId' | 'cover' | 'extras' | 'things'>
 export const defaultHouse = (): House => structuredClone({
   walls: WALLS, openings: OPENINGS, rooms: ROOMS, things: THINGS,
   low: [
-    { id: 'hall', x0: 181.25, y0: 133.25, x1: 447.75, y1: 175.25, h: 84 }, { id: 'furnace', x0: 277.25, y0: 175.25, x1: 306, y1: 215.25, h: 84 }, { id: 'heater', x0: 306, y0: 175.25, x1: 329.5, y1: 202.25, h: 84 }, { id: 'passage', x0: 403.25, y0: 175.25, x1: 447.75, y1: 205.25, h: 84 },
+    { id: 'hall', x0: 181.25, y0: 133.25, x1: 447.75, y1: 175.25, h: 84 }, { id: 'furnace', x0: 277.25, y0: 175.25, x1: 306, y1: 215.25, h: 84 }, { id: 'heater', x0: 306, y0: 175.25, x1: 329.5, y1: 202.25, h: 84 }, { id: 'passage', x0: 403.25, y0: 175.25, x1: 447.75, y1: 206, h: 84 },
     { id: 'laundry', x0: 563.25, y0: 33, x1: 712.375, y1: 95.25, h: 79 }, { id: 'garage', x0: 712.375, y0: 33, x1: 946.75, y1: 348, h: 80 },
   ],
   roof: { x: 226.75, low: 96.5, left: 0.05, right: 0.049 },

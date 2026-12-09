@@ -25,9 +25,7 @@ const geometry = (pos: number[], uv: number[]) => {
 };
 
 /** The front wall, from one end to the other. Its middle is window framing. */
-const FRONT = new Set(['front-stucco', 'front', 'front-block', 'family-front']);
-/** The concrete block along the front of the entry and family room. */
-const BLOCKS = new Set(['front-block', 'family-front']);
+const FRONT = new Set(['front-stucco', 'front', 'front-block']);
 const OUTER = new Set([...FRONT, 'back', 'end', 'patio-side']);
 /** Below this, the window framing stands on stucco. */
 const CURB = 10;
@@ -160,7 +158,7 @@ export class HouseView {
       if (stub) { stub.visible = false; this.stubs.set(key, stub); this.shell.add(stub); }
     }
     // Where the framing is set back over the block, the end of the wall only shows below it.
-    for (const e of wallEnds(h).map((q) => (BLOCKS.has(q.wall.id) && q.room === OUTSIDE && q.n0 >= wallLine(q.wall) + q.wall.t / 2 - SET_BACK - 0.01 ? { ...q, t0: BLOCK_TOP, t1: BLOCK_TOP } : q))) {
+    for (const e of wallEnds(h).map((q) => (q.wall.id === 'front-block' && q.room === OUTSIDE && q.n0 >= wallLine(q.wall) + q.wall.t / 2 - SET_BACK - 0.01 ? { ...q, t0: BLOCK_TOP, t1: BLOCK_TOP } : q))) {
       const flat = isFlat(e.wall), right = flat ? -e.dir : e.dir, pos: number[] = [], uv: number[] = [];
       const p: [number, number, number][] = ([[e.n0, e.bottom], [e.n1, e.bottom], [e.n1, e.t1], [e.n0, e.t0]] as const).map(([n, y]) => (flat ? [e.at, y, n] : [n, y, e.at])), t: [number, number][] = [[e.n0 * right, e.bottom], [e.n1 * right, e.bottom], [e.n1 * right, e.t1], [e.n0 * right, e.t0]];
       if (right > 0) quad(pos, uv, p, t); else quad(pos, uv, [p[0], p[3], p[2], p[1]], [t[0], t[3], t[2], t[1]]);
@@ -221,7 +219,7 @@ export class HouseView {
       if (last && last[1] === ends[i]) last[1] = ends[i + 1]; else runs.push([ends[i], ends[i + 1]]);
     }
     // Painted framing, on a low strip of stucco.
-    const street = s > 0 && f.room === OUTSIDE, block = street && BLOCKS.has(f.wall.id), parts = block || (street && f.wall.id === 'front');
+    const street = s > 0 && f.room === OUTSIDE, block = street && f.wall.id === 'front-block', parts = block || (street && f.wall.id === 'front');
     const low = (q: Face['strips'][number]) => (block ? q.t0 <= BLOCK_TOP : q.b0 === 0 && q.t0 < CURB);
     const split = block ? f.strips.flatMap((q) => (q.b0 < BLOCK_TOP && q.t0 > BLOCK_TOP ? [{ ...q, t0: BLOCK_TOP, t1: BLOCK_TOP }, { ...q, b0: BLOCK_TOP, b1: BLOCK_TOP }] : [q])) : f.strips;
     const strips = parts ? [...split].sort((p, q) => Number(low(q)) - Number(low(p))) : split;
@@ -287,7 +285,7 @@ export class HouseView {
     const today = (wall: Wall, side: string, open?: boolean) => {
       if (wall.id === 'front') return open ? NOW_FRAME_OUT : NOW_FRAME;
       if (!open) return NOW_WALL;
-      if (side === '+' && (BLOCKS.has(wall.id) || wall.id === 'patio-front')) return NOW_FRONT;
+      if (side === '+' && (wall.id === 'front-block' || wall.id === 'patio-front')) return NOW_FRONT;
       return side === '-' && (wall.id === 'patio-front' || wall.id === 'garage-1') ? NOW_BLOCK : NOW_STUCCO;
     };
     const finish = (m: THREE.Mesh | undefined, wall: Wall, side: '-' | '+', id: string, f?: Face) => {
@@ -301,7 +299,7 @@ export class HouseView {
         m.add(layer);
       }
       const cover = room && (part ? room.cover.walls : coverFor(room, { id: wall.id + side })), main = mats.cover(cover, today(wall, side, id === OUTSIDE || room?.sky), lookup, textures, 'wall');
-      m.material = m.geometry.groups.length && BLOCKS.has(wall.id) ? [main, mats.product(NOW_FRAME_OUT, {})] : m.geometry.groups.length ? [cover ? main : mats.product(NOW_STUCCO, textures, {}, undefined, 'wall'), main] : main;
+      m.material = m.geometry.groups.length && wall.id === 'front-block' ? [main, mats.product(NOW_FRAME_OUT, {})] : m.geometry.groups.length ? [cover ? main : mats.product(NOW_STUCCO, textures, {}, undefined, 'wall'), main] : main;
     };
     for (const f of faces(p)) finish(this.wallMesh.get(`${f.room}|${f.id}`), f.wall, f.side, f.room, f);
     for (const e of this.endMesh) finish(e.mesh, e.wall, e.side, e.room);
@@ -381,7 +379,7 @@ export class HouseView {
     // The front is painted white on the inside and brown on the side that faces the street.
     const frameOut = street && !option ? mats.product(NOW_FRAME_OUT, {}) : frameM;
     /** Where the glass goes, so the windows over the block line up with the ones beside the door. */
-    const over = BLOCKS.has(w.id) && o.sill >= BLOCK_TOP, z = over ? -SET_BACK / 2 : 0, how = opensHow(o), metal = option ? frameM : mats.flat('hsl(205, 4%, 72%)', 0.35, 0.7);
+    const over = w.id === 'front-block' && o.sill >= BLOCK_TOP, z = over ? -SET_BACK / 2 : 0, how = opensHow(o), metal = option ? frameM : mats.flat('hsl(205, 4%, 72%)', 0.35, 0.7);
 
     if (how === 'pair') {
       // A metal frame that stands on the face of the wall, with a pane hinged at each end.
