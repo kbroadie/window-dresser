@@ -28,12 +28,12 @@ export function categoriesFor(p: Project, t: Target): string[] {
   switch (t.kind) {
     case 'floor': return ['Floor'];
     case 'ceiling': return ['Ceiling', 'Wall paint', 'Accent wallpaper'];
-    case 'wall': return ['Wall paint', 'Accent wallpaper', 'Wall tile', 'Backsplash', 'Baseboard & trim'];
+    case 'wall': return ['Wall paint', 'Accent wallpaper', 'Wainscoting', 'Wall tile', 'Backsplash', 'Baseboard & trim'];
     case 'opening': { const o = p.openings.find((x) => x.id === t.id), c = o && openingCategory(o); return c ? (o.kind === 'window' ? [c] : [c, 'Wall paint']) : []; }
     case 'thing': {
       const x = p.things.find((q) => q.id === t.id);
       if (!x) return [];
-      if (x.category === WALL_AREA) return ['Accent wallpaper', 'Wall tile', 'Backsplash', 'Wall paint'];
+      if (x.category === WALL_AREA) return ['Accent wallpaper', 'Wainscoting', 'Wall tile', 'Backsplash', 'Wall paint'];
       if (x.category === RAISED_BAR) return ['Countertop'];
       // Shower walls take any tile as well as a surround kit.
       if (shapeOf(x) === 'surround') return [x.category, 'Wall tile'];

@@ -26,7 +26,7 @@ const pos = z.number().finite().positive().max(5000);
 const bool = z.preprocess((v) => (typeof v === 'string' ? /^(true|yes|1)$/i.test(v) : (v ?? undefined)), z.boolean().optional());
 
 const UNITS = ['each', 'box', 'case', 'roll', 'gallon', 'kit', 'allowance', 'sq ft', 'linear ft', 'sheet'] as const;
-const GENS = ['terrazzo', 'limestone', 'marble', 'checker', 'wood', 'palm', 'cane', 'grasscloth', 'diamond', 'plaster', 'carpet', 'block', 'grain', 'veneer'] as const;
+const GENS = ['terrazzo', 'limestone', 'marble', 'checker', 'wood', 'palm', 'cane', 'grasscloth', 'diamond', 'plaster', 'carpet', 'block', 'grain', 'veneer', 'stripe', 'damask', 'persian', 'wainscot'] as const;
 
 const list = z.preprocess(
   (v) => (typeof v === 'string' ? v.split(/[;,|]/).map((s) => s.trim()).filter(Boolean) : (v ?? undefined)),
@@ -60,7 +60,7 @@ export const draftSchema = z.object({
     kind: z.enum(GENS), colors: z.array(z.string()).min(1).max(8).transform((c) => c.map((x) => toHsl(x))),
     widthIn: pos.min(0.5).max(240), featureIn: pos.min(0.1).max(240), seed: z.number().finite(),
   }).optional().catch(undefined),
-  look: lookSchema, form: text, sample: bool,
+  look: lookSchema, form: text, bedding: z.string().max(60).transform((c) => toHsl(c)).optional(), sample: bool,
   scaleVerified: bool, checker: bool, isNone: bool, needsDetails: bool,
   status: z.enum(['considering', 'chosen', 'ordered', 'installed']).optional().catch(undefined),
   tags: list, setIds: list,
@@ -175,7 +175,16 @@ export function parseProject(raw: unknown): Project {
       id, roomId: id, name: z.string().max(200), savedAt: z.string(), cover: z.record(z.string(), coverSchema), trimId: id.optional(), extras: z.array(extraSchema),
       things: z.array(thingSchema), walls: z.record(z.string(), pos.max(400)).optional(), shot: z.string().startsWith('data:image/').max(200000).optional(),
     })),
-    presets: z.array(z.object({ id, name: z.string().max(80), savedAt: z.string().max(40), picks: z.record(z.string().max(40), id.nullable()) })).max(200).optional(),
+    // Presets from before they styled the whole interior only named a product for each part, and are left out.
+    presets: z.array(z.unknown()).max(200).transform((list) => list.filter((x) => !!x && typeof x === 'object' && 'look' in x)).pipe(z.array(z.object({
+      id, name: z.string().max(80), savedAt: z.string().max(40),
+      look: z.object({
+        rooms: z.record(id, z.object({ cover: z.record(z.string(), coverSchema), trimId: id.optional() })),
+        things: z.record(id, z.object({ optionId: id.nullable(), topId: id.optional() })),
+        doors: z.record(id, z.object({ optionId: id.nullable(), paintId: id.nullable().optional() })),
+        furnish: z.array(thingSchema).max(400),
+      }),
+    }))).optional(),
   }).parse(raw);
   const combos = p.combos.map((c) => ({ ...compact(c), things: c.things.map(compact) })) as Combo[], house = parseHouse(raw);
   const now = isRough(raw) ? carry(house, combos, planOf((raw as { plan?: unknown }).plan)) : { house, combos };

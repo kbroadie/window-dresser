@@ -18,7 +18,7 @@ export type QtyRule = number | 'floorBoxes' | 'coverage';
 export type TextureMode = 'seamless' | 'mirror' | 'single';
 
 export type GenKind =
-  | 'terrazzo' | 'limestone' | 'marble' | 'checker' | 'wood' | 'palm' | 'cane' | 'grasscloth' | 'diamond' | 'plaster' | 'carpet' | 'block' | 'grain' | 'veneer';
+  | 'terrazzo' | 'limestone' | 'marble' | 'checker' | 'wood' | 'palm' | 'cane' | 'grasscloth' | 'diamond' | 'plaster' | 'carpet' | 'block' | 'grain' | 'veneer' | 'stripe' | 'damask' | 'persian' | 'wainscot';
 
 /** A texture drawn by code. Small enough to travel in a share link. */
 export interface GenTexture {
@@ -83,6 +83,8 @@ export interface Option {
   look?: Look;
   /** Which way it is made, where a kind comes in more than one: a door's panels, a bed on a bare metal platform, a round table. */
   form?: string;
+  /** HSL color of the bedding on a bed. */
+  bedding?: string;
   /** True once someone has confirmed the texture's real width. */
   scaleVerified?: boolean;
   /** The product itself is printed with a checker pattern. */
@@ -263,12 +265,23 @@ export interface Combo {
 export interface ProductSet { id: string; name: string }
 
 /** A finish for every part of the house at once, saved by you. */
+/** Everything in the house a preset styles, without moving a wall. See model/presets.ts. */
+export interface HouseLook {
+  /** Each room's floor, walls, ceiling, any one wall or part of one, and its baseboards, by room. */
+  rooms: Record<string, { cover: Room['cover']; trimId?: string }>;
+  /** The product of every fixture already in the house, and the counter or tile on it, by its id. Null is what is there now. */
+  things: Record<string, { optionId: string | null; topId?: string }>;
+  /** Doors inside the house, by id, and any paint on them. */
+  doors: Record<string, { optionId: string | null; paintId?: string | null }>;
+  /** Furniture, rugs, lamps, art and curtains, in place of what the house has. */
+  furnish: Thing[];
+}
+
 export interface Preset {
   id: string;
   name: string;
   savedAt: string;
-  /** The product for each part of the house, by what it goes on (see model/presets.ts). Null is what is there now. */
-  picks: Record<string, string | null>;
+  look: HouseLook;
 }
 
 export interface Settings {

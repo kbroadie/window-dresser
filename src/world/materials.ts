@@ -1,7 +1,7 @@
 import { generateLater } from '../textures/genPool';
 import * as THREE from 'three';
 import { lightness, shade } from '../model/color';
-import type { Cover, GenTexture, Lookup, NowFloor, Option, Textures } from '../model/types';
+import type { Cover, GenKind, GenTexture, Lookup, NowFloor, Option, Textures } from '../model/types';
 import { lit, type Sort } from './shade';
 import { fillWith, isTiled, resolveTexture, sheetCell, staggerOf, tileCell, type Placed, type Tex } from '../textures/pattern';
 
@@ -85,7 +85,7 @@ async function lay(option: Option, textures: Textures, { layout = 'grid', turned
 /** How shiny a finish is, from 1 for chalk to 0 for a mirror. */
 function roughOf(o: Option): number {
   if (ROUGH[o.id]) return ROUGH[o.id];
-  if (o.gen) return { terrazzo: 0.3, limestone: 0.5, marble: 0.22, checker: 0.42, wood: 0.55, palm: 0.9, cane: 0.8, grasscloth: 0.95, diamond: 0.5, plaster: 0.62, carpet: 1, block: 0.92, grain: 0.5, veneer: 0.45 }[o.gen.kind];
+  if (o.gen) return ({ terrazzo: 0.3, limestone: 0.5, marble: 0.22, checker: 0.42, wood: 0.55, palm: 0.9, cane: 0.8, grasscloth: 0.95, diamond: 0.5, plaster: 0.62, carpet: 1, block: 0.92, grain: 0.5, veneer: 0.45, stripe: 0.9, damask: 0.8, persian: 1, wainscot: 0.6 } satisfies Record<GenKind, number>)[o.gen.kind];
   if (o.look?.maps) return 0.7;
   return { 'Wall tile': 0.2, Backsplash: 0.2, 'Wall paint': 0.88, Ceiling: 0.95, Floor: 0.5, 'Accent wallpaper': 0.9, Countertop: 0.25, 'Tub surround': 0.3 }[o.category] ?? 0.55;
 }

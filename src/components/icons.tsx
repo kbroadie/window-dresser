@@ -175,7 +175,7 @@ export const Icon = ({ name, size = 20, fill }: { name: IconName; size?: number;
 const CATEGORY_ICONS: Record<string, IconName> = {
   'Tub surround': 'surround', 'Tub door': 'tubDoor', 'Shower valve': 'valve', 'Tub/shower trim': 'shower', 'Surround install': 'hammer', 'Kitchen faucet': 'kitchenFaucet',
   'Sink faucet': 'faucet', Sconces: 'sconce', Mirror: 'mirror', Vanity: 'vanity', Toilet: 'toilet', Tub: 'tub', 'Exhaust fan': 'exhaust', 'Towel bar': 'towelBar', 'Toilet paper holder': 'paperHolder', 'Air vent': 'airVent', 'Light switch': 'lightSwitch', 'Power outlet': 'outlet', 'Evaporative cooler': 'cooler', 'Heat lamp': 'heatLamp', 'Range hood': 'hood',
-  Floor: 'floor', 'Wall paint': 'paint', 'Accent wallpaper': 'wallpaper', Backsplash: 'backsplash', 'Wall tile': 'grid', Ceiling: 'ceiling', 'Baseboard & trim': 'baseboard',
+  Floor: 'floor', 'Wall paint': 'paint', 'Accent wallpaper': 'wallpaper', Backsplash: 'backsplash', 'Wall tile': 'grid', Wainscoting: 'baseboard', Ceiling: 'ceiling', 'Baseboard & trim': 'baseboard',
   Refrigerator: 'fridge', Range: 'range', Dishwasher: 'dishwasher', Microwave: 'microwave', Countertop: 'countertop', 'Cabinets': 'baseCabinet', 'Cupboards': 'upperCabinet',
   'Kitchen sink': 'sink', Washer: 'washer', Dryer: 'dryer', 'Water heater': 'heater', 'Ceiling fan': 'ceilingFan', 'Ceiling light': 'pendant', 'Heating & cooling': 'hvac',
   'Tall cabinet': 'tallCabinet', 'Wall area': 'patch', 'Raised bar': 'countertop',

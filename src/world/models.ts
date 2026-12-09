@@ -552,6 +552,23 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
       break;
     }
     case 'sofa': case 'armchair': {
+      if (option?.form === 'chesterfield') {
+        // Rolled arms as high as the back, deep buttoned leather, and low turned feet.
+        const foot = 3.5, seat = Math.min(18, h * 0.6), back = 8, arm = Math.min(7, w * 0.17), roll = arm * 0.55, tuft = flat(shade(color, -14), 0.6);
+        for (const x of [-w / 2 + 3, w / 2 - 3]) for (const z of [3, d - 3]) k.post(legs, 1.4, 1.1, foot, x, 0, z);
+        k.soft(body, w, seat - foot - 4, d, 0, foot, d / 2, 1.2).soft(body, w - arm * 1.2, h - foot - 2, back, 0, foot, back / 2, 1.6);
+        k.rod(body, 2.4, [-w / 2 + arm, h - 2.4, back / 2], [w / 2 - arm, h - 2.4, back / 2]);
+        for (const s of [-1, 1]) {
+          const x = s * (w / 2 - arm / 2);
+          k.soft(body, arm, h - foot - roll, d, x, foot, d / 2, 1.2).rod(body, roll, [x + s * 0.4, h - roll, 0.6], [x + s * 0.4, h - roll, d - 0.4]);
+        }
+        const inner = w - arm * 2;
+        for (const c of across(inner, 30)) k.soft(deeper, c.w - 0.4, 5, d - back - 0.5, c.x, seat - 4.4, back + (d - back) / 2, 1.6);
+        // Buttons in diamonds across the back and the fronts of the arms.
+        for (let r = 0; r < 3; r++) for (let x = -inner / 2 + 3 + (r % 2) * 2.5; x < inner / 2 - 2; x += 5) k.ball(tuft, 0.4, 0.4, 0.3, x, seat + 2 + r * ((h - seat - 4) / 3), back + 0.05);
+        for (const s of [-1, 1]) for (let y = foot + 4; y < h - roll * 1.6; y += 4.5) k.ball(tuft, 0.4, 0.4, 0.3, s * (w / 2 - arm / 2), y, d + 0.05);
+        break;
+      }
       const foot = 5.5, arm = Math.min(6, w * 0.16), seat = Math.min(17, h * 0.53), back = 7.5, inner = w - arm * 2;
       fourLegs(foot + 0.5, 4, 4);
       k.soft(body, w - 1, seat - foot - 4, d - 2, 0, foot, d / 2, 1.2).soft(body, w - 1, h - foot - 1, 5, 0, foot, 3, 1.6, -0.06);
@@ -570,10 +587,10 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
         for (const c of across(w - 6, 28)) k.soft(sheet, c.w - 2, 5, 15, c.x, top + mattress - 1, 10, 2.4, 0.22);
         break;
       }
-      const y = 11, mattress = 10, sheet = flat('hsl(44, 22%, 93%)', 0.9), cloth = flat(option ? 'hsl(184, 20%, 52%)' : 'hsl(40, 14%, 80%)', 0.95);
+      const y = 11, mattress = 10, sheet = flat('hsl(44, 22%, 93%)', 0.9), cloth = flat(option?.bedding ?? (option ? 'hsl(184, 20%, 52%)' : 'hsl(40, 14%, 80%)'), 0.95);
       k.box(face, w, h, 1.8, 0, 0, 0.9).box(face, w, 6, 1.4, 0, y - 5, d - 0.7).box(face, 1.4, 6, d - 2, -w / 2 + 0.7, y - 5, d / 2).box(face, 1.4, 6, d - 2, w / 2 - 0.7, y - 5, d / 2);
       for (const x of [-w / 2 + 3, w / 2 - 3]) splayed(x, d - 5, y - 4);
-      k.soft(sheet, w - 3, mattress, d - 5, 0, y - 1, d / 2 + 0.3, 2.4).soft(cloth, w - 1.6, mattress - 1.5, d * 0.66, 0, y + 0.4, d * 0.66 - 1, 2.6);
+      k.soft(sheet, w - 3, mattress, d - 5, 0, y - 1, d / 2 + 0.3, 2.4).soft(cloth, w - 1.6, mattress + 0.4, d * 0.66, 0, y - 0.6, d * 0.66 - 1, 2.6);
       for (const c of across(w - 6, 28)) k.soft(sheet, c.w - 2, 5, 15, c.x, y + mattress - 1.6, 11, 2.4, 0.22);
       break;
     }

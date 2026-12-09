@@ -4,60 +4,73 @@ import { PRESETS } from '../data/presets';
 import { parseProject } from '../io/schema';
 import { tileCell } from '../textures/pattern';
 import { makeLookup } from './budget';
-import { blockedBy } from './place';
-import { PARTS, presetOf, wears, withPreset } from './presets';
-import { formatIn } from './structure';
+import { categoryDef } from './categories';
+import { fitIssues } from './place';
+import { isFurnishing, lookOf, wears, withLook } from './presets';
+import { faces, formatIn, roomAt } from './structure';
 
 const house = () => withRemodel(defaultProject());
+const academia = () => { const p = house(); return { p, look: PRESETS[0].look(p) }; };
 
 describe('whole-house presets', () => {
-  it('has ten, each picking a real finish of the right kind for every part', () => {
-    const lookup = makeLookup([]);
-    expect(PRESETS).toHaveLength(10);
-    expect(new Set(PRESETS.map((p) => p.name)).size).toBe(10);
-    for (const p of PRESETS) {
-      expect(Object.keys(p.picks).sort(), p.name).toEqual([...PARTS].sort());
-      for (const [part, id] of Object.entries(p.picks)) {
-        const o = lookup(id);
-        expect(o, `${p.name}: ${id}`).toBeDefined();
-        const want = part === 'Bath floor' ? 'Floor' : part;
-        expect(o!.category, `${p.name}: ${part}`).toBe(want);
-      }
+  it('starts with dark academia alone, every product real and of a kind that fits where it goes', () => {
+    const { look } = academia(), lookup = makeLookup([]);
+    expect(PRESETS.map((x) => x.name)).toEqual(['Dark academia']);
+    const kind = (id: string | null | undefined) => (id ? lookup(id)?.category : undefined);
+    for (const [room, r] of Object.entries(look.rooms)) {
+      expect(kind(r.cover.floor.optionId), room).toBe('Floor');
+      expect(['Wall paint', 'Accent wallpaper'], room).toContain(kind(r.cover.walls.optionId));
+      expect(kind(r.cover.ceiling.optionId), room).toBe('Ceiling');
+      if (r.trimId) expect(kind(r.trimId), room).toBe('Baseboard & trim');
+      for (const [face, c] of Object.entries(r.cover)) if (c.area) expect(['Wainscoting', 'Wall tile'], `${room} ${face}`).toContain(kind(c.optionId));
     }
+    for (const t of look.furnish) {
+      expect(lookup(t.optionId), t.id).toBeDefined();
+      expect(isFurnishing(t), t.id).toBe(true);
+      expect(lookup(t.optionId)!.category, t.id).toBe(t.category);
+    }
+    for (const [id, t] of Object.entries(look.things)) {
+      if (t.optionId) expect(lookup(t.optionId), id).toBeDefined();
+      if (t.topId) expect(kind(t.topId), id).toBe('Countertop');
+    }
+    for (const [id, d] of Object.entries(look.doors)) if (d.optionId) expect(['Interior door', 'Closet door'], id).toContain(kind(d.optionId));
   });
 
-  it('puts every pick on the house, and the house then wears it', () => {
-    for (const preset of PRESETS) {
-      const { project, kept } = withPreset(house(), preset.picks);
-      expect(kept, preset.name).toEqual([]);
-      expect(wears(project, preset.picks), preset.name).toBe(true);
-      const lookup = makeLookup(project.catalog);
-      for (const t of project.things) expect(blockedBy(project, t, lookup), `${preset.name}: ${t.id}`).toBeUndefined();
-    }
-  });
-
-  it('gives baths their own floor and leaves the front door alone', () => {
-    const p = house(), picks = PRESETS[1].picks, { project } = withPreset(p, picks);
-    const room = (id: string) => project.rooms.find((r) => r.id === id)!;
-    expect(room('hall-bath').cover.floor.optionId).toBe(picks['Bath floor']);
-    expect(room('living').cover.floor.optionId).toBe(picks.Floor);
-    expect(room('kitchen').cover.walls.optionId).toBe(picks['Wall paint']);
+  it('styles every room, fixture and door inside, and furnishes the house with nothing in the way', () => {
+    const { p, look } = academia(), { project, kept } = withLook(p, look), lookup = makeLookup(project.catalog);
+    expect(kept).toEqual([]);
+    expect(wears(project, look)).toBe(true);
+    for (const r of project.rooms.filter((x) => x.shape.length && !x.sky)) for (const part of ['floor', 'walls', 'ceiling']) expect(r.cover[part]?.optionId, `${r.id} ${part}`).toBeTruthy();
+    // The paper behind the bed is on a wall the room has.
+    expect(faces(project).some((f) => f.room === 'primary-bedroom' && f.id === 'patio-side-')).toBe(true);
+    const styled = ['Cabinets', 'Cupboards', 'Tall cabinet', 'Vanity', 'Sink faucet', 'Kitchen faucet', 'Kitchen sink', 'Tub/shower trim', 'Towel bar', 'Toilet paper holder', 'Sconces', 'Ceiling light', 'Ceiling fan', 'Wall shelf', 'Hanging shelf'];
+    for (const t of project.things) if (styled.includes(t.category)) expect(t.optionId, t.id).toBeTruthy();
+    for (const o of project.openings) if (look.doors[o.id] && (o.kind === 'door' || o.kind === 'closet')) expect(o.optionId, o.id).toBeTruthy();
     expect(project.openings.find((o) => o.id === 'front-door')!.optionId).toBe(p.openings.find((o) => o.id === 'front-door')!.optionId);
-    expect(project.openings.find((o) => o.id === 'bedroom-2-door')!.optionId).toBe(picks['Interior door']);
-    // The vanities keep their own tops.
-    expect(project.things.find((t) => t.id === 'hall-vanity')!.topId).toBe(p.things.find((t) => t.id === 'hall-vanity')!.topId);
-    expect(project.things.find((t) => t.id === 'counter-over-wall')!.topId).toBe(picks.Countertop);
+    expect(fitIssues(project, project.things, lookup)).toEqual([]);
+    // Every piece stands in a room of the house.
+    for (const t of project.things.filter(isFurnishing)) expect(roomAt(project.rooms.filter((r) => !r.sky), t.x, t.y), t.id).toBeDefined();
+    expect(project.things.filter((t) => t.category === 'Bookcase')).toHaveLength(8);
+  });
+
+  it('takes away the furniture of the look before, but not the shelves of the kitchen', () => {
+    const { p, look } = academia(), styled = withLook(p, look).project;
+    const bare = withLook(styled, { ...lookOf(p), furnish: [] }).project;
+    expect(bare.things.filter(isFurnishing)).toEqual([]);
+    expect(bare.things.filter((t) => t.category === 'Wall shelf').length).toBe(p.things.filter((t) => t.category === 'Wall shelf').length);
+    expect(categoryDef('Wall shelf').group).toBe('Furniture');
   });
 
   it('saves what the house has now, so an edited one comes back the same', () => {
-    const { project } = withPreset(house(), PRESETS[4].picks);
-    const edited = { ...project, things: project.things.map((t) => (t.category === 'Cabinets' ? { ...t, optionId: 'sample-base-cabinets-sage-base-cabinets' } : t)) };
-    const picks = presetOf(edited);
-    expect(picks.Cabinets).toBe('sample-base-cabinets-sage-base-cabinets');
-    expect(wears(edited, PRESETS[4].picks)).toBe(false);
-    const saved = parseProject(JSON.parse(JSON.stringify({ ...edited, presets: [{ id: 'mine', name: 'Coastal, sage', savedAt: '2026-12-08', picks }] })));
-    const again = withPreset(withPreset(house(), PRESETS[0].picks).project, saved.presets![0].picks).project;
-    expect(presetOf(again)).toEqual(picks);
+    const { p, look } = academia(), styled = withLook(p, look).project;
+    const edited = { ...styled, things: styled.things.filter((t) => t.id !== 'da-trunk').map((t) => (t.category === 'Cabinets' ? { ...t, optionId: 'sample-base-cabinets-sage-base-cabinets' } : t)) };
+    const mine = lookOf(edited);
+    expect(wears(edited, look)).toBe(false);
+    const saved = parseProject(JSON.parse(JSON.stringify({ ...edited, presets: [{ id: 'mine', name: 'Dark academia, sage', savedAt: '2026-12-08', look: mine }, { id: 'old', name: 'From before', savedAt: '2026-12-01', picks: { Floor: null } }] })));
+    expect(saved.presets!.map((x) => x.id)).toEqual(['mine']);
+    const again = withLook(house(), saved.presets![0].look).project;
+    expect(wears(again, mine)).toBe(true);
+    expect(again.things.some((t) => t.id === 'da-trunk')).toBe(false);
   });
 });
 

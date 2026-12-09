@@ -47,6 +47,8 @@ export const CATEGORIES: CategoryDef[] = [
   { name: 'Wall paint', group: 'Surfaces', kind: 'surface', unit: 'gallon', hints: /ceiling paint|paint|enamel/ },
   { name: 'Accent wallpaper', group: 'Surfaces', kind: 'surface', unit: 'roll', hints: /wallpaper|peel.*stick|mural|grasscloth/ },
   { name: 'Backsplash', group: 'Surfaces', kind: 'surface', unit: 'box', hints: /backsplash|mosaic/ },
+  // Panels along the bottom of a wall with a rail along their top, laid over part of a wall from the floor up. The picture is as tall as the paneling.
+  { name: 'Wainscoting', group: 'Surfaces', kind: 'surface', unit: 'sq ft', hints: /wainscot|raised panel|beadboard|board and batten/ },
   { name: 'Wall tile', group: 'Surfaces', kind: 'surface', unit: 'box', hints: /tile/ },
   { name: 'Ceiling', group: 'Surfaces', kind: 'surface', unit: 'gallon' },
   { name: 'Baseboard & trim', group: 'Surfaces', kind: 'trim', unit: 'linear ft', hints: /baseboard|molding|moulding|casing/ },
