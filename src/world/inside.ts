@@ -30,6 +30,8 @@ export class Inside {
   private sun?: Field;
   private known = new Map<string, Known>();
   private lamps: Lamp[] = [];
+  /** What the light was last added up from. */
+  private mixed?: unknown[];
   private shown: (string | undefined)[];
   day = { out: ONE, toward: { x: 0, y: 0, z: 1 } as Aim3, sun: NONE };
   private job?: Generator<boolean, void>;
@@ -161,6 +163,10 @@ export class Inside {
   private mix() {
     const { plan: p, sky } = this;
     if (!p || !sky) return;
+    // Moving a chair doesn't change the light, so it isn't added up again when nothing it is made of has changed.
+    const from: unknown[] = [p, sky, this.sun, ...this.day.out, ...this.shown, ...this.lamps.flatMap((l) => [l.id, l.on && this.known.get(l.id)?.field])];
+    if (this.mixed && this.mixed.length === from.length && this.mixed.every((v, i) => v === from[i])) return;
+    this.mixed = from;
     const n = p.nx * p.ny;
     if (this.field?.image.width !== p.nx || this.field.image.height !== p.ny * 3) {
       this.field?.dispose();

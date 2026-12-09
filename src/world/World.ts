@@ -284,7 +284,13 @@ export class World {
   private shadowMost = 4096;
 
   /** Something moved, so its shadows have to be drawn again. */
-  private cast() { this.sun.shadow.needsUpdate = this.renderer.shadowMap.needsUpdate = true; this.inside.cast(); }
+  private cast(later = false) {
+    this.sun.shadow.needsUpdate = this.renderer.shadowMap.needsUpdate = true;
+    // A lamp's shadows take six pictures each, so while something is being dragged or a door swings they wait until it stops.
+    if (later) this.lampsDue = performance.now() + 250; else { this.lampsDue = 0; this.inside.cast(); }
+  }
+  /** When the lamps' shadows are drawn again, or 0. */
+  private lampsDue = 0;
 
   /** Follow the light through the house again. */
   private trace() {
@@ -315,7 +321,7 @@ export class World {
 
   /** Every triangle of the house and what is in it. Glass and lamps let light by. */
   private solidsIn() {
-    const tris: number[] = [], paint: number[] = [], side = new THREE.Vector3(), to = new THREE.Vector3();
+    const tris: number[] = [], paint: number[] = [], side = new THREE.Vector3(), to = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), d = new THREE.Vector3();
     const add = (o: THREE.Object3D) => {
       o.updateWorldMatrix(true, true);
       o.traverse((c) => {
@@ -326,7 +332,9 @@ export class World {
           if (!m || m.transparent || m.userData.lamp) continue;
           const ink = this.stored.ink((m.userData.swatch as string | undefined) ?? m.color?.getStyle() ?? 'hsl(0, 0%, 60%)');
           for (let i = start; i + 2 < Math.min(n, start + count); i += 3) {
-            const [a, b, d] = [0, 1, 2].map((q) => new THREE.Vector3().fromBufferAttribute(pos, ix ? ix.getX(i + q) : i + q).applyMatrix4(c.matrixWorld));
+            a.fromBufferAttribute(pos, ix ? ix.getX(i) : i).applyMatrix4(c.matrixWorld);
+            b.fromBufferAttribute(pos, ix ? ix.getX(i + 1) : i + 1).applyMatrix4(c.matrixWorld);
+            d.fromBufferAttribute(pos, ix ? ix.getX(i + 2) : i + 2).applyMatrix4(c.matrixWorld);
             // A bit of a doorknob makes no difference.
             if (side.subVectors(b, a).cross(to.subVectors(d, a)).length() < 0.6) continue;
             tris.push(a.x, a.y, a.z, b.x, b.y, b.z, d.x, d.y, d.z); paint.push(ink);
@@ -402,7 +410,7 @@ export class World {
     if (built) { this.trace(); this.light(); }
     // Wait until whatever is being moved stays put.
     this.due = performance.now() + (was ? 300 : 1);
-    this.cast();
+    this.cast(!!was);
     this.redraw();
   }
 
@@ -961,7 +969,8 @@ export class World {
     const moved = this.step(dt), flying = !!this.fly;
     if (moved) this.changed();
     const doors = this.house.swing(this.view === 'walk' && !flying ? this.walk : null, dt, !!(this.glide.x || this.glide.y || this.vel.x || this.vel.y), false);
-    if (doors) this.cast(); else if (this.ajar) this.trace();
+    if (doors) this.cast(true); else if (this.ajar) this.trace();
+    if (this.lampsDue && now > this.lampsDue) { this.lampsDue = 0; this.inside.cast(); this.renderer.shadowMap.needsUpdate = true; this.dim = true; }
     this.ajar = doors;
     // A little of the light is worked out between pictures.
     this.inside.here = this.walk;

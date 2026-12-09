@@ -1,4 +1,4 @@
-import { ceilingAt, inShape, isFlat, openingTop, roofAt, roomAt, wallBox, wallLine, type Box } from './structure';
+import { ceilingAt, inShape, isFlat, openingTop, roofAt, roomAt, shapeBox, wallBox, wallLine, type Box } from './structure';
 import type { House, Opening } from './types';
 
 /**
@@ -112,8 +112,9 @@ export function* plan(shell: Shell): Generator<void, Plan> {
   const x0 = Math.min(...xs) - size * 2, y0 = Math.min(...ys) - size * 2, nx = Math.ceil((Math.max(...xs) - x0) / size) + 2, ny = Math.ceil((Math.max(...ys) - y0) / size) + 2;
   const box = { x0, y0, x1: x0 + nx * size, y1: y0 + ny * size }, n = nx * ny, room = new Int16Array(n).fill(-1), cover = new Float32Array(n).fill(1), from = new Int32Array(n + 1);
   const to: number[] = [], much: number[] = [], way: number[] = [];
-  const rooms = house.rooms.map((r, i) => ({ r, i })).filter(({ r }) => r.shape.length && !r.sky);
-  const inside = (x: number, y: number) => rooms.find(({ r }) => inShape(r.shape, x, y))?.i ?? -1;
+  const rooms = house.rooms.map((r, i) => ({ r, i })).filter(({ r }) => r.shape.length && !r.sky).map((o) => ({ ...o, b: shapeBox(o.r.shape) }));
+  // Most rooms are nowhere near, and their box says so far sooner than their outline does.
+  const inside = (x: number, y: number) => rooms.find(({ r, b }) => y >= b.y0 && y <= b.y1 && x >= b.x0 && x < b.x1 && inShape(r.shape, x, y))?.i ?? -1;
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) room[j * nx + i] = inside(x0 + (i + 0.5) * size, y0 + (j + 0.5) * size);
   for (let j = 0; j < ny; j++) {
     for (let i = 0; i < nx; i++) {

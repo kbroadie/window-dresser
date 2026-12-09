@@ -5,6 +5,16 @@ import { VitePWA } from 'vite-plugin-pwa';
 // Relative base, so the same build works at any GitHub Pages path.
 export default defineConfig({
   base: './',
+  build: {
+    rollupOptions: {
+      output: {
+        // Libraries change far less often than the app, so each is a file of its own that stays cached across updates.
+        manualChunks: (id) => (/node_modules\/three\/(build|src)\//.test(id) ? 'three' : /node_modules\/(react|react-dom|scheduler)\//.test(id) ? 'react' : /node_modules\/(zod|@dnd-kit|papaparse)\//.test(id) ? 'libs' : undefined),
+      },
+    },
+    // three.js alone is bigger than the default warning size.
+    chunkSizeWarningLimit: 800,
+  },
   plugins: [
     react(),
     VitePWA({

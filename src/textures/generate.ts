@@ -76,7 +76,7 @@ function wrapped(ctx: CanvasRenderingContext2D, W: number, H: number, x: number,
 /** Nudge a feature so a whole number of them fits, or the repeat would show. */
 const whole = (width: number, feature: number) => Math.max(1, Math.round(width / feature));
 
-function paint(ctx: CanvasRenderingContext2D, g: GenTexture, W: number, H: number) {
+export function paint(ctx: CanvasRenderingContext2D, g: GenTexture, W: number, H: number) {
   const rnd = random(g.seed);
   const ppi = W / g.widthIn;
   const c = (i: number) => g.colors[i] ?? g.colors[g.colors.length - 1];
@@ -278,12 +278,22 @@ function paint(ctx: CanvasRenderingContext2D, g: GenTexture, W: number, H: numbe
 
 const cache = new Map<string, StoredTexture>();
 
+/** How many pixels across: about 20 px per inch keeps small weaves crisp without making big stone slow. */
+export const sideOf = (g: GenTexture) => Math.round(Math.min(640, Math.max(160, g.widthIn * 20)));
+
+/** One made already, if it was. */
+export const madeAlready = (g: GenTexture) => cache.get(JSON.stringify(g));
+/** Keep one made elsewhere, so it isn't made again. */
+export function keepMade(g: GenTexture, t: StoredTexture) {
+  if (cache.size > 80) cache.delete(cache.keys().next().value!);
+  cache.set(JSON.stringify(g), t);
+}
+
 export function generateTexture(g: GenTexture): StoredTexture {
   const key = JSON.stringify(g);
   const hit = cache.get(key);
   if (hit) return hit;
-  // About 20 px per inch keeps small weaves crisp without making big stone slow.
-  const W = Math.round(Math.min(640, Math.max(160, g.widthIn * 20)));
+  const W = sideOf(g);
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = W;
   const ctx = canvas.getContext('2d', { willReadFrequently: true })!;

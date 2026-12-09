@@ -1,3 +1,4 @@
+import { generateLater } from '../textures/genPool';
 import * as THREE from 'three';
 import { lightness, shade } from '../model/color';
 import type { Cover, GenTexture, Lookup, NowFloor, Option, Textures } from '../model/types';
@@ -33,6 +34,8 @@ interface Laid { canvas: HTMLCanvasElement; w: number; h: number; angle: number;
 
 /** One repeat of a finish, drawn in inches. */
 async function lay(option: Option, textures: Textures, { layout = 'grid', turned }: Partial<Cover>, alt: Option | undefined, most: number): Promise<Laid | null> {
+  // Made-up finishes are painted off the page first, so the 3D view isn't held up.
+  await Promise.all([option, alt].map((o) => o?.gen && !o.textureId && !o.look?.maps && generateLater(o.gen)));
   const tex = resolveTexture(option, textures), texAlt = alt ? resolveTexture(alt, textures) : null;
   const img = tex && (await picture(tex.src)), imgAlt = texAlt && (await picture(texAlt.src));
   const sheetOf = (w: number, h: number, ppi = Math.min(26, most / Math.max(w, h))) => {
