@@ -272,6 +272,12 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
         }
         break;
       }
+      if (!option && /globe/i.test(t.name ?? '')) {
+        // A glass globe on a small round fitter.
+        const r = Math.min(w, h) / 2;
+        k.box(chrome, 3, 3, 0.5, 0, h / 2 - 1.5, 0.25).rod(chrome, 1.5, [0, h / 2, 0.5], [0, h / 2, d - r * 1.8]).ball(glow(), r, r, r, 0, h / 2, d - r);
+        break;
+      }
       if (!option) {
         // A white glass tube on a small plate.
         const r = Math.min(w, d - 0.6) / 2;
@@ -631,14 +637,21 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
       break;
     }
     case 'ceilingFan': {
-      const r = w / 2, y = h * 0.28, blade = option ? face : flat('hsl(34, 9%, 66%)', 0.6);
-      k.post(metal(option ? 'hsl(38, 14%, 50%)' : color), 2.6, 3, 1.6, 0, h - 1.6, d / 2).rod(metal(option ? 'hsl(38, 14%, 50%)' : color), 0.5, [0, h - 1.6, d / 2], [0, y + 3, d / 2]).turned(metal(option ? 'hsl(38, 14%, 50%)' : color), [[0.1, 0], [3.4, 0.3], [4.2, 2], [3.6, 4], [0.1, 4.6]], 0, y - 1, d / 2);
-      for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2, g = new THREE.BoxGeometry(r - 5, 0.35, 5.2).rotateX(0.2).translate(5 + (r - 5) / 2, y + 1.6, 0).rotateY(a).translate(0, 0, d / 2); k.add(blade, g); }
+      // With no product, it is the fan there now: four blades the color of the rest.
+      const r = w / 2, y = h * 0.28, blade = option ? face : flat(color, 0.6), n = option ? 5 : 4, body = option ? metal('hsl(38, 14%, 50%)') : flat(color, 0.45);
+      k.post(body, 2.6, 3, 1.6, 0, h - 1.6, d / 2).rod(body, 0.5, [0, h - 1.6, d / 2], [0, y + 3, d / 2]).turned(body, [[0.1, 0], [3.4, 0.3], [4.2, 2], [3.6, 4], [0.1, 4.6]], 0, y - 1, d / 2);
+      for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2, g = new THREE.BoxGeometry(r - 5, 0.35, Math.min(5.2, r * 0.45)).rotateX(0.2).translate(5 + (r - 5) / 2, y + 1.6, 0).rotateY(a).translate(0, 0, d / 2); k.add(blade, g); }
       k.ball(glow(), 3.4, 2.2, 3.4, 0, y - 1.2, d / 2);
       break;
     }
     case 'ceilingLight': {
       const c = d / 2, r = w / 2;
+      if (!option && /drum/i.test(t.name ?? '')) {
+        // A steel drum with a frosted lens across the bottom.
+        const lens = Math.min(1.6, h * 0.35);
+        k.post(mats.brushed(color), r, r, h - lens, 0, lens, c).post(glow('hsl(42, 30%, 92%)', 0.8), r * 0.9, r * 0.9, lens, 0, 0, c);
+        break;
+      }
       if (option?.form === 'bowl') {
         // An alabaster bowl on three rods, open to the ceiling, so most of its light goes up and comes back down off the ceiling.
         const deep = Math.min(h * 0.35, 5);

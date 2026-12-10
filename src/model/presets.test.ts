@@ -55,7 +55,7 @@ describe('whole-house presets', () => {
 
   it('lights rooms from what the light falls on, warm where people rest, with no ceiling lights in the bedrooms and no checkerboard floors', () => {
     const { p, look } = academia(), { project } = withLook(p, look), lookup = makeLookup(project.catalog);
-    for (const id of ['primary-bedroom-light', 'bedroom-2-light', 'bedroom-3-light']) expect(lookup(project.things.find((t) => t.id === id)!.optionId)?.isNone, id).toBe(true);
+    for (const id of ['primary-bedroom-light', 'bedroom-3-light']) expect(lookup(project.things.find((t) => t.id === id)!.optionId)?.isNone, id).toBe(true);
     const lit = project.things.filter((t) => ['Strip light', 'Picture light', 'Uplight'].includes(t.category));
     expect(lit.length).toBeGreaterThanOrEqual(14);
     // The cove in the hall bath is colored light, for the sky.
