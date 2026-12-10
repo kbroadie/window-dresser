@@ -13,7 +13,7 @@ import type { Combo, House, NowFloor, Opening, OpeningKind, Pt, Room, RoomType, 
 export const NORTH = 180;
 
 /** Goes up when the house is measured again, so saved projects can be brought up to date. */
-export const PLAN = 16;
+export const PLAN = 17;
 
 const wall = (id: string, x0: number, y0: number, x1: number, y1: number, t = 5.5, h?: number): Wall =>
   ({ id, a: [x0, y0], b: [x1, y1], t, ...(h ? { h } : {}) });
@@ -195,11 +195,12 @@ const THINGS: Thing[] = [
   thing('Ceiling fan', 499.75, 248.375, 0, { id: 'family-fan', size: { w: 24, d: 24, h: 14 }, now: 'hsl(0, 0%, 96%)' }), thing('Air vent', 292, 173, 180, { id: 'furnace-return-1', name: 'Return grille', size: { w: 20, d: 0.6, h: 9.5 }, elev: 1 }),
   thing('Air vent', 316, 173, 180, { id: 'furnace-return-2', name: 'Return grille', size: { w: 20, d: 0.6, h: 9.5 }, elev: 1 }),
   thing('Air vent', 425.25, 208.75, 0, { id: 'family-vent', size: { w: 18.5, d: 0.6, h: 9 }, elev: 88 }),
-  thing('Sconces', 307.125, 136, 0, { id: 'hallway-sconce', size: { w: 4.5, d: 4.5, h: 7.5 }, elev: 70 }), light('primary-bedroom', 483.5, 89),
+  thing('Sconces', 307.125, 136, 0, { id: 'hallway-sconce', size: { w: 4.5, d: 4.5, h: 7.5 }, elev: 70 }),
+  // The primary bedroom and bedroom 3 have no lights built in.
   // Bedroom 2 has two glass globes high on its west wall, over the closet and by the door, and no light on the ceiling.
   thing('Sconces', 148.5, 25, 90, { id: 'bedroom-2-globe-1', name: 'Globe light', size: { w: 7, d: 8, h: 7 }, elev: 84 }),
   thing('Sconces', 148.5, 121.5, 90, { id: 'bedroom-2-globe-2', name: 'Globe light', size: { w: 7, d: 8, h: 7 }, elev: 84 }),
-  light('bedroom-3', 237.875, 65.625),
+ 
   thing('Air vent', 161.25, 178, 0, { id: 'living-vent', size: { w: 18.5, d: 0.6, h: 9 }, elev: 88.5 }),
   // A guess: the bedrooms are fed from over the lowered hall ceiling.
   thing('Air vent', 178.5, 154.75, 90, { id: 'bedroom-2-vent' }), thing('Air vent', 206.375, 130.5, 180, { id: 'bedroom-3-vent' }), thing('Air vent', 450.5, 155, 270, { id: 'primary-vent' }),
