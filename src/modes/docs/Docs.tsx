@@ -100,10 +100,11 @@ function OpeningPlan({ o, p, tag }: { o: Opening; p: Project; tag?: string }) {
   const flat = isFlat(w), line = wallLine(w), t = w.t, P = (u: number, v: number): [number, number] => (flat ? [u, line + v] : [line + v, u]);
   const box = (u0: number, u1: number, v0: number, v1: number, fill: string, stroke = 'none', sw = 0.6) => { const [x0, y0] = P(u0, v0), [x1, y1] = P(u1, v1); return <rect key={`${u0} ${v0} ${u1} ${v1}`} x={Math.min(x0, x1)} y={Math.min(y0, y1)} width={Math.abs(x1 - x0)} height={Math.abs(y1 - y0)} fill={fill} stroke={stroke} strokeWidth={sw} />; };
   const a = o.at, b = o.at + o.w, parts: ReactNode[] = [box(a, b, -t / 2 - 0.2, t / 2 + 0.2, 'hsl(0, 0%, 100%)')];
-  if (o.kind === 'door') {
-    const lo = o.hinge !== 'hi', hinge = lo ? a : b, dir = lo ? 1 : -1, s = o.swing === '+' ? 1 : -1, face = s * t / 2;
-    const [hx, hy] = P(hinge, face), [ox, oy] = P(hinge, face + s * o.w), [cx, cy] = P(hinge + dir * o.w, face), sweep = (dir * s > 0) === flat ? 1 : 0;
-    parts.push(<line key="l" x1={hx} y1={hy} x2={ox} y2={oy} stroke={INK} strokeWidth={1.2} />, <path key="a" d={`M ${cx} ${cy} A ${o.w} ${o.w} 0 0 ${sweep} ${ox} ${oy}`} fill="none" stroke={THIN} strokeWidth={0.5} />);
+  if (o.kind === 'door') for (const end of o.opens === 'pair' ? (['lo', 'hi'] as const) : [o.hinge ?? 'lo']) {
+    // A pair of doors swings from both ends.
+    const lw = o.opens === 'pair' ? o.w / 2 : o.w, lo = end !== 'hi', hinge = lo ? a : b, dir = lo ? 1 : -1, s = o.swing === '+' ? 1 : -1, face = s * t / 2;
+    const [hx, hy] = P(hinge, face), [ox, oy] = P(hinge, face + s * lw), [cx, cy] = P(hinge + dir * lw, face), sweep = (dir * s > 0) === flat ? 1 : 0;
+    parts.push(<line key={`l${end}`} x1={hx} y1={hy} x2={ox} y2={oy} stroke={INK} strokeWidth={1.2} />, <path key={`a${end}`} d={`M ${cx} ${cy} A ${lw} ${lw} 0 0 ${sweep} ${ox} ${oy}`} fill="none" stroke={THIN} strokeWidth={0.5} />);
   } else if (o.kind === 'window') {
     parts.push(box(a, b, -t / 2, t / 2, 'none', INK, 0.5), box(a, b, -0.8, 0.8, 'none', INK, 0.5));
   } else if (o.kind === 'slider' || o.kind === 'closet') {

@@ -11,6 +11,7 @@ import ninth from '../data/house-9.json';
 import tenth from '../data/house-10.json';
 import eleventh from '../data/house-11.json';
 import twelfth from '../data/house-12.json';
+import thirteenth from '../data/house-13.json';
 import { rotFrom } from '../model/place';
 import { faces, isFlat, wallSpan } from '../model/structure';
 import { remap } from '../model/remap';
@@ -24,7 +25,7 @@ import { asJson, diff, patch, same } from './change';
  */
 
 /** The starting house as it was. */
-export const houseAt = (plan: number): House => (plan >= PLAN ? defaultHouse() : (structuredClone([first, second, third, fourth, fifth, sixth, seventh, eighth, ninth, tenth, eleventh, twelfth][plan - 1] ?? first) as unknown as House));
+export const houseAt = (plan: number): House => (plan >= PLAN ? defaultHouse() : (structuredClone([first, second, third, fourth, fifth, sixth, seventh, eighth, ninth, tenth, eleventh, twelfth, thirteenth][plan - 1] ?? first) as unknown as House));
 /** Which measurements something saved started from. The first ones weren't marked. */
 export const planOf = (plan: unknown) => (typeof plan === 'number' ? plan : 1);
 

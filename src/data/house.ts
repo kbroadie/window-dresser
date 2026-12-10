@@ -4,7 +4,7 @@ import type { Combo, House, NowFloor, Opening, OpeningKind, Pt, Room, RoomType, 
 /**
  * The starting house. Wall thicknesses, the kitchen and the openings around it were measured by hand, the rooms from wall to wall with a laser,
  * and the rest from photos, so some of it is still off by an inch or so. Measure before ordering.
- * The closet walls by the entry and the furnace and the laundry wall come out about 3 in. thick from the measures on either side of them,
+ * The wall between the hall and the kitchen and furnace closet is 5 in. The closet walls by the entry and the furnace and the laundry wall come out about 3 in. thick from the measures on either side of them,
  * and the bedroom closet walls 3.5 in.: each bedroom closet is 32 in. from its back wall to the bedroom side of its front wall.
  * x is inches from the outside of one end wall and y is inches from the outside of the back wall, down the plan as drawn.
  */
@@ -13,7 +13,7 @@ import type { Combo, House, NowFloor, Opening, OpeningKind, Pt, Room, RoomType, 
 export const NORTH = 180;
 
 /** Goes up when the house is measured again, so saved projects can be brought up to date. */
-export const PLAN = 13;
+export const PLAN = 14;
 
 const wall = (id: string, x0: number, y0: number, x1: number, y1: number, t = 5.5, h?: number): Wall =>
   ({ id, a: [x0, y0], b: [x1, y1], t, ...(h ? { h } : {}) });
@@ -37,7 +37,7 @@ const WALLS: Wall[] = [
   // The primary closet's front wall is 5.25 in. and it is 25.25 in. inside. The wall behind it, on the family room, comes out 5.5 in. from the readings on either side.
   wall('hall-west', 447.75, 133.25, 447.75, 206), wall('closet-5', 447.75, 175.375, 563.25, 175.375, 5.25), wall('closet-6', 469, 175.375, 469, 206, 3), wall('family-back', 447.75, 206, 563.25, 206),
   // Living room and kitchen
-  wall('living-back', 2.75, 175.25, 277.25, 175.25), wall('kitchen-hall', 277.25, 175.25, 403.25, 175.25), wall('kitchen-living', 277.25, 175.25, 277.25, 280.5),
+  wall('living-back', 2.75, 175.25, 277.25, 175.25), wall('kitchen-hall', 277.25, 175.5, 403.25, 175.5, 5), wall('kitchen-living', 277.25, 175.25, 277.25, 280.5),
   // The second part stops short of the ceiling.
   wall('kitchen-entry', 277.25, 280.5, 307.25, 280.5), wall('kitchen-notch', 307.25, 280.5, 339.125, 280.5, 5.5, 81),
   wall('furnace-1', 329.5, 175.25, 329.5, 202.25, 3), wall('furnace-2', 306, 202.25, 329.5, 202.25), wall('furnace-3', 306, 202.25, 306, 215.25), wall('furnace-4', 277.25, 215.25, 306, 215.25),
@@ -76,7 +76,8 @@ const OPENINGS: Opening[] = [
   open('primary-door', 'hall-west', 'door', 138.75, 170.75, 80, { hinge: 'hi', swing: '+' }),
   open('closet-2-door', 'closet-1', 'closet', 8.875, 63.875, 80, { swing: '-' }),
   open('closet-3-door', 'closet-2', 'closet', 72.25, 122.25, 80, { swing: '+' }),
-  open('furnace-door', 'kitchen-hall', 'closet', 287.625, 327.625, 80, { swing: '-' }),
+  // Two 24 in. doors over the return air, on a base with two grilles in it.
+  open('furnace-door', 'kitchen-hall', 'door', 280, 328, 66.5, { sill: 11.5, opens: 'pair', swing: '-' }),
   open('linen-door', 'hall-west', 'door', 181, 199, 80, { hinge: 'hi', swing: '-' }),
   open('primary-closet-door', 'closet-5', 'closet', 479.875, 550.875, 80, { swing: '-' }),
   open('hall-opening', 'living-back', 'cased', 240.5, 274.5, 84),
@@ -190,13 +191,15 @@ const THINGS: Thing[] = [
   // Everywhere else
   // The top is 23.5 below the ceiling.
   thing('Evaporative cooler', 5.5, 280, 270, { id: 'living-cooler', elev: 68.75 }),
-  thing('Ceiling fan', 499.75, 248.375, 0, { id: 'family-fan' }), thing('Air vent', 425.25, 208.75, 0, { id: 'family-vent', size: { w: 18.5, d: 0.6, h: 9 }, elev: 88 }),
+  thing('Ceiling fan', 499.75, 248.375, 0, { id: 'family-fan' }), thing('Air vent', 292, 173, 180, { id: 'furnace-return-1', name: 'Return grille', size: { w: 20, d: 0.6, h: 9.5 }, elev: 1 }),
+  thing('Air vent', 316, 173, 180, { id: 'furnace-return-2', name: 'Return grille', size: { w: 20, d: 0.6, h: 9.5 }, elev: 1 }),
+  thing('Air vent', 425.25, 208.75, 0, { id: 'family-vent', size: { w: 18.5, d: 0.6, h: 9 }, elev: 88 }),
   thing('Sconces', 307.125, 136, 0, { id: 'hallway-sconce', size: { w: 4.5, d: 4.5, h: 7.5 }, elev: 70 }), light('primary-bedroom', 483.5, 89), light('bedroom-2', 77.125, 89), light('bedroom-3', 237.875, 65.625),
   thing('Air vent', 161.25, 178, 0, { id: 'living-vent', size: { w: 18.5, d: 0.6, h: 9 }, elev: 88.5 }),
   // A guess: the bedrooms are fed from over the lowered hall ceiling.
   thing('Air vent', 178.5, 154.75, 90, { id: 'bedroom-2-vent' }), thing('Air vent', 206.375, 130.5, 180, { id: 'bedroom-3-vent' }), thing('Air vent', 450.5, 155, 270, { id: 'primary-vent' }),
   // Switches
-  switch3('entry-switch', 314.75, 283.25, 0, 47.5), switch1('family-switch', 452, 208.75, 0, 47.5, TOGGLE), switch1('hall-switch', 397.875, 172.5, 180, 45.5, TOGGLE), switch1('primary-switch', 450.5, 135.75, 270, 48),
+  switch3('entry-switch', 314.75, 283.25, 0, 47.5), switch1('family-switch', 452, 208.75, 0, 47.5, TOGGLE), switch1('hall-switch', 397.875, 173, 180, 45.5, TOGGLE), switch1('primary-switch', 450.5, 135.75, 270, 48),
   switch2('hall-bath-switch', 333.875, 130.5, 180, 44),
   // A guess
   switch1('bedroom-2-switch', 173, 136, 0, 47.5, TOGGLE), switch1('bedroom-3-switch', 226.5, 130.5, 180, 47.5, TOGGLE), switch1('laundry-switch', 634, 75.375, 90, 47.5, TOGGLE),

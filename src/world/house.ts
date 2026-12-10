@@ -433,8 +433,9 @@ export class HouseView {
     } else if (w.id === 'front' || over) { line4(mats.product(NOW_FRAME, {}), -deep / 2, z); line4(mats.product(NOW_FRAME_OUT, {}), z, deep / 2 - (over ? SET_BACK : 0)); } else line4(reveal, -deep / 2, deep / 2);
     if (!outer && way && o.kind !== 'garage' && o.kind !== 'cased' || (outer && o.kind === 'door')) for (const s of outer ? [w.id === 'back' ? 1 : -1] : [-1, 1]) {
       // Casing around the doorway.
-      const c = 1.5, z = s * (w.t / 2 + 0.3), head = o.sill + tall;
-      k.box(trim, c, head + c, 0.6, -hw - c / 2, 0, z).box(trim, c, head + c, 0.6, hw + c / 2, 0, z).box(trim, o.w, c, 0.6, 0, head, z);
+      const c = 1.5, z = s * (w.t / 2 + 0.3), head = o.sill + tall, foot = o.sill > 0 ? o.sill - c : 0;
+      k.box(trim, c, head + c - foot, 0.6, -hw - c / 2, foot, z).box(trim, c, head + c - foot, 0.6, hw + c / 2, foot, z).box(trim, o.w, c, 0.6, 0, head, z);
+      if (o.sill > 0) k.box(trim, o.w, c, 0.6, 0, foot, z);
     }
     set(k.build());
 
@@ -459,12 +460,13 @@ export class HouseView {
     }
     // A wall paint on the door goes over the color its product comes in, and keeps its design.
     const paint = lookup(o.paintId), leafM = paint ? mats.product(paint, textures, {}, undefined, 'plain', 0.6) : option ? mats.product(option, textures, {}, undefined, 'plain', 0.45) : undefined, swing = o.swing === '+' ? 1 : -1;
-    if (o.kind === 'door') {
-      const front = o.id === 'front-door', lw = o.w - 0.25, lh = tall - 0.65, m = leafM ?? trim, d = new Kit(), knob = brown ? mats.flat('hsl(34, 16%, 34%)', 0.35, 0.9) : mats.flat('hsl(41, 45%, 55%)', 0.25, 0.95);
+    // A pair of doors is hinged at both ends and meets in the middle.
+    if (o.kind === 'door') for (const end of o.opens === 'pair' ? (['lo', 'hi'] as const) : [o.hinge ?? 'lo']) {
+      const front = o.id === 'front-door', lw = (o.opens === 'pair' ? o.w / 2 : o.w) - 0.25, lh = tall - 0.65, m = leafM ?? trim, d = new Kit(), knob = brown ? mats.flat('hsl(34, 16%, 34%)', 0.35, 0.9) : mats.flat('hsl(41, 45%, 55%)', 0.25, 0.95);
       if (option?.form) leafOf(d, option.form, m, seam, o.frosted ? mats.frosted() : mats.glass(), lw / 2, 0.5, lw, lh, 1.4);
       else if ((front || brown) && !option) {
         // Both have six panels. The front door is hinged on the right, so its back is to the street: brown with pale panels there, and painted like the walls inside.
-        const out = brown ? 0 : o.hinge === 'hi' ? -1 : 1;
+        const out = brown ? 0 : end === 'hi' ? -1 : 1;
         for (const s of [-1, 1]) {
           d.box(s === out ? mats.flat('hsl(22, 34%, 21%)', 0.5) : m, lw, lh, 0.7, lw / 2, 0.5, s * 0.35);
           for (const px of [0.3, 0.7]) for (const [py, ph] of [[0.09, 0.29], [0.44, 0.3], [0.79, 0.13]]) {
@@ -478,8 +480,8 @@ export class HouseView {
         d.box(m, lw, y, 1.4, lw / 2, 0.5, 0).box(m, lw, lh - y - gh, 1.4, lw / 2, 0.5 + y + gh, 0).box(m, side, gh, 1.4, side / 2, 0.5 + y, 0).box(m, side, gh, 1.4, lw - side / 2, 0.5 + y, 0).box(mats.frosted(), lw - side * 2, gh, 0.2, lw / 2, 0.5 + y, 0);
       } else d.box(m, lw, lh, 1.4, lw / 2, 0.5, 0);
       for (const s of [-1, 1]) d.rod(knob, 0.5, [lw - 2.6, 36, 0], [lw - 2.6, 36, s * 2]).ball(knob, 1.15, 1.15, 0.9, lw - 2.6, 36, s * 2.6);
-      const leaf = d.build(), lo = o.hinge !== 'hi', along = lo ? 1 : -1, hinge = lo ? o.at + 0.12 : o.at + o.w - 0.12, off = line + swing * (w.t / 2 - 0.75);
-      leaf.position.set(flat ? hinge : off, 0, flat ? off : hinge);
+      const leaf = d.build(), lo = end !== 'hi', along = lo ? 1 : -1, hinge = lo ? o.at + 0.12 : o.at + o.w - 0.12, off = line + swing * (w.t / 2 - 0.75);
+      leaf.position.set(flat ? hinge : off, o.sill, flat ? off : hinge);
       const turn = (v: [number, number]) => Math.atan2(-v[1], v[0]), shut = turn(flat ? [along, 0] : [0, along]);
       let by = turn(flat ? [0, swing] : [swing, 0]) - shut;
       if (by > Math.PI) by -= Math.PI * 2; if (by < -Math.PI) by += Math.PI * 2;
