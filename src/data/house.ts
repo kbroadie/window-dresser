@@ -13,7 +13,7 @@ import type { Combo, House, NowFloor, Opening, OpeningKind, Pt, Room, RoomType, 
 export const NORTH = 180;
 
 /** Goes up when the house is measured again, so saved projects can be brought up to date. */
-export const PLAN = 14;
+export const PLAN = 15;
 
 const wall = (id: string, x0: number, y0: number, x1: number, y1: number, t = 5.5, h?: number): Wall =>
   ({ id, a: [x0, y0], b: [x1, y1], t, ...(h ? { h } : {}) });
@@ -77,7 +77,7 @@ const OPENINGS: Opening[] = [
   open('closet-2-door', 'closet-1', 'closet', 8.875, 63.875, 80, { swing: '-' }),
   open('closet-3-door', 'closet-2', 'closet', 72.25, 122.25, 80, { swing: '+' }),
   // Two 24 in. doors over the return air, on a base with two grilles in it.
-  open('furnace-door', 'kitchen-hall', 'door', 280, 328, 66.5, { sill: 11.5, opens: 'pair', swing: '-' }),
+  open('furnace-door', 'kitchen-hall', 'door', 280, 328, 66.5, { sill: 11.5, opens: 'pair', hinge: 'hi', swing: '-' }),
   open('linen-door', 'hall-west', 'door', 181, 199, 80, { hinge: 'hi', swing: '-' }),
   open('primary-closet-door', 'closet-5', 'closet', 479.875, 550.875, 80, { swing: '-' }),
   open('hall-opening', 'living-back', 'cased', 240.5, 274.5, 84),

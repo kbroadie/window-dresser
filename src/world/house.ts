@@ -479,7 +479,8 @@ export class HouseView {
         const y = lh * 0.5, gh = lh * 0.4, side = 4.5;
         d.box(m, lw, y, 1.4, lw / 2, 0.5, 0).box(m, lw, lh - y - gh, 1.4, lw / 2, 0.5 + y + gh, 0).box(m, side, gh, 1.4, side / 2, 0.5 + y, 0).box(m, side, gh, 1.4, lw - side / 2, 0.5 + y, 0).box(mats.frosted(), lw - side * 2, gh, 0.2, lw / 2, 0.5 + y, 0);
       } else d.box(m, lw, lh, 1.4, lw / 2, 0.5, 0);
-      for (const s of [-1, 1]) d.rod(knob, 0.5, [lw - 2.6, 36, 0], [lw - 2.6, 36, s * 2]).ball(knob, 1.15, 1.15, 0.9, lw - 2.6, 36, s * 2.6);
+      // Of a pair, only the one on the hinge end has a knob.
+      if (o.opens !== 'pair' || end === (o.hinge ?? 'lo')) for (const s of [-1, 1]) d.rod(knob, 0.5, [lw - 2.6, 36, 0], [lw - 2.6, 36, s * 2]).ball(knob, 1.15, 1.15, 0.9, lw - 2.6, 36, s * 2.6);
       const leaf = d.build(), lo = end !== 'hi', along = lo ? 1 : -1, hinge = lo ? o.at + 0.12 : o.at + o.w - 0.12, off = line + swing * (w.t / 2 - 0.75);
       leaf.position.set(flat ? hinge : off, o.sill, flat ? off : hinge);
       const turn = (v: [number, number]) => Math.atan2(-v[1], v[0]), shut = turn(flat ? [along, 0] : [0, along]);

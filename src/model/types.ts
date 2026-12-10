@@ -154,7 +154,7 @@ export interface Opening {
   w: number;
   h: number;
   sill: number;
-  /** Which end the hinges are on: the smaller number, or the larger. */
+  /** Which end the hinges are on: the smaller number, or the larger. Of a pair of doors, the one with the knob. */
   hinge?: 'lo' | 'hi';
   /** The side it opens toward: the smaller number, or the larger. */
   swing?: '-' | '+';
