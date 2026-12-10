@@ -331,7 +331,7 @@ const ACADEMIA: Spec = {
     'Wall shelf': S('Wall shelf', 'Dark walnut shelf on brass brackets'), 'Hanging shelf': S('Hanging shelf', 'Dark walnut shelf on brass rods'),
   },
   ids: {
-    'kitchen-pendant': S('Ceiling light', 'Aged brass schoolhouse pendant'), 'entry-light': S('Ceiling light', 'Aged brass globe chandelier'), 'laundry-light': S('Ceiling light', 'Aged brass flush light'),
+    'kitchen-pendant': S('Ceiling light', 'Aged brass schoolhouse pendant'), 'entry-light': S('Ceiling light', 'Aged brass globe chandelier'), 'laundry-light': S('Sconces', 'Aged brass globe sconce'),
     'hallway-sconce': S('Sconces', 'Alabaster uplight sconce'), 'hall-skylight': S('Skylight', 'Knife-edge skyspace skylight'),
     'hall-vanity': S('Vanity', 'Cream shaker vanity, 28 in.'), 'hall-wide-mirror': S('Mirror', 'Aged brass oval mirror'), 'primary-wide-mirror': S('Mirror', 'Aged brass rectangular mirror'),
   },

@@ -262,6 +262,22 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
         aim = 4;
         break;
       }
+      if (!option && /panel/i.test(t.name ?? '')) {
+        // A porcelain lampholder with a bulb that opens into three lit panels, folded back a little.
+        const porcelain = flat('hsl(40, 18%, 88%)', 0.3), white = flat('hsl(0, 0%, 95%)', 0.5), y = h / 2, hub = Math.min(4, d * 0.4), len = Math.min(w, h) / 2 - 1.8, at = d - hub * 0.6;
+        k.rod(porcelain, 2.3, [0, y, 0], [0, y, 0.8]).rod(porcelain, 1.1, [0, y, 0.8], [0, y, 2.4], 1.6).rod(dark, 0.9, [0, y, 2.4], [0, y, d - hub]).rod(white, 1.8, [0, y, d - hub], [0, y, d]);
+        for (let i = 0; i < 3; i++) {
+          const a = (i / 3) * Math.PI * 2 + Math.PI / 2, lean = (g: THREE.BufferGeometry) => g.translate(0, 1.8 + len / 2, 0).rotateX(-0.4).rotateZ(a).translate(0, y, at);
+          k.add(white, lean(new THREE.BoxGeometry(4.2, len, 0.5))).add(glow(), lean(new THREE.BoxGeometry(2.8, len - 1.5, 0.2).translate(0, 0, 0.3)));
+        }
+        break;
+      }
+      if (!option && /flood/i.test(t.name ?? '')) {
+        // A flood bulb in a lampholder on a round box, aimed down.
+        const box = flat('hsl(36, 12%, 88%)', 0.6), holder = flat('hsl(80, 4%, 60%)', 0.6), y = h - 3, p = (s: number): [number, number, number] => [0, y - 0.6 * s, 2 + 0.8 * s];
+        k.rod(box, 2.6, [0, y, 0], [0, y, 0.7]).rod(holder, 0.8, [0, y, 0.7], [0, y, 2]).rod(holder, 1, p(0), p(2.5), 1.1).rod(chrome, 1, p(2.5), p(4.5), 2.4).rod(glow(), 2.4, p(4.5), p(4.7));
+        break;
+      }
       if (!option && w > 10) {
         // Two glass bells on arms that curve out from an oval plate.
         k.add(chrome, new THREE.CylinderGeometry(1, 1, 0.7, 32).rotateX(Math.PI / 2).scale(2.1, h * 0.36, 1).translate(0, h * 0.55, 0.35));
@@ -646,6 +662,12 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
     }
     case 'ceilingLight': {
       const c = d / 2, r = w / 2;
+      if (!option && /bulb/i.test(t.name ?? '')) {
+        // A bare bulb in a porcelain lampholder.
+        const porcelain = flat('hsl(40, 18%, 88%)', 0.3);
+        k.post(porcelain, r, r, 0.8, 0, h - 0.8, c).post(porcelain, 1.2, 1.5, 1.8, 0, h - 2.6, c).ball(glow(), 1.2, 1.5, 1.2, 0, h - 4.1, c);
+        break;
+      }
       if (!option && /drum/i.test(t.name ?? '')) {
         // A steel drum with a frosted lens across the bottom.
         const lens = Math.min(1.6, h * 0.35);

@@ -13,7 +13,7 @@ import type { Combo, House, NowFloor, Opening, OpeningKind, Pt, Room, RoomType, 
 export const NORTH = 180;
 
 /** Goes up when the house is measured again, so saved projects can be brought up to date. */
-export const PLAN = 17;
+export const PLAN = 18;
 
 const wall = (id: string, x0: number, y0: number, x1: number, y1: number, t = 5.5, h?: number): Wall =>
   ({ id, a: [x0, y0], b: [x1, y1], t, ...(h ? { h } : {}) });
@@ -127,7 +127,6 @@ const plate = (category: string, gangs: number) => (id: string, x: number, y: nu
 const [switch1, switch2, switch3] = [1, 2, 3].map((n) => plate('Light switch', n)), outlet = plate('Power outlet', 1);
 const TOGGLE = { name: 'Toggle switch' };
 
-const light = (room: string, x: number, y: number) => thing('Ceiling light', x, y - 8, 0, { id: `${room}-light` });
 
 const PRIMARY_TUB = thing('Tub', 305, 35, 270, { id: 'primary-tub', size: TUB, locked: true });
 const PRIMARY_BARS = [
@@ -181,18 +180,25 @@ const THINGS: Thing[] = [
   thing(RAISED_BAR, 398, 257.5, 270, { id: 'bar-top', ...cut(57.5, 19, 1.5), elev: 39.5, leg: { w: 9, d: 26 } }),
   thing('Tall cabinet', 280, 231.25, 270, { id: 'pantry', name: 'Pantry', ...cut(26.5, 24, 84) }),
   thing('Refrigerator', 280, 261.25, 270, { id: 'fridge', size: { w: 33, d: 30, h: 67 } }),
-  thing('Ceiling fan', 326.5, 219.25, 0, { id: 'kitchen-fan', size: { w: 24, d: 24, h: 14 }, now: 'hsl(0, 0%, 96%)' }), thing('Ceiling light', 397, 237.25, 0, { id: 'kitchen-spot', size: { w: 7, d: 7, h: 1.5 } }),
+  thing('Ceiling fan', 326.5, 233.25, 0, { id: 'kitchen-fan', size: { w: 24, d: 24, h: 14 }, now: 'hsl(0, 0%, 96%)' }), thing('Ceiling light', 397, 237.25, 0, { id: 'kitchen-spot', size: { w: 7, d: 7, h: 1.5 } }),
   thing('Air vent', 384.5, 178, 0, { id: 'kitchen-vent', size: { w: 13.5, d: 0.6, h: 8 }, elev: 85 }),
   // Entry
   thing('Cabinets', 406.5, 344.75, 180, { id: 'entry-cabinet', ...cut(63, 22, 36) }),
   // The only flush light like this is the entry's, an 8 in. steel drum.
-  thing('Ceiling light', 312, 309.5, 0, { id: 'entry-light', name: 'Drum light', size: { w: 8, d: 8, h: 5 }, now: 'hsl(210, 4%, 78%)' }),
+  thing('Ceiling light', 312, 313.5, 0, { id: 'entry-light', name: 'Drum light', size: { w: 8, d: 8, h: 5 }, now: 'hsl(210, 4%, 78%)' }),
   // Laundry
-  thing('Washer', 584.25, 35.75, 0, { id: 'washer' }), thing('Dryer', 616.5, 35.75, 0, { id: 'dryer' }), light('laundry', 600.375, 74.875),
+  thing('Washer', 584.25, 35.75, 0, { id: 'washer' }), thing('Dryer', 616.5, 35.75, 0, { id: 'dryer' }),
+  // A bright LED bulb that opens into three panels, in a porcelain lampholder high on the laundry's north wall by the door.
+  thing('Sconces', 624, 93.75, 180, { id: 'laundry-light', name: '3 panel LED bulb', size: { w: 20, d: 10, h: 20 }, elev: 58 }),
+  // A bare bulb where the roof over the way from the laundry to the garage ends.
+  thing('Ceiling light', 674.5, 88.75, 0, { id: 'passage-light', name: 'Bare bulb', size: { w: 4.5, d: 4.5, h: 6 } }),
+  // One flood light on the house wall by the patio slider.
+  thing('Sconces', 566, 234, 270, { id: 'patio-light', name: 'Flood light', size: { w: 6, d: 8, h: 9 }, elev: 73 }),
+ 
   // Everywhere else
   // The top is 23.5 below the ceiling.
   thing('Evaporative cooler', 5.5, 280, 270, { id: 'living-cooler', elev: 68.75 }),
-  thing('Ceiling fan', 499.75, 248.375, 0, { id: 'family-fan', size: { w: 24, d: 24, h: 14 }, now: 'hsl(0, 0%, 96%)' }), thing('Air vent', 292, 173, 180, { id: 'furnace-return-1', name: 'Return grille', size: { w: 20, d: 0.6, h: 9.5 }, elev: 1 }),
+  thing('Ceiling fan', 499.75, 262.375, 0, { id: 'family-fan', size: { w: 24, d: 24, h: 14 }, now: 'hsl(0, 0%, 96%)' }), thing('Air vent', 292, 173, 180, { id: 'furnace-return-1', name: 'Return grille', size: { w: 20, d: 0.6, h: 9.5 }, elev: 1 }),
   thing('Air vent', 316, 173, 180, { id: 'furnace-return-2', name: 'Return grille', size: { w: 20, d: 0.6, h: 9.5 }, elev: 1 }),
   thing('Air vent', 425.25, 208.75, 0, { id: 'family-vent', size: { w: 18.5, d: 0.6, h: 9 }, elev: 88 }),
   thing('Sconces', 307.125, 136, 0, { id: 'hallway-sconce', size: { w: 4.5, d: 4.5, h: 7.5 }, elev: 70 }),
