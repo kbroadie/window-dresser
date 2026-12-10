@@ -13,7 +13,7 @@ import type { Combo, House, NowFloor, Opening, OpeningKind, Pt, Room, RoomType, 
 export const NORTH = 180;
 
 /** Goes up when the house is measured again, so saved projects can be brought up to date. */
-export const PLAN = 18;
+export const PLAN = 19;
 
 const wall = (id: string, x0: number, y0: number, x1: number, y1: number, t = 5.5, h?: number): Wall =>
   ({ id, a: [x0, y0], b: [x1, y1], t, ...(h ? { h } : {}) });
@@ -187,8 +187,9 @@ const THINGS: Thing[] = [
   // The only flush light like this is the entry's, an 8 in. steel drum.
   thing('Ceiling light', 312, 313.5, 0, { id: 'entry-light', name: 'Drum light', size: { w: 8, d: 8, h: 5 }, now: 'hsl(210, 4%, 78%)' }),
   // Laundry
-  thing('Washer', 584.25, 35.75, 0, { id: 'washer' }), thing('Dryer', 616.5, 35.75, 0, { id: 'dryer' }),
-  // A bright LED bulb that opens into three panels, in a porcelain lampholder high on the laundry's north wall by the door.
+  // The washer and dryer stand against the laundry's east wall.
+  thing('Washer', 566, 50.25, 270, { id: 'washer' }), thing('Dryer', 566, 78.25, 270, { id: 'dryer' }),
+  // A bright LED bulb that opens into three panels, in a porcelain lampholder high on the laundry's north wall by the door. It has a pull chain and no switch.
   thing('Sconces', 624, 93.75, 180, { id: 'laundry-light', name: '3 panel LED bulb', size: { w: 20, d: 10, h: 20 }, elev: 58 }),
   // A bare bulb where the roof over the way from the laundry to the garage ends.
   thing('Ceiling light', 674.5, 88.75, 0, { id: 'passage-light', name: 'Bare bulb', size: { w: 4.5, d: 4.5, h: 6 } }),
@@ -214,7 +215,7 @@ const THINGS: Thing[] = [
   switch3('entry-switch', 314.75, 283.25, 0, 47.5), switch1('family-switch', 452, 208.75, 0, 47.5, TOGGLE), switch1('hall-switch', 397.875, 173, 180, 45.5, TOGGLE), switch1('primary-switch', 450.5, 135.75, 270, 48),
   switch2('hall-bath-switch', 333.875, 130.5, 180, 44),
   // A guess
-  switch1('bedroom-2-switch', 173, 136, 0, 47.5, TOGGLE), switch1('bedroom-3-switch', 226.5, 130.5, 180, 47.5, TOGGLE), switch1('laundry-switch', 634, 75.375, 90, 47.5, TOGGLE),
+  switch1('bedroom-2-switch', 173, 136, 0, 47.5, TOGGLE), switch1('bedroom-3-switch', 226.5, 130.5, 180, 47.5, TOGGLE),
   // Outlets
   outlet('hall-bath-outlet', 305, 100, 270, 42), outlet('primary-outlet-1', 406.75, 84.375, 270, 12), outlet('bar-outlet', 406, 213.875, 270, 12), outlet('front-outlet', 113.25, 350.25, 0, 11),
   thing('Power outlet', 400.5, 195.75, 90, { id: 'kitchen-outlet', name: 'Outlet and switch', size: { w: 4.5, d: 0.3, h: 4.5 }, elev: 43.75 }),
@@ -222,7 +223,7 @@ const THINGS: Thing[] = [
   ...([['living', 5.5, 218.375, 270], ['living', 5.5, 318.625, 270], ['living', 71.75, 178, 0], ['living', 205.375, 178, 0], ['living', 274.5, 233.375, 90], ['family', 510.125, 208.75, 0], ['family', 560.5, 227, 90],
     ['primary', 560.5, 57.875, 90], ['primary', 560.5, 134.75, 90], ['primary', 536.5, 5.5, 0], ['bedroom-2', 5.5, 48.25, 270], ['bedroom-2', 5.5, 125.125, 270], ['bedroom-2', 83.75, 172.5, 180], ['bedroom-2', 42.625, 5.5, 0],
     ['bedroom-3', 184, 38.5, 270], ['bedroom-3', 299.5, 57.625, 90], ['hall', 248.25, 136, 0]] as const).map(([room, x, y, rot], i) => outlet(`${room}-outlet-${i + 2}`, x, y, rot, 12)),
-  outlet('laundry-outlet', 600.375, 35.75, 0, 40),
+  outlet('laundry-outlet', 566, 64.25, 270, 40),
 ];
 
 /** What is planned for the primary bath. It comes as a saved look, so the house itself starts out as it is. */
