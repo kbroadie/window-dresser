@@ -17,6 +17,7 @@ import fifteenth from '../data/house-15.json';
 import sixteenth from '../data/house-16.json';
 import seventeenth from '../data/house-17.json';
 import eighteenth from '../data/house-18.json';
+import nineteenth from '../data/house-19.json';
 import { rotFrom } from '../model/place';
 import { faces, isFlat, wallSpan } from '../model/structure';
 import { remap } from '../model/remap';
@@ -30,7 +31,7 @@ import { asJson, diff, patch, same } from './change';
  */
 
 /** The starting house as it was. */
-export const houseAt = (plan: number): House => (plan >= PLAN ? defaultHouse() : (structuredClone([first, second, third, fourth, fifth, sixth, seventh, eighth, ninth, tenth, eleventh, twelfth, thirteenth, fourteenth, fifteenth, sixteenth, seventeenth, eighteenth][plan - 1] ?? first) as unknown as House));
+export const houseAt = (plan: number): House => (plan >= PLAN ? defaultHouse() : (structuredClone([first, second, third, fourth, fifth, sixth, seventh, eighth, ninth, tenth, eleventh, twelfth, thirteenth, fourteenth, fifteenth, sixteenth, seventeenth, eighteenth, nineteenth][plan - 1] ?? first) as unknown as House));
 /** Which measurements something saved started from. The first ones weren't marked. */
 export const planOf = (plan: unknown) => (typeof plan === 'number' ? plan : 1);
 
@@ -128,7 +129,7 @@ function cut(mine: Opening[], was: House, now: House): Opening[] {
   return out;
 }
 
-/** Adds what the house has gained since, such as a wall split in two, after what comes before it in the house, and drops what it has lost. */
+/** Adds what the house has gained since, such as a wall split in two or a new room, after what comes before it in the house, and drops what it has lost. */
 function joined<T extends { id: string }>(mine: T[], was: T[], now: T[]): T[] {
   const out = mine.filter((x) => !was.some((q) => q.id === x.id) || now.some((q) => q.id === x.id));
   now.forEach((x, i) => {
@@ -152,13 +153,13 @@ function step(h: House, combos: Combo[], from: number, to: number): { house: Hou
     return { house: { ...h, walls, openings: openingsIn(walls, h.openings), rooms: h.rooms.map((r) => ({ ...r, cover: coverIn(r.cover) })) }, combos: combos.map((c) => ({ ...c, cover: coverIn(c.cover) })) };
   }
   const merge = <T extends { id: string }>(list: T[], a: T[], b: T[]) => list.map((x) => { const p = a.find((q) => q.id === x.id), q = b.find((y) => y.id === x.id); return p && q ? (patch(asJson(q), diff(asJson(p), asJson(x))) as unknown as T) : x; });
-  const openings = added(cut(merge(h.openings, was.openings, now.openings), was, now), was, now), rooms = merge(h.rooms, from === PICKED ? was.rooms.map((r) => (r.id === BATH ? { ...r, cover: {}, extras: [] } : r)) : was.rooms, now.rooms), things = thingsIn(h.things, was, now);
+  const openings = added(cut(merge(h.openings, was.openings, now.openings), was, now), was, now), rooms = joined(merge(h.rooms, from === PICKED ? was.rooms.map((r) => (r.id === BATH ? { ...r, cover: {}, extras: [] } : r)) : was.rooms, now.rooms), was.rooms, now.rooms), things = thingsIn(h.things, was, now);
   const others = (cover: (c: Room['cover']) => Room['cover']) => combos.map((c) => ({ ...c, cover: cover(c.cover), things: thingsIn(c.things, was, now, c.roomId) }));
   if (!split) return { house: { walls: joined(merge(h.walls, was.walls, now.walls), was.walls, now.walls), low: merge(h.low, was.low, now.low), roof: same(h.roof, was.roof) ? now.roof : h.roof, openings, rooms, things }, combos: others((c) => c) };
   return {
     house: {
       walls: now.walls, low: now.low, roof: now.roof, openings: openingsIn(now.walls, openings),
-      rooms: rooms.map((r) => ({ ...r, cover: coverIn(h.rooms.find((x) => x.id === r.id)!.cover) })), things,
+      rooms: rooms.map((r) => ({ ...r, cover: coverIn(h.rooms.find((x) => x.id === r.id)?.cover ?? r.cover) })), things,
     },
     combos: others(coverIn),
   };

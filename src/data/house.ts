@@ -13,7 +13,7 @@ import type { Combo, House, NowFloor, Opening, OpeningKind, Pt, Room, RoomType, 
 export const NORTH = 180;
 
 /** Goes up when the house is measured again, so saved projects can be brought up to date. */
-export const PLAN = 19;
+export const PLAN = 20;
 
 const wall = (id: string, x0: number, y0: number, x1: number, y1: number, t = 5.5, h?: number): Wall =>
   ({ id, a: [x0, y0], b: [x1, y1], t, ...(h ? { h } : {}) });
@@ -107,6 +107,9 @@ const ROOMS: Room[] = [
   room('bedroom-3', 'Bedroom 3', 'bedroom', 'carpet', [[182.25, 2.75], [302.25, 2.75], [302.25, 133.25], [150.25, 133.25], [150.25, 68], [182.25, 68]]),
   room('laundry', 'Laundry', 'laundry', 'concrete', [[563.25, 33], [636.75, 33], [636.75, 95.25], [563.25, 95.25]]),
   room('patio', 'Patio', 'patio', 'concrete', [[636.75, 33], [712.375, 33], [712.375, 348.375], [563.25, 348.375], [563.25, 95.25], [636.75, 95.25]], { sky: true }),
+  // The garage is 19 ft. inside, and the storage room along its back is 4 ft. 11 in. stud to stud.
+  room('garage', 'Garage', 'other', 'concrete', [[712.375, 97.5], [946.75, 97.5], [946.75, 348], [712.375, 348]]),
+  room('storage', 'Storage', 'other', 'concrete', [[712.375, 33], [946.75, 33], [946.75, 97.5], [712.375, 97.5]]),
   room('outside', 'Outside', 'outside', 'concrete', []),
 ];
 
