@@ -1,5 +1,4 @@
 import { affected, categoriesFor, chosenOn, cover, coverOf, newThing, put } from '../../model/apply';
-import { originalOf } from '../../data/defaultProject';
 import { SAMPLES } from '../../data/samples';
 import { newId } from '../../io/schema';
 import { CATEGORIES, categoryDef, categoryRank, fits, pickableAs, RAISED_BAR, WALL_AREA, type CategoryGroup } from '../../model/categories';
@@ -23,7 +22,7 @@ const S = useStore.getState;
 interface Pending { project: Project; problem?: string; on?: Target }
 
 /** Something the pointer is doing while it is down. */
-interface Press { id: number; x0: number; y0: number; x: number; y: number; moved: boolean; /** How far the mouse has gone while the pointer is held at the middle. */ travel?: number; what: 'look' | 'carry' | 'pan' | 'orbit' | 'size'; drop?: boolean; target?: Target; pull?: Pull; edge?: EdgePull }
+interface Press { id: number; x0: number; y0: number; x: number; y: number; moved: boolean; what: 'nothing' | 'carry' | 'size'; drop?: boolean; target?: Target; pull?: Pull; edge?: EdgePull }
 
 /** An edge of a finish on part of a wall being dragged: the wall, the part as it was, and how many pixels on the screen an inch takes. */
 interface EdgePull { edge: Edge; room: string; face: string; area: Area; px: { x: number; y: number }; stamp: number }
@@ -75,7 +74,8 @@ export class Hands {
   /** From where you grabbed something to its middle. */
   private grip = { x: 0, y: 0, z: 0 };
   private presses = new Map<number, Press>();
-  private pinch?: { d: number; a: number; x: number; y: number };
+  /** The last tap of a finger. A second one in the same place moves the camera instead. */
+  private tapped = { at: -Infinity, x: 0, y: 0 };
   private hover?: string;
   private off: (() => void)[] = [];
   /** What was in hand before this. */
@@ -91,66 +91,25 @@ export class Hands {
 
   constructor(private world: World, private problem: (text: string | undefined) => void) {
     const c = world.canvas, on = <K extends keyof HTMLElementEventMap>(t: K, f: (e: HTMLElementEventMap[K]) => void, o?: AddEventListenerOptions) => { c.addEventListener(t, f, o); this.off.push(() => c.removeEventListener(t, f)); };
-    c.style.touchAction = 'none';
-    on('pointerdown', this.down); on('pointermove', this.move); on('pointerup', this.up); on('pointercancel', this.up);
+    // Ahead of the camera, so it keeps still while something is dragged.
+    const first = { capture: true };
+    on('pointerdown', this.down, first); on('pointermove', this.move, first); on('pointerup', this.up, first); on('pointercancel', this.up, first);
     on('pointerleave', () => { if (!this.presses.size) { this.hover = undefined; this.remark(); } });
-    on('wheel', this.wheel, { passive: false });
-    on('contextmenu', (e) => e.preventDefault());
-    // Walking with a mouse, the pointer stays at the middle of the view and moving the mouse looks around, until a menu is up.
-    const changed = () => this.lockChanged();
-    document.addEventListener('pointerlockchange', changed); this.off.push(() => document.removeEventListener('pointerlockchange', changed));
-    this.off.push(() => { if (this.locked) document.exitPointerLock(); });
+    on('wheel', this.wheel, { passive: false, capture: true });
+    this.off.push(() => world.hold('drag', false));
     this.off.push(useStore.subscribe((s, was) => {
       if (s.tool !== was.tool) this.took(was.tool);
       if (s.mode !== was.mode) this.hover = undefined;
-      if (this.locked && !this.canLock(s)) this.release();
-      if (s.project !== was.project || s.textures !== was.textures || s.tool !== was.tool || s.sel !== was.sel || s.also !== was.also || s.scope !== was.scope || s.category !== was.category || s.mode !== was.mode || s.shared !== was.shared || s.original !== was.original) this.see();
+      if (s.project !== was.project || s.textures !== was.textures || s.tool !== was.tool || s.sel !== was.sel || s.also !== was.also || s.scope !== was.scope || s.category !== was.category || s.mode !== was.mode || s.shared !== was.shared) this.see();
     }));
     this.see();
   }
   stop() { this.off.forEach((f) => f()); }
 
-  /* ---------- The pointer held at the middle ---------- */
-
-  /** The pointer is held at the middle of the view, and the mouse looks around. */
-  get locked() { return document.pointerLockElement === this.world.canvas; }
-  /** When the pointer was last given back by the browser, with Esc, rather than by a menu coming up. */
-  freedAt = 0;
-  private letting = false;
-  /** Where clicks land while the pointer is held: the middle, or off it while a handle is being dragged. */
-  private virtual = { x: 0, y: 0 };
-  private middle() { const r = this.world.canvas.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
-  /** Any menu, list, dialog or picker that needs the pointer, and anything picked, whose menu comes up along the bottom. Something in hand keeps the pointer in the middle, to aim it. */
-  private menusUp(s: ReturnType<typeof S>) { return s.dialogs.length > 0 || s.menu || s.list || !!s.patterns || !!s.sample || (!!s.sel && !s.tool); }
-  private noLock = false;
-  private canLock(s = S()) { return !this.noLock && this.world.view === 'walk' && s.view === 'walk' && !this.menusUp(s) && matchMedia('(pointer: fine)').matches; }
-  /** Give the pointer back, for a menu. */
-  release() { if (!this.locked) return; this.letting = true; document.exitPointerLock(); }
-  private lockChanged() {
-    const host = this.world.canvas.parentElement;
-    if (this.locked) {
-      this.virtual = this.middle(); this.aim = { ...this.virtual };
-      if (host) host.dataset.locked = '';
-    } else {
-      if (!this.letting) this.freedAt = Date.now();
-      this.letting = false;
-      if (host) delete host.dataset.locked;
-      // A press still down is dropped, without counting as a click.
-      this.presses.clear(); this.pinch = undefined; this.pulling = undefined; this.pulled = undefined;
-    }
-    this.hover = undefined; this.remark();
-  }
-  /** The same event, at the middle of the view while the pointer is held there. */
-  private centered(e: PointerEvent): PointerEvent {
-    if (!this.locked) return e;
-    const { x, y } = this.virtual;
-    return { pointerId: e.pointerId, pointerType: e.pointerType, button: e.button, type: e.type, clientX: x, clientY: y, shiftKey: e.shiftKey, altKey: e.altKey, ctrlKey: e.ctrlKey, metaKey: e.metaKey, preventDefault: () => e.preventDefault() } as unknown as PointerEvent;
-  }
-
   /** Build is on, or a cabinet is picked or in hand in the walk through, where cabinets can still be moved and resized. */
   private get live() { const s = S(); return !s.shared && (s.mode === 'build' || (this.walkEdits && this.cabinetInPlay())); }
   /** The walk through lets you pick up cabinets, and nothing else. */
-  private get walkEdits() { const s = S(); return s.mode === 'showroom' && !s.shared && !s.original; }
+  private get walkEdits() { const s = S(); return s.mode === 'showroom' && !s.shared; }
   private cabinetInPlay() {
     const s = S(), t = s.tool, sel = s.sel;
     if (t) return t.kind === 'thing' && isStocked(t.thing);
@@ -172,7 +131,7 @@ export class Hands {
   }
 
   /** You moved, or looked somewhere else. */
-  viewed = () => { if (this.taping?.from) this.stretchTape(); this.see(); if (this.locked && !this.presses.size && !S().tool) { const m = this.middle(); this.pointAt(m.x, m.y, false); } };
+  viewed = () => { if (this.taping?.from) this.stretchTape(); this.see(); };
 
   /** Where the pointer is, looked at once a picture however often the mouse reports, since finding what is under it takes a while. */
   private pointing?: { x: number; y: number; ctrl: boolean };
@@ -235,7 +194,7 @@ export class Hands {
   see = () => {
     const s = S();
     this.pending = this.live ? this.plan(s.tool, s.project) : undefined;
-    const shown = s.shared?.project ?? (s.original ? originalOf(s.project) : this.pending?.project ?? s.project);
+    const shown = s.shared?.project ?? this.pending?.project ?? s.project;
     this.world.show(shown, s.textures);
     this.remark();
     const t = s.tool, held = t?.kind === 'thing' && this.pending?.project.things.find((x) => x.id === t.thing.id);
@@ -269,16 +228,16 @@ export class Hands {
 
   /** Shift is held and the mouse moved: measure what it is over now. */
   private remeasure() {
-    const s = S(), shown = s.shared?.project ?? (s.original ? originalOf(s.project) : this.pending?.project ?? s.project);
+    const s = S(), shown = s.shared?.project ?? this.pending?.project ?? s.project;
     this.world.measure(this.allSizes(shown));
   }
 
   /** Handles on a picked cabinet, appliance, fixture or shelf, to pull it to another real size. */
   private gripsOn(p: Project): { key: string; at: [number, number, number] }[] {
     const s = S(), sel = s.sel;
-    const face = (this.live || this.walkEdits) && !s.tool && !s.original && sel?.kind === 'wall' ? this.areaOn(p, sel) : undefined;
+    const face = (this.live || this.walkEdits) && !s.tool && sel?.kind === 'wall' ? this.areaOn(p, sel) : undefined;
     if (face) return edgesOf(face.f, face.area).filter((g) => !this.pulled || g.key === this.pulled).map((g) => ({ key: g.key, at: g.at }));
-    const t = this.live && !s.tool && !s.original && sel?.kind === 'thing' ? p.things.find((x) => x.id === sel.id) : undefined;
+    const t = this.live && !s.tool && sel?.kind === 'thing' ? p.things.find((x) => x.id === sel.id) : undefined;
     if (!t || t.locked || !isStocked(t)) return [];
     const size = thingSize(t, this.world.lookup(t.optionId));
     // While one is dragged, only that one shows.
@@ -390,7 +349,7 @@ export class Hands {
 
   /** A right click on a wall, a floor, a counter or a thing brings up the finishes that suit it and others of its kind to swap it for, where you clicked. Anywhere else it puts down what is in hand. */
   private right(x: number, y: number) {
-    const s = S(), hit = s.tool || s.original || s.shared ? undefined : this.world.at(x, y), at = hit?.target, part = at && partOf(s.project, at, hit.aim.z, this.world.lookup);
+    const s = S(), hit = s.tool || s.shared ? undefined : this.world.at(x, y), at = hit?.target, part = at && partOf(s.project, at, hit.aim.z, this.world.lookup);
     if (at && part) useStore.setState({ patterns: { target: at, part, x, y } });
     else this.cancel();
   }
@@ -686,23 +645,16 @@ export class Hands {
 
   /* ---------- The pointer ---------- */
 
-  private down = (raw: PointerEvent) => {
-    const c = this.world.canvas, s = S();
+  private down = (e: PointerEvent) => {
+    const c = this.world.canvas, s = S(), mouse = e.pointerType === 'mouse';
     (document.activeElement as HTMLElement | null)?.blur?.();
-    // A left click on the walk through takes hold of the pointer, and does nothing else.
-    if (raw.pointerType === 'mouse' && raw.button === 0 && !this.locked && this.canLock(s)) {
-      raw.preventDefault();
-      // Where the browser won't hold the pointer, it stays free and drags look around as before. Clicking again too soon after Esc is only refused that once.
-      Promise.resolve(c.requestPointerLock()).catch((err: unknown) => { if ((err as Error | undefined)?.name !== 'SecurityError') this.noLock = true; });
-      return;
-    }
-    const e = this.centered(raw);
-    // The middle button looks down from above, or back into the room.
-    if (e.pointerType === 'mouse' && e.button === 1) { e.preventDefault(); s.setView(s.view === 'walk' ? 'over' : 'walk'); return; }
-    if (e.pointerType === 'mouse' && (s.menu || s.list || s.patterns)) useStore.setState({ menu: false, list: false, patterns: null });
-    if (!this.locked) c.setPointerCapture(e.pointerId);
-    const over = this.world.view === 'over', p: Press = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, moved: false, what: over ? (e.button === 2 ? 'orbit' : 'pan') : 'look' };
-    if ((this.live || (this.walkEdits && s.sel?.kind === 'wall')) && e.button === 0 && !this.presses.size && !this.taping) {
+    if (mouse && (s.menu || s.list || s.patterns)) useStore.setState({ menu: false, list: false, patterns: null });
+    // The middle and right buttons are the camera's. Shift means something else with them, so any sizes showing go away.
+    if (e.button) this.sizes(false);
+    if (mouse && e.button === 1) return;
+    c.setPointerCapture(e.pointerId);
+    const p: Press = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, moved: false, what: 'nothing' };
+    if ((this.live || (this.walkEdits && s.sel?.kind === 'wall')) && e.button === 0 && !(mouse && e.altKey) && !this.presses.size && !this.taping) {
       const at = this.world.at(e.clientX, e.clientY)?.target, t = s.tool;
       p.target = at;
       // Take hold of what you are already holding, or of what is selected.
@@ -725,29 +677,26 @@ export class Hands {
       }
     }
     this.presses.set(e.pointerId, p);
-    if (this.presses.size === 2) this.startPinch();
+    if (this.presses.size === 2) this.twoFingers();
+    this.world.hold('drag', this.presses.size === 1 && p.what !== 'nothing');
   };
 
-  private startPinch() {
-    const [a, b] = [...this.presses.values()];
-    for (const p of [a, b]) p.moved = true;
-    if (a.what === 'carry' && a.drop && S().tool) S().hold(null);
-    this.pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), a: Math.atan2(b.y - a.y, b.x - a.x), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  /** A second finger moves the camera, so whatever the first one had goes back. */
+  private twoFingers() {
+    for (const p of this.presses.values()) {
+      if (p.what === 'carry' && p.drop && S().tool) S().hold(null);
+      p.moved = true; p.what = 'nothing'; p.drop = false;
+    }
+    this.pulling = undefined; this.pulled = undefined;
   }
 
-  private move = (raw: PointerEvent) => {
+  private move = (e: PointerEvent) => {
     const { world } = this;
-    if (this.locked) {
-      // The mouse looks around, except while a handle is dragged, when it moves the point that drags it.
-      const sizing = [...this.presses.values()].some((q) => q.what === 'size');
-      if (sizing) { this.virtual.x += raw.movementX; this.virtual.y += raw.movementY; } else { this.virtual = this.middle(); if (raw.movementX || raw.movementY) world.look(raw.movementX, raw.movementY); }
-      for (const q of this.presses.values()) q.travel = (q.travel ?? 0) + Math.hypot(raw.movementX, raw.movementY);
-    }
-    const e = this.centered(raw);
     const p = this.presses.get(e.pointerId);
     if (!p) {
       if (e.pointerType !== 'mouse') return;
       this.aim = { x: e.clientX, y: e.clientY };
+      if (e.buttons) return;
       if (this.taping?.from) this.stretchTape();
       if (this.sizing && !S().sel) this.remeasure();
       if (!this.live && !this.walkEdits) return;
@@ -755,40 +704,34 @@ export class Hands {
       this.pointAt(e.clientX, e.clientY, e.ctrlKey);
       return;
     }
-    const dx = e.clientX - p.x, dy = e.clientY - p.y, px = p.x, py = p.y;
     p.x = e.clientX; p.y = e.clientY;
-    if (this.pinch && this.presses.size === 2) {
-      const [a, b] = [...this.presses.values()], now = { d: Math.hypot(a.x - b.x, a.y - b.y), a: Math.atan2(b.y - a.y, b.x - a.x), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, was = this.pinch;
-      if (world.view === 'over') {
-        world.pan(was.x, was.y, now.x, now.y); world.zoom(was.d / Math.max(20, now.d), now.x, now.y);
-        let spin = now.a - was.a; if (spin > Math.PI) spin -= Math.PI * 2; if (spin < -Math.PI) spin += Math.PI * 2;
-        world.orbit(-spin, 0);
-      } else world.look(-(now.x - was.x), -(now.y - was.y));
-      this.pinch = now;
-      return;
-    }
     if (!p.moved) {
-      if (Math.hypot(p.x - p.x0, p.y - p.y0) < (e.pointerType === 'mouse' ? 4 : 9) && (p.travel ?? 0) < 6) return;
+      if (Math.hypot(p.x - p.x0, p.y - p.y0) < (e.pointerType === 'mouse' ? 4 : 9)) return;
       p.moved = true;
-      if (p.what === 'carry' && p.drop) { this.pickUp({ x: p.x0, y: p.y0 }); if (!S().tool) p.what = world.view === 'over' ? 'pan' : 'look'; }
+      if (p.what === 'carry' && p.drop) { this.pickUp({ x: p.x0, y: p.y0 }); if (!S().tool) p.what = 'nothing'; }
     }
     if (p.what === 'size') { this.pull(p); world.canvas.style.cursor = 'grabbing'; return; }
-    // Sideways, a finger pulls the room along with it. A mouse turns your head instead. Up and down are the other way round: drag up to look down.
-    if (p.what === 'carry') { this.aim = { x: p.x, y: p.y }; this.see(); } else if (p.what === 'look') world.look(e.pointerType === 'mouse' ? dx : -dx, -dy); else if (p.what === 'pan') world.pan(px, py, p.x, p.y); else world.orbit(dx * 0.006, dy * 0.005);
-    if (S().tool && p.what !== 'carry' && e.pointerType === 'mouse') this.aim = { x: p.x, y: p.y };
-    world.canvas.style.cursor = p.what === 'carry' || p.what === 'pan' ? 'grabbing' : 'move';
+    if (p.what === 'carry') { this.aim = { x: p.x, y: p.y }; this.see(); } else if (S().tool && e.pointerType === 'mouse') this.aim = { x: p.x, y: p.y };
+    const s = world.controls?.getState();
+    world.canvas.style.cursor = p.what === 'carry' || s === 'PAN' ? 'grabbing' : s === 'FLY' || s === 'ORBIT' ? 'move' : 'default';
   };
 
-  private up = (raw: PointerEvent) => {
-    const e = this.centered(raw);
+  private up = (e: PointerEvent) => {
     const p = this.presses.get(e.pointerId);
     if (!p) return;
     this.presses.delete(e.pointerId);
-    if (this.presses.size < 2) this.pinch = undefined;
+    this.world.hold('drag', false);
     this.world.canvas.style.cursor = 'default';
     if (p.what === 'size') { this.pulling = undefined; this.pulled = undefined; this.stopped = undefined; this.see(); return; }
     if (e.type === 'pointercancel') { if (p.drop && S().tool) S().hold(null); return; }
-    if (!p.moved) { if (e.button === 2) this.right(p.x, p.y); else this.tap(p.x, p.y, { shiftKey: e.shiftKey, altKey: e.altKey, ctrlKey: e.ctrlKey || e.metaKey, touch: e.pointerType !== 'mouse' }); return; }
+    // A right press that looked around or flew wasn't a right click.
+    if (e.button === 2 && e.pointerType === 'mouse') { if (!p.moved && !this.world.controls?.flew) this.right(p.x, p.y); return; }
+    if (!p.moved && e.pointerType !== 'mouse' && !S().tool) {
+      const t = this.tapped, again = e.timeStamp - t.at < 320 && Math.hypot(p.x - t.x, p.y - t.y) < 30;
+      this.tapped = { at: again ? -Infinity : e.timeStamp, x: p.x, y: p.y };
+      if (again) return;
+    }
+    if (!p.moved) { this.tap(p.x, p.y, { shiftKey: e.shiftKey, altKey: e.altKey, ctrlKey: e.ctrlKey || e.metaKey, touch: e.pointerType !== 'mouse' }); return; }
     // Let go of something you dragged: it stays if it fits and goes back if it doesn't.
     if (p.drop && S().tool && !this.commit(false, e.altKey)) { const sel: Target | null = p.target ?? null; S().hold(null); this.choose(sel, true); }
   };
@@ -819,17 +762,14 @@ export class Hands {
   }
 
   private wheelled = 0;
+  /** Only what you hold takes the wheel from the camera, and not while you are flying. */
   private wheel = (e: WheelEvent) => {
-    e.preventDefault();
+    if (this.world.controls?.getState() === 'FLY') return;
     // With Shift, some browsers scroll sideways.
     const s = S(), d = Math.sign(e.deltaY || e.deltaX);
-    if (e.shiftKey && s.tool && s.tool.kind !== 'brush' && s.tool.kind !== 'slide') { if (Date.now() - this.wheelled > 50) { this.wheelled = Date.now(); this.turn(d * 15); } return; }
+    if (e.shiftKey && s.tool && s.tool.kind !== 'brush' && s.tool.kind !== 'slide') { e.preventDefault(); if (Date.now() - this.wheelled > 50) { this.wheelled = Date.now(); this.turn(d * 15); } return; }
     // What you hold goes farther away or comes closer.
-    if (this.live && s.tool?.kind === 'thing' && this.world.view === 'walk') { if (Date.now() - this.wheelled > 40) { this.wheelled = Date.now(); this.nudge(0, -d * 6); } return; }
-    // Otherwise it zooms: from above toward the mouse, and walking through without moving. Scrolling up zooms in.
-    const by = Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.0022);
-    if (this.world.view === 'over') this.world.zoom(by, e.clientX, e.clientY);
-    else this.world.zoomWalk(1 / by);
+    if (this.live && s.tool?.kind === 'thing' && this.world.view !== 'over') { e.preventDefault(); if (Date.now() - this.wheelled > 40) { this.wheelled = Date.now(); this.nudge(0, -d * 6); } }
   };
 
   /* ---------- The product strip ---------- */

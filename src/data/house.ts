@@ -138,6 +138,11 @@ const PRIMARY_BARS = [
 ];
 const PRIMARY_PLATES = [switch2('primary-bath-switch', 401.25, 44.375, 90, 44), outlet('primary-bath-outlet', 368.875, 64.5, 180, 45)];
 
+/** Outlets no photo shows, about where the rules for spacing them would put them. */
+const GUESSED_OUTLETS = ([['living', 5.5, 218.375, 270], ['living', 5.5, 318.625, 270], ['living', 71.75, 178, 0], ['living', 205.375, 178, 0], ['living', 274.5, 233.375, 90], ['family', 510.125, 208.75, 0], ['family', 560.5, 227, 90],
+    ['primary', 560.5, 57.875, 90], ['primary', 560.5, 134.75, 90], ['primary', 536.5, 5.5, 0], ['bedroom-2', 5.5, 48.25, 270], ['bedroom-2', 5.5, 125.125, 270], ['bedroom-2', 83.75, 172.5, 180], ['bedroom-2', 42.625, 5.5, 0],
+    ['bedroom-3', 184, 38.5, 270], ['bedroom-3', 299.5, 57.625, 90], ['hall', 248.25, 136, 0]] as const).map(([room, x, y, rot], i) => [`${room}-outlet-${i + 2}`, x, y, rot] as const);
+
 const THINGS: Thing[] = [
   // Primary bath
   PRIMARY_TUB,
@@ -223,11 +228,13 @@ const THINGS: Thing[] = [
   outlet('hall-bath-outlet', 305, 100, 270, 42), outlet('primary-outlet-1', 406.75, 84.375, 270, 12), outlet('bar-outlet', 406, 213.875, 270, 12), outlet('front-outlet', 113.25, 350.25, 0, 11),
   thing('Power outlet', 400.5, 195.75, 90, { id: 'kitchen-outlet', name: 'Outlet and switch', size: { w: 4.5, d: 0.3, h: 4.5 }, elev: 43.75 }),
   // A guess
-  ...([['living', 5.5, 218.375, 270], ['living', 5.5, 318.625, 270], ['living', 71.75, 178, 0], ['living', 205.375, 178, 0], ['living', 274.5, 233.375, 90], ['family', 510.125, 208.75, 0], ['family', 560.5, 227, 90],
-    ['primary', 560.5, 57.875, 90], ['primary', 560.5, 134.75, 90], ['primary', 536.5, 5.5, 0], ['bedroom-2', 5.5, 48.25, 270], ['bedroom-2', 5.5, 125.125, 270], ['bedroom-2', 83.75, 172.5, 180], ['bedroom-2', 42.625, 5.5, 0],
-    ['bedroom-3', 184, 38.5, 270], ['bedroom-3', 299.5, 57.625, 90], ['hall', 248.25, 136, 0]] as const).map(([room, x, y, rot], i) => outlet(`${room}-outlet-${i + 2}`, x, y, rot, 12)),
+  ...GUESSED_OUTLETS.map(([id, x, y, rot]) => outlet(id, x, y, rot, 12)),
   outlet('laundry-outlet', 566, 64.25, 270, 40),
 ];
+
+/** Where things stand whose place is a guess, marked on the drawings so nobody cuts a hole by them. Once one is moved it is taken as known. */
+const GUESSED = new Map(THINGS.filter((t) => [...GUESSED_OUTLETS.map(([id]) => id), 'laundry-outlet', 'bedroom-2-switch', 'bedroom-3-switch', 'bedroom-2-vent', 'bedroom-3-vent', 'primary-vent'].includes(t.id)).map((t) => [t.id, t]));
+export const isGuess = (t: Thing) => { const g = GUESSED.get(t.id); return !!g && g.x === t.x && g.y === t.y; };
 
 /** What is planned for the primary bath. It comes as a saved look, so the house itself starts out as it is. */
 export const PLANNED_BATH: Pick<Combo, 'roomId' | 'cover' | 'extras' | 'things'> = {
@@ -258,6 +265,13 @@ export const defaultHouse = (): House => structuredClone({
   ],
   roof: { x: 226.75, low: 96.5, left: 0.05, right: 0.049 },
 });
+
+/** Walls between the house and the outdoors. */
+export const OUTER = new Set(['front-stucco', 'front', 'front-block', 'back', 'end', 'patio-side']);
+/** The trim around a door frame is this wide, as measured. */
+export const TRIM = 1.5;
+/** Doors that reach the floor have trim around them. Windows, sliding glass to the outdoors, open doorways and the garage door don't. */
+export const hasTrim = (o: Opening) => (OUTER.has(o.wall) ? o.kind === 'door' : o.sill < 8 && ['door', 'closet', 'slider'].includes(o.kind));
 
 /** Where the slabs over the house and garage go, for anything that draws the outside. Heights are to the top, at the low point. */
 export const ROOFS = {

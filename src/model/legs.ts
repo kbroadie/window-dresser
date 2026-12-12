@@ -11,17 +11,14 @@ const RUN = 250 * UNIT, WALK = 0.52, DUCK = 0.34, ACCELERATE = 5.5, FRICTION = 5
 const AIR = 12, AIR_MOST = 30 * UNIT, JUMP = 301.99 * UNIT, GRAVITY = 800 * UNIT, DUCK_SECS = 0.2;
 /** How far the top of your head is above your eyes. */
 export const CROWN = 5;
-/** How fast the building camera flies at each of its speeds, in inches a second. Shift goes two and a half times as fast. */
-export const SPEEDS = [48, 120, 264];
-/** Degrees for each count from the mouse, at a sensitivity of 1. */
-const YAW = 0.022;
-export const SENSITIVITY = { start: 2.5, least: 0.1, most: 8 };
+/** How fast the camera flies, in meters a second. Shift goes two and a half times as fast. */
+export const FLY = { start: 4, least: 0.5, most: 25 };
+/** The same in feet, to read. */
+export const sayPace = (metersPerSecond: number) => { const ft = metersPerSecond * 3.28084; return `${ft < 10 ? ft.toFixed(1) : Math.round(ft)} ft/s`; };
 /** How much you see across the longer side of the screen, in degrees. */
 export const FIELD = { start: 95, least: 60, most: 110 };
 /** The same from top to bottom, which is how a camera counts it. */
 export const upright = (field: number, aspect: number) => (aspect <= 1 ? field : (Math.atan(Math.tan((field * Math.PI) / 360) / aspect) * 360) / Math.PI);
-
-export const turnBy = (counts: number, sensitivity: number) => (counts * YAW * sensitivity * Math.PI) / 180;
 
 /** How fast you are going, how far off the ground, and how far into a crouch. */
 export interface Body { vx: number; vy: number; up: number; vz: number; duck: number }

@@ -104,7 +104,7 @@ export default function Rooms() {
   useEffect(() => {
     let w: World;
     try {
-      w = new World(host.current!, { room: () => {}, moved: () => {}, view: () => {}, opened: () => setOpen(true), turned: () => {}, loading: setSteps });
+      w = new World(host.current!, { room: () => {}, moved: () => {}, view: () => {}, opened: () => setOpen(true), turned: () => {}, loading: setSteps }, undefined, false);
     } catch (e) { console.error(e); setFailed(true); return; }
     const s = useStore.getState();
     w.setDoors(false); w.setBody(s.eye, s.field); w.setLight(s.sun, s.shade);

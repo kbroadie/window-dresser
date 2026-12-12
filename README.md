@@ -8,11 +8,11 @@ Walk through the house in 3D, change its finishes, add furniture and fixtures at
 - **Build** is the house in 3D. Fly around, pick a wall, floor, door or object to change it, and add things from the build menu (Tab).
 - **Show** is the same house for looking. Nothing can be changed there, and there are no measurements. A button for every room runs along the bottom: press one to be in that room at once, without the camera flying there. The room you are in is lit and named, and the others give their name when you point at them. On a phone they are icons that scroll sideways.
 - **Buy** is the catalog. Add, import, compare and sort products there, make textures for them, and watch the budget. Prices only show here.
-- **Drawings** are the interior design drawings: plans, elevations of every wall and schedules, to print or save.
+- **Drawings** are the interior design drawings: plans, every room with each of its walls measured, and schedules, to print or save. The house also comes out as a 3D model for other design programs.
 
 There is no menu bar. Esc, or the round button in the top corner, brings up **Options**, the way a game pauses. Every option and setting is there and nowhere else, and every tab fits without scrolling. It slides in from the side with the house still showing, so a change to the light or the camera shows as you make it (on a phone it comes up from the bottom). The mode is along the top, then tabs:
 
-- **House**: go to a room, roof off, as it is now, framing, doors open, no doors, lights, shading, and the date and time. In Rooms this tab is **Light**: shading and the date and time.
+- **House**: go to a room, roof off, on foot, framing, doors open, no doors, lights, shading, and the date and time. In Rooms this tab is **Light**: shading and the date and time.
 - **Camera**: speed, field of view and eye height.
 - **Display**: full screen, dark mode and detail. Until you choose light or dark, the app follows your device.
 - **Keys**: every key, and the controller buttons, with a mouse. On a computer they take three columns.
@@ -34,7 +34,7 @@ Rooms is made for a phone in a store.
 - **Library:** **Options > Library** has four libraries, Materials, Appliances (with the bath fixtures), Furniture and Lighting, one kind at a time. Click a product to switch it off, and it isn't offered anywhere, in the tray, on right click or in the build menu, until you click it again; what is already in the house stays. The eye and the dash switch a whole kind on or off. Yours have a pencil, to change them, and an x, to remove them, and the camera or + adds another.
 - The three tile panels from your photos (sage sticks, terracotta flutes and the leaf print) are with your products, under **Yours**, rather than among the samples to start with.
 - Prices are kept with each sample but only show in Buy.
-- **The kitchen is planned new:** slab cabinets with no handles in a honey timber veneer, one counter at one height in a charcoal speckled quartz, small white mosaic tile, a brass globe pendant where the ceiling fan was, and warm cream walls. The cupboards run from 54 in., the usual 18 in. over the counter, up to the height of the hall ceiling, 84 in., which makes them the usual 30 in. tall. They run from the cupboard over the range to the corner, and sit on a floating oak shelf whose front edge is the line along their bottoms; it runs on along the hall wall to the corner. Over the gas range a 12 in. cupboard starts higher, with a 30 in. hood under it 30 in. over the burners, and the tile goes up to the hood. The range stands against a 36 in. blind corner cabinet that runs to the corner. The floor cabinets are the usual 36 in. to the top of the counter. Another sits on top of the cabinets and runs on to the corner too, under the air vent. Past the end of the wall on the sink side, a two-shelf oak unit, one shelf halfway up the cupboards and one at their tops, hangs from the ceiling over the counter to its end, from the kitchen face of the wall out past the family room side. A coffee station takes the pantry's place: a 24 in. cabinet with a counter beside the fridge, set out from the wall, with tile above it and a 24 in. cupboard over it. The fridge is the house's own 33 in. top freezer, 67 in. tall, and a 33 in. cupboard, 15 in. tall, starts 2 in. over it. The counter comes out as far as the end of the furnace closet wall beside it. The tile runs from the counter up to that line on both walls, and stays when the kitchen plan is updated. The counter has square corners, and a 3.5 in. lip of quartz where it meets the wall, around the corner to the end of the wall on the sink side. The hood takes the place of the microwave. The sink is one large basin, and it, the fridge, the gas range, the hood and the dishwasher are all brushed stainless steel, in plain shapes: flush doors with a fine line between them, the same steel bar for each handle, a slide-in gas range as deep as the counter, with a black cooktop over the steel oven and two cast iron grates on feet whose fingers reach in over each burner for a pot to sit on, and a dishwasher with its controls out of sight along the top of the door. The end of the half wall beside the dishwasher is faced in the cabinets' veneer. The half wall under the old raised bar is cut down to 34.5 in. so the counter runs straight over it, with handle-free cabinets on the family room side instead of stools: 30 and 27 in. cupboards, 12 in. deep, on a toe kick, under the counter's overhang. The white cabinet from the entry is taken out and kept with your products, to place again later. Hold the eye button to see the kitchen as it is now. A project saved before it gets it too.
+- **The kitchen is cleared, ready to be designed:** every cabinet, cupboard and appliance is out, and the sink, faucet and hood with them, along with the counter lip and veneer end panel that went with them. The shelves are gone too. What stays is the tile, the counters over the half wall under the old raised bar, a brass globe pendant where the ceiling fan was, and warm cream walls. The drawings note which wall the refrigerator, range, sink and dishwasher stood on, so supply, drain, gas and outlets can be found. The white cabinet from the entry is taken out and kept with your products, to place again later. Hold the eye button to see the kitchen as it is now. A project saved before it gets it too.
 - **Everything to buy comes in a real size,** width, depth and height together, never one alone, so the plan can be ordered from. A cabinet always stands on the floor and a cupboard hangs on the wall. Cabinets are what a home center keeps on the shelf: 24 in. deep and 34 1/2 in. tall under the counter, in widths in steps of 3 in., and blind corner cabinets 36 to 48 in. wide. Cupboards are 12 in. deep and 30, 36 or 42 in. tall in every width, 12 to 24 in. tall over a fridge or a hood, and 24 in. along each wall for a corner cupboard. Fridges, ranges, hoods, dishwashers, sinks, faucets, toilets, tubs, vanities, washers and dryers come in the sizes stores list them by, to the nearest inch; check the sheet of the model you pick before ordering, as one can be up to about half an inch off. Shelves are cut to length from a board, so they come any length up to 8 ft. but only 8, 10 or 12 in. deep. There are no fillers: where a run doesn't come out to whole boxes the gap is left open, 2 in. at the corner on the sink side and 1 3/4 in. at the end of the family room side. The sink side is an 18 in. drawer cabinet, a 36 in. sink cabinet and the dishwasher. Nothing can be moved or sized so it runs into something else.
 - **The floors are sealed concrete:** every room inside has its carpet and tile taken up and the slab under it ground and sealed. Tap a floor in Rooms to try the slab three ways, first in the tray: **plain**, the light gray slab as it cured, matte and chalky; **polished**, ground until the sand and small stones show and polished to a shine; and **sealed**, the one the house gets: the slab cleaned and sealed under a clear coat with a soft shine, an even warm gray with soft mottling a few inches across, faint trowel marks and almost no stones showing. It is drawn to match a house in the same tract, on the same slab, whose carpet came up: in its listing photos the bare slab is sealed in just this way. The patio stays as it is. A project saved before it gets it too.
 
@@ -102,22 +102,31 @@ Changing any of them doesn't affect a project already saved in a browser.
 
 | | Mouse and keyboard | Controller | Touch |
 | --- | --- | --- | --- |
-| Walk | W A S D, the way you face | Left stick | The stick at the bottom left |
-| Zoom | Scroll | RT, LT | |
-| Faster | Hold Shift | Click the left stick | Push the stick all the way |
+| Look around | Right-drag | Right stick | On foot, drag |
+| Move the way you look | Hold the right button, then W A S D | Left stick | On foot, the stick at the bottom left |
+| Down, up, when you are not on foot | Hold the right button, then Q, E | LT, RT | |
+| Faster | Hold the right button and Shift | Hold LB | |
+| Change how fast you move | Hold the right button and scroll | Options | Options |
+| Go around what you are looking at | Middle-drag, or Alt + drag | | Drag, when you are not on foot |
+| Slide the view | Shift + middle-drag, or Alt + Shift + drag | | Drag with two fingers |
+| Zoom | Scroll, toward what is under the mouse | | Pinch |
+| Go to what you point at | | | Double-tap it |
+| Frame what is picked, or the room | F | | |
+| On foot at eye height, or off | G | Click the left stick | Options |
+| From above with the roof off, or back | T | Click the right stick | Options |
+| Face north, east, south or west | 1 to 4, in Show | | |
 | Sizes of what is picked or under the mouse | Hold Shift | | |
 | Tape measure | K, then click two spots | | |
 | Full screen, or back | Alt + Enter | | Options |
-| Look | Click, then move the mouse | Right stick | Drag |
 | Doors, windows, switches and lamps | E, in Show | A, in Show | In Show, tap one |
-| Every light on or off | G | Options | Options |
+| Every light on or off | I | Options | Options |
 | Go to another room | M, or a room button in Show | Options, or a room button in Show | A room button in Show |
-| Take the roof off | Middle click | Click the right stick | Options |
-| From above | Drag to move, right-drag to tilt, scroll to zoom | | Drag to move, pinch to zoom, twist to turn |
 
-Walking keeps your eyes at the same height the whole time, however far up or down you look, and goes straight through walls. Zooming in or out doesn't move you; it stays as it is until you zoom back. To see the house from above, use the view from above. Walking has three speeds: Minus and Equals change it, and so does **Options**. Options also has the field of view and eye height, which starts at 53 in.
+The left button never moves the camera by itself. It picks, opens, drags and sets down, and everything that moves the camera is on the right and middle buttons, the wheel and Alt. While you look around, the browser holds the pointer so you don't run out of room, and gives it back when you let go. A right click that doesn't move still brings up the finishes.
 
-Walking with a mouse, click the view and the pointer stays at its middle, as a small dot: moving the mouse looks around, and a click, a right click or E works on whatever is at the dot. Whenever a menu, list or dialog comes up, or you pick something and its menu comes up along the bottom, the pointer comes back, and clicking the view takes it again. Esc gives the pointer back without shutting anything, for the room buttons in Show, and Esc again goes on as usual. From above, and on a phone or tablet, the pointer stays free.
+There are three ways to see the house. **On foot** keeps your eyes at the same height, however far up or down you look, and goes straight through walls. Off your feet, the camera goes anywhere, in or over the house, and the roof and ceilings come off whenever it is above them. **From above** looks straight down with the roof off, and T again goes back to where you were. Double-tapping, scrolling or pressing a key during a glide stops it and takes over.
+
+The camera flies at 13 ft. a second to start with. **Options** has its speed, the field of view and your eye height, which starts at 53 in. The camera itself is [`src/controls/RoomCameraController.ts`](src/controls/RoomCameraController.ts), which works in any three.js scene.
 
 Holding Shift shows sizes: a thing's width, depth and height, a wall along the floor with the ceiling at its ends, or, over a floor or ceiling, every wall of the room and the ceiling height at each corner. For anything else there is the **tape measure**: press K and click two spots. Two walls that face each other are measured straight across from the first spot. A floor or ceiling and anything but a wall, such as the floor and the ceiling or the top of a table and the ceiling, are measured straight up. Anything else is measured from spot to spot. The line and its length stay up until the next measure, and K or Esc puts the tape away.
 
@@ -141,7 +150,7 @@ Click a cabinet, cupboard, appliance, fixture or shelf in the walk through to pi
 
 Esc shuts what is open first, then puts down what you are holding, then lets go of what is picked, and only then brings up Options.
 
-The app never goes to full screen by itself, and never leaves it by itself. Turn it on and off with Alt + Enter, or in **Options**. While it is on, Chrome and Edge let the page have Ctrl + W and Esc, so Esc gives the pointer back and opens Options without leaving full screen. Hold Esc to leave from the keyboard.
+The app never goes to full screen by itself, and never leaves it by itself. Turn it on and off with Alt + Enter, or in **Options**. While it is on, Chrome and Edge let the page have Ctrl + W and Esc, so Esc opens Options without leaving full screen. Hold Esc to leave from the keyboard.
 
 Without a mouse, the arrow keys move and turn in Show, and Page Up and Page Down look up and down.
 
@@ -151,12 +160,12 @@ The compass turns the view from above. Click it for a quarter turn, or drag the 
 
 These are in **Options** and on keys, in Build and Show, on foot and from above.
 
-- **Doors open** (O) holds every door open. With it off, which is how the house starts, doors stay shut until you open one: E opens or shuts the one in front of you. Doors never open by themselves. Windows only open when you ask.
+- **Doors open** (O) holds every door open. With it off, which is how the house starts, doors stay shut until you open one: E opens or shuts the one under the mouse. Doors never open by themselves. Windows only open when you ask.
 - **No doors** takes every door and closet door out of its opening, to see and walk straight through. Sliding glass doors and windows stay.
-- **Lights** (G) turns every lamp in the house on, or every one off.
+- **Lights** (I) turns every lamp in the house on, or every one off.
 - Furniture on the floor has a soft shadow where it meets the floor, as well as the shadows of the sun and the nearest lamps.
 - **Shading** (H) turns off the sun, lamps, shadows and dark corners, so everything gets nearly the same light and shows its true color. Use it to compare finishes.
-- **Date and time** (T, which opens Options at it) puts the sun and moon where they are in the sky over Palm Springs, CA, with the moon's phase. It follows the clock there until you change it, and the clock button goes back to that. The strip under the time shows night, sunrise and sunset.
+- **Date and time** (in Options) puts the sun and moon where they are in the sky over Palm Springs, CA, with the moon's phase. It follows the clock there until you change it, and the clock button goes back to that. The strip under the time shows night, sunrise and sunset.
 
 Lamps come on by themselves when it gets dark. Press a light switch with E, or tap it in Show, to turn the lamps in its room on or off. Point at one lamp and press E to turn just that one on or off. In Build, pick the switch and use the bulb button.
 
@@ -192,18 +201,18 @@ Press Tab for the build menu, choose a kind of thing, then a product, and point 
 - Point at something and press E to pick it up. On a phone, or with the roof off, drag it.
 - The tub starts out locked, so unlock it to move it.
 
-The keys work like a base-building game such as Fallout 4 and Fallout 76: the build menu sits along the bottom when you open it, the arrows go through it, and Shift + scroll turns what you hold. Clicks and E work on what is at the dot in the middle of the view.
+The keys work like a base-building game such as Fallout 4 and Fallout 76: the build menu sits along the bottom when you open it, the arrows go through it, and Shift + scroll turns what you hold. Clicks and E work on what is under the mouse, and the camera moves as it does everywhere else.
 
 | Key | What it does |
 | --- | --- |
-| E | Pick up what you are looking at, set down what you hold, or pick the wall, floor or ceiling there |
+| E | Pick up what is under the mouse, set down what you hold, or pick the wall, floor or ceiling there |
 | Click, right click | Pick what is under the mouse or set down what you hold, or let go. A right click brings up the finishes for what is under the mouse |
 | Scroll | Push what you hold away or pull it closer. With nothing in hand, zoom |
 | Shift + scroll | Turn what you hold |
 | R | Put it away, out of the house |
 | Tab | Show or hide the build menu, back out of a group, or let go of what is picked |
 | Arrow keys | Left and right for products, up and down for kinds. Alt with up or down for the next group |
-| F | Add the product to favorites, or take it off |
+| Y | Add the product to favorites, or take it off |
 | 1 to 9 | Your favorites, which also sit at the end of the menu |
 | V | Build or Show |
 | B | Buy, and back again |
@@ -216,7 +225,7 @@ The keys work like a base-building game such as Fallout 4 and Fallout 76: the bu
 | Shift + E, E twice | Keep another in hand, or set it down even if something is in the way |
 | Ctrl + Z, Ctrl + Y | Undo, redo |
 
-With a controller, A is E, B goes back like Esc, X puts it away, Y is the next product, LB and RB turn what you hold, the d-pad goes through the menu, View hides it and Menu opens Options.
+With a controller, A is E, B goes back like Esc, X puts it away, Y is the next product, RB or left and right on the d-pad turn what you hold, the d-pad goes through the menu, View hides it and Menu opens Options.
 
 The keys follow those games' published control lists. They don't publish everything about how their menus behave, so that part is a close match rather than a copy.
 
@@ -233,9 +242,7 @@ They are under **Doors & windows** in the bar along the bottom.
 
 ## How it is built
 
-**As it is now** in Options, or N, shows the house before the remodel while you walk through it, and again goes back to the remodel. A label at the top says so; tap it to go back.
-
-**Framing** in Options, or F, takes the finishes off and shows the house the way it was put together: the slab and its thickened edge, treated plates, 2x4 studs at 16 in., doubled top plates, headers over every opening with the studs that carry them, posts and a beam along the front windows, concrete block where block was measured, and 2x10 roof joists at 24 in. under the butterfly roof, with the lowered ceilings framed below them. Every piece is at its real size.
+**Framing** in Options, or J, takes the finishes off and shows the house the way it was put together: the slab and its thickened edge, treated plates, 2x4 studs at 16 in., doubled top plates, headers over every opening with the studs that carry them, posts and a beam along the front windows, concrete block where block was measured, and 2x10 roof joists at 24 in. under the butterfly roof, with the lowered ceilings framed below them. Every piece is at its real size.
 
 None of it has been opened up and checked. It is built the usual way for a house of its time, from the wall thicknesses that were measured, and every guess is listed on sheet S-101 and in [`src/model/framing.ts`](src/model/framing.ts). No roof joist spans more than 16 ft between walls.
 
@@ -249,7 +256,11 @@ Floors are laid the way they would be: up to the face of each wall, and through 
 - **Furniture and fixture plan**, with each piece numbered
 - **Finish plan**, with a code for each floor, wall and ceiling finish in every room
 - **Reflected ceiling and electrical plan**, with ceiling heights, lights, fans, switches and outlets
-- **Elevations** of every wall in every room, up to 1/4 in. = 1 ft., with doors, windows, cabinets and anything against the wall, and a key plan
+- **Each room** (A-201 and after), made for contractors, interior designers and kitchen designers to work from, in inches to the nearest 1/8:
+  - **Its plan**, as large as fits, with every wall lettered and its length, where each door and window is along it, ceiling heights, and how far each light is from the walls. Tables list the walls, the doors and windows with and without their trim, and what is on the ceiling.
+  - **Each of its walls** seen straight on, usually at 3/8 or 1/2 in. = 1 ft., with its height at both ends, the heights under and over each door and window, cabinet widths, and a table of everything on it: size, distance from each corner to its middle, and height off the floor. A key plan shows which wall is which.
+  - An outlet, switch or vent whose place is a guess has a `*`, with a note to find it on site.
+  - **The kitchen** is drawn as its walls alone, since its cabinets and appliances are out. The old refrigerator, range, sink and dishwasher are marked where they stood, in dashed outline on the plan and on each wall, with the wall's letter, so the supply, drain, gas and outlets can be found.
 - **Foundation plan** (S-101), with the slab, the thickened edge under the outside walls, and the notes on how the house is assumed to be built
 - **Wall framing plan** (S-102), with every stud, post and block wall, the header over each opening, and each wall numbered
 - **Roof framing plan** (S-103), with the joists, rims, headers around the skylights, and the lowered ceilings
@@ -260,9 +271,18 @@ Above the list, three buttons pick the paper. The print window starts on that si
 
 - **Letter, 8.5 x 11 in.**: the floor plan alone on one page, turned to suit the house. Each room shows its name, size and area, with the overall dimensions, but no border, title block or door and window tags.
 - **17 x 11 in.** (tabloid or ledger): every sheet, as described above.
-- **ARCH D, 24 x 36 in.**: every sheet twice the size, with the border, a wider margin on the left for binding, the title block, tags, notes, dimensions and areas. Every scale doubles, so plans are 1/4 in. = 1 ft. and elevations up to 1/2 in. = 1 ft.
+- **ARCH D, 24 x 36 in.**: every sheet twice the size, with the border, a wider margin on the left for binding, the title block, tags, notes, dimensions and areas. Every scale doubles, so the floor plan is 1/4 in. = 1 ft.
 
-**Print or save as PDF** prints them, one to a page; choose Save as PDF in the print window to keep a file. **This sheet as SVG** downloads the one you are looking at, to open in a drawing program.
+**Print or save as PDF** prints them, one to a page; choose Save as PDF in the print window to keep a file. While one of a room's sheets is showing, **Print** with the room's name prints only that room's. **This sheet as SVG** downloads the one you are looking at, to open in a drawing program.
+
+### For other design programs
+
+Two buttons save the house as DXF, which 2020 Design, SketchUp Pro, AutoCAD, Chief Architect and others open. Kitchen designers in stores often work in 2020 Design, but ask which program yours uses and which files it can take.
+
+- **3D house as DXF** is the whole house: walls with their openings, floors, ceilings, roof, doors, windows, and the cabinets, appliances, plumbing, outlets and lights as plain blocks at their real size. Furniture is left out.
+- **Floor plan as DXF** is flat, with dimensions and room names, to trace walls over.
+
+**One unit is one inch.** If the program asks, choose inches. In 2020 Design, use **File > Import > From Local Storage**. Each kind of thing is on its own layer, so turn off `ROOF` and `CEILINGS` to look in from above, or `CABINETS` and `APPLIANCES` to start a kitchen empty. The walls come in as a model to look at and measure from, so a designer may still need to draw their own over them. Bring the kitchen's printed sheets along too.
 
 ## Presets
 

@@ -1,4 +1,5 @@
-import { Fragment, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { download, Icon, IconButton, type IconName } from '../../components/ui';
 import { NORTH } from '../../data/house';
 import { coverOf, openingCategory, openingRooms } from '../../model/apply';
@@ -6,116 +7,22 @@ import { makeLookup } from '../../model/budget';
 import { categoryDef, RAISED_BAR, WALL_AREA } from '../../model/categories';
 import { ASSUMED, frame, JOIST, type Member, type V3 } from '../../model/framing';
 import { nameOf, OPENING_NAMES } from '../../model/place';
-import { cellsArea, ceilingAt, facesOf, floorCells, formatIn, isFlat, middleOf, openingTop, OUTSIDE, roomAt, shapeBox, wallBox, wallLine, type Face } from '../../model/structure';
-import { corners, elevOf, frontOf, mountOf, roomOf, shapeOf, skylights, thingSize } from '../../model/things';
-import type { Lookup, Opening, Option, Project, Room, Thing, Wall } from '../../model/types';
+import { cellsArea, ceilingAt, facesOf, floorCells, formatIn, isFlat, middleOf, openingTop, OUTSIDE, roomAt, shapeBox, wallBox, wallLine } from '../../model/structure';
+import { elevOf, roomOf, shapeOf, skylights, thingSize } from '../../model/things';
+import type { Lookup, Option, Project, Room, Wall } from '../../model/types';
+import { houseDxf, planDxf } from '../../io/dxf';
 import { today } from '../../io/schema';
 import { useStore } from '../../store';
 import { EDITING } from '../../config';
+import { AREA, BLOCK, bounds, CEILING, codeOf, Dim, ELECTRIC, FAINT, finishCodes, Fixture, H, INK, M, Notes, OpeningPlan, ROWS, scaleText, sqFt, Table, Tag, TAG, tagsFor, THIN, ThingPlan, W, type Col, type Ctx, type Sheet } from './pieces';
+import { roomSheets } from './RoomSheets';
 
 /**
- * Interior design drawings, the way a designer hands them over: plans, schedules and an elevation of every wall,
+ * Interior design drawings, the way a designer hands them over: plans, schedules, and every room with each of its walls,
  * laid out on 17 x 11 in. sheets. One unit is a 96th of an inch of paper, so at 1/8 in. = 1 ft. an inch of house is one unit.
  * On ARCH D (36 x 24 in.) the same drawings go up twice the size, so every scale doubles, and on Letter the floor plan
  * prints alone, without the title block or the tags.
  */
-
-const W = 1632, H = 1056, M = 40, BLOCK = 250, AREA = { x0: M + 8, y0: M + 8, x1: W - M - BLOCK - 16, y1: H - M - 8 };
-const INK = 'hsl(0, 0%, 12%)', THIN = 'hsl(0, 0%, 45%)', FAINT = 'hsl(0, 0%, 88%)', TAG = 'hsl(200, 60%, 30%)';
-const ELECTRIC = new Set(['switch', 'outlet']), CEILING = (t: Thing) => mountOf(t) === 'ceiling';
-const sqFt = (sqIn: number) => `${Math.round(sqIn / 144).toLocaleString()} sq ft`;
-
-interface Ctx { p: Project; lookup: Lookup; tags: Map<string, string>; codes: Codes }
-/** Scale in inches of paper to a foot of house on a 17 x 11 in. sheet, or null for none; fit when shrunk to fit. */
-interface Sheet { id: string; title: string; scale: number | null; fit?: boolean; body: (c: Ctx) => ReactNode }
-const FRACTIONS: Record<string, string> = { '0.125': '1/8', '0.1875': '3/16', '0.25': '1/4', '0.375': '3/8', '0.5': '1/2', '0.75': '3/4', '1': '1' };
-const scaleText = (s: Sheet, k: number) => (s.scale === null ? 'None' : `${FRACTIONS[String(s.scale * k)] ?? (s.scale * k).toFixed(2)} in. = 1 ft.${s.fit ? ' (fit to sheet)' : ''}`);
-
-/* ---------- Finish codes ---------- */
-
-interface Code { code: string; kind: string; name: string; rooms: Set<string>; area: number }
-type Codes = Map<string, Code>;
-
-/** One code per finish in use, by kind: F for floors, W for walls, C for ceilings, B for base. */
-function finishCodes(p: Project, lookup: Lookup): Codes {
-  const out: Codes = new Map(), next: Record<string, number> = {};
-  const add = (prefix: string, kind: string, id: string | null | undefined, room: Room, area: number, now: string) => {
-    const key = `${prefix}:${id ?? `now-${now}`}`;
-    let c = out.get(key);
-    if (!c) { next[prefix] = (next[prefix] ?? 0) + 1; c = { code: `${prefix}${next[prefix]}`, kind, name: id ? lookup(id)?.name ?? 'Unknown product' : `As it is now${now ? `, ${now}` : ''}`, rooms: new Set(), area: 0 }; out.set(key, c); }
-    c.rooms.add(room.name); c.area += area;
-  };
-  for (const r of p.rooms) {
-    if (!r.shape.length || r.id === OUTSIDE) continue;
-    const cells = cellsArea(floorCells(p, r));
-    add('F', 'Floor', r.cover.floor?.optionId, r, cells, r.now.replace('-', ' '));
-    if (!r.sky) add('C', 'Ceiling', r.cover.ceiling?.optionId, r, cells, 'painted');
-    for (const f of facesOf(p, r.id)) add('W', 'Wall', coverOf(r, { kind: 'wall', room: r.id, face: f.id })?.optionId, r, f.area, 'painted');
-    if (r.trimId) add('B', 'Base', r.trimId, r, 0, '');
-  }
-  return out;
-}
-const codeOf = (c: Codes, prefix: string, id: string | null | undefined, now: string) => c.get(`${prefix}:${id ?? `now-${now}`}`)?.code;
-
-/** Numbers for doors and windows, and for what stands in the house, in the order they appear. */
-function tagsFor(p: Project): Map<string, string> {
-  const m = new Map<string, string>();
-  let d = 0, w = 0, f = 0, e = 0, l = 0;
-  for (const o of p.openings) m.set(o.id, o.kind === 'window' || o.kind === 'slider' ? `W${++w}` : `D${++d}`);
-  for (const t of p.things) {
-    if (t.category === WALL_AREA || t.category === RAISED_BAR) continue;
-    m.set(t.id, ELECTRIC.has(shapeOf(t)) ? `E${++e}` : CEILING(t) ? `L${++l}` : `${++f}`);
-  }
-  return m;
-}
-
-/* ---------- Pieces of a drawing ---------- */
-
-function bounds(p: Project) {
-  const b = p.walls.map((w) => wallBox(w, p.walls));
-  return { x0: Math.min(...b.map((q) => q.x0)), x1: Math.max(...b.map((q) => q.x1)), y0: Math.min(...b.map((q) => q.y0)), y1: Math.max(...b.map((q) => q.y1)) };
-}
-
-/** A dimension: a line with slashes at the ends and the length over it. */
-function Dim({ a, b, at, flat, from, per = 1, ts = 1 }: { a: number; b: number; at: number; flat: boolean; /** Where the extension lines start. */ from?: number; /** Drawing units to an inch. */ per?: number; /** How much bigger to write the size. */ ts?: number }) {
-  const P = (u: number, v: number): [number, number] => (flat ? [u, v] : [v, u]), mid = P((a + b) / 2, at - 4 * ts), [x1, y1] = P(a, at), [x2, y2] = P(b, at);
-  return (
-    <g stroke={INK} strokeWidth={0.6} fill="none">
-      <line x1={x1} y1={y1} x2={x2} y2={y2} />
-      {[a, b].map((u) => { const [x, y] = P(u, at), [ex, ey] = P(u, from ?? at); return <g key={u}><line x1={ex} y1={ey} x2={x} y2={y} stroke={THIN} strokeWidth={0.4} /><line x1={x - 3} y1={y + 3} x2={x + 3} y2={y - 3} strokeWidth={1.2} /></g>; })}
-      <text x={mid[0]} y={mid[1]} fontSize={9 * ts} textAnchor="middle" fill={INK} stroke="none" transform={flat ? undefined : `rotate(-90 ${mid[0]} ${mid[1]})`}>{formatIn(Math.abs(b - a) / per)}</text>
-    </g>
-  );
-}
-
-function Tag({ x, y, text, round = true }: { x: number; y: number; text: string; round?: boolean }) {
-  const r = Math.max(6, text.length * 3 + 2);
-  return <g>{round ? <circle cx={x} cy={y} r={r} fill="hsl(0, 0%, 100%)" stroke={TAG} strokeWidth={0.8} /> : <rect x={x - r} y={y - 6} width={r * 2} height={12} fill="hsl(0, 0%, 100%)" stroke={TAG} strokeWidth={0.8} />}<text x={x} y={y + 3} fontSize={8} textAnchor="middle" fill={TAG}>{text}</text></g>;
-}
-
-/** A door, window or opening in plan: the wall cut away, then what fills it. */
-function OpeningPlan({ o, p, tag }: { o: Opening; p: Project; tag?: string }) {
-  const w = p.walls.find((x) => x.id === o.wall);
-  if (!w) return null;
-  const flat = isFlat(w), line = wallLine(w), t = w.t, P = (u: number, v: number): [number, number] => (flat ? [u, line + v] : [line + v, u]);
-  const box = (u0: number, u1: number, v0: number, v1: number, fill: string, stroke = 'none', sw = 0.6) => { const [x0, y0] = P(u0, v0), [x1, y1] = P(u1, v1); return <rect key={`${u0} ${v0} ${u1} ${v1}`} x={Math.min(x0, x1)} y={Math.min(y0, y1)} width={Math.abs(x1 - x0)} height={Math.abs(y1 - y0)} fill={fill} stroke={stroke} strokeWidth={sw} />; };
-  const a = o.at, b = o.at + o.w, parts: ReactNode[] = [box(a, b, -t / 2 - 0.2, t / 2 + 0.2, 'hsl(0, 0%, 100%)')];
-  if (o.kind === 'door') for (const end of o.opens === 'pair' ? (['lo', 'hi'] as const) : [o.hinge ?? 'lo']) {
-    // A pair of doors swings from both ends.
-    const lw = o.opens === 'pair' ? o.w / 2 : o.w, lo = end !== 'hi', hinge = lo ? a : b, dir = lo ? 1 : -1, s = o.swing === '+' ? 1 : -1, face = s * t / 2;
-    const [hx, hy] = P(hinge, face), [ox, oy] = P(hinge, face + s * lw), [cx, cy] = P(hinge + dir * lw, face), sweep = (dir * s > 0) === flat ? 1 : 0;
-    parts.push(<line key={`l${end}`} x1={hx} y1={hy} x2={ox} y2={oy} stroke={INK} strokeWidth={1.2} />, <path key={`a${end}`} d={`M ${cx} ${cy} A ${lw} ${lw} 0 0 ${sweep} ${ox} ${oy}`} fill="none" stroke={THIN} strokeWidth={0.5} />);
-  } else if (o.kind === 'window') {
-    parts.push(box(a, b, -t / 2, t / 2, 'none', INK, 0.5), box(a, b, -0.8, 0.8, 'none', INK, 0.5));
-  } else if (o.kind === 'slider' || o.kind === 'closet') {
-    parts.push(box(a, (a + b) / 2 + 1, -1.6, 0, 'none', INK, 0.7), box((a + b) / 2 - 1, b, 0, 1.6, 'none', INK, 0.7));
-  } else if (o.kind === 'garage') {
-    const [x0, y0] = P(a, 0), [x1, y1] = P(b, 0);
-    parts.push(<line key="g" x1={x0} y1={y0} x2={x1} y2={y1} stroke={INK} strokeWidth={0.6} strokeDasharray="6 4" />);
-  }
-  if (tag) { const s = o.kind === 'window' ? -1 : o.swing === '+' ? -1 : 1, [x, y] = P((a + b) / 2, s * (t / 2 + 10)); parts.push(<Tag key="t" x={x} y={y} text={tag} round={false} />); }
-  return <g>{parts}</g>;
-}
 
 /**
  * The house in plan, with the walls poched and the doors swinging. What goes on top differs by sheet.
@@ -152,119 +59,6 @@ const ceilingText = (p: Project, r: Room) => {
   return Math.abs(hi - lo) < 1 ? `Ceiling ${formatIn(mid)}` : `Ceiling ${formatIn(Math.min(lo, hi))} to ${formatIn(Math.max(lo, hi))}`;
 };
 
-function ThingPlan({ t, lookup, tag }: { t: Thing; lookup: Lookup; tag?: string }) {
-  const c = corners(t, lookup), [x, y] = [c.reduce((s, q) => s + q[0], 0) / 4, c.reduce((s, q) => s + q[1], 0) / 4];
-  return <g><polygon points={c.map((q) => q.join(',')).join(' ')} fill="hsla(200, 30%, 90%, 0.6)" stroke={INK} strokeWidth={0.6} />{tag && <Tag x={x} y={y} text={tag} />}</g>;
-}
-
-/** Ceiling lights, fans, switches and outlets by their usual symbols. */
-function Fixture({ t, lookup, tag }: { t: Thing; lookup: Lookup; tag?: string }) {
-  const c = corners(t, lookup), x = c.reduce((s, q) => s + q[0], 0) / 4, y = c.reduce((s, q) => s + q[1], 0) / 4, shape = shapeOf(t), s = thingSize(t, lookup(t.optionId));
-  if (shape === 'switch') return <text x={x} y={y + 4} fontSize={11} fontWeight={700} textAnchor="middle" fill={INK}>S</text>;
-  if (shape === 'outlet') return <g><circle cx={x} cy={y} r={4} fill="none" stroke={INK} strokeWidth={0.7} /><line x1={x - 2} y1={y - 6} x2={x - 2} y2={y + 6} stroke={INK} strokeWidth={0.7} /><line x1={x + 2} y1={y - 6} x2={x + 2} y2={y + 6} stroke={INK} strokeWidth={0.7} /></g>;
-  const r = Math.max(5, Math.min(s.w, s.d) / 2);
-  return <g>{shape === 'fan' ? <><circle cx={x} cy={y} r={r} fill="none" stroke={INK} strokeWidth={0.6} strokeDasharray="4 3" /><circle cx={x} cy={y} r={4} fill={INK} /></> : shape === 'skylight' || shape === 'vent' ? <polygon points={c.map((q) => q.join(',')).join(' ')} fill="none" stroke={INK} strokeWidth={0.7} /> : <><circle cx={x} cy={y} r={Math.min(r, 9)} fill="none" stroke={INK} strokeWidth={0.8} /><line x1={x - 6} y1={y - 6} x2={x + 6} y2={y + 6} stroke={INK} strokeWidth={0.6} /><line x1={x + 6} y1={y - 6} x2={x - 6} y2={y + 6} stroke={INK} strokeWidth={0.6} /></>}{tag && <Tag x={x + r + 8} y={y - r - 4} text={tag} />}</g>;
-}
-
-/* ---------- Tables ---------- */
-
-type Col = { name: string; w: number };
-function Table({ x, y, title, cols, rows }: { x: number; y: number; title: string; cols: Col[]; rows: string[][] }) {
-  const rh = 16, width = cols.reduce((s, c) => s + c.w, 0);
-  let cx = x;
-  const starts = cols.map((c) => { const at = cx; cx += c.w; return at; });
-  return (
-    <g fontFamily="Helvetica, Arial, sans-serif" fontSize={9} fill={INK}>
-      <text x={x} y={y - 8} fontSize={12} fontWeight={700}>{title.toUpperCase()}</text>
-      <rect x={x} y={y} width={width} height={rh} fill={FAINT} />
-      {cols.map((c, i) => <text key={c.name} x={starts[i] + 4} y={y + 11} fontWeight={700}>{c.name}</text>)}
-      {rows.map((r, j) => <g key={j}>{j % 2 ? <rect x={x} y={y + rh * (j + 1)} width={width} height={rh} fill="hsl(0, 0%, 97%)" /> : null}{r.map((cell, i) => <text key={i} x={starts[i] + 4} y={y + rh * (j + 2) - 5}>{clip(cell, cols[i].w)}</text>)}</g>)}
-      <rect x={x} y={y} width={width} height={rh * (rows.length + 1)} fill="none" stroke={INK} strokeWidth={0.6} />
-    </g>
-  );
-}
-const clip = (s: string, w: number) => { const n = Math.floor((w - 8) / 4.9); return s.length > n ? `${s.slice(0, n - 1)}…` : s; };
-/** Rows that fit in one column of a sheet. */
-const ROWS = Math.floor((AREA.y1 - AREA.y0 - 60) / 16) - 1;
-
-/* ---------- Elevations ---------- */
-
-interface Elev { face: Face; n: number; len: number; high: number }
-function ElevationOf({ p, lookup, tags, codes, room, face, n, x, y, k }: Ctx & { room: Room; face: Face; n: number; x: number; y: number; k: number }) {
-  const flat = isFlat(face.wall), s = flat ? (face.side === '-' ? -1 : 1) : face.side === '-' ? 1 : -1;
-  const strips = face.strips.map((q) => ({ ...q, t0: q.h0 > 0 ? Math.min(q.t0, q.h0) : q.t0, t1: q.h1 > 0 ? Math.min(q.t1, q.h1) : q.t1 })).filter((q) => q.t0 > q.b0 + 1 || q.t1 > q.b1 + 1);
-  const cs = strips.flatMap((q) => [q.c0, q.c1]), u0 = Math.min(...cs.map((c) => s * c)), top = Math.max(...strips.flatMap((q) => [q.t0, q.t1]));
-  const U = (c: number) => (s * c - u0) * k, V = (z: number) => (top - z) * k;
-  const into = flat ? { x: 0, y: face.side === '-' ? 1 : -1 } : { x: face.side === '-' ? 1 : -1, y: 0 };
-  const opens = p.openings.filter((o) => o.wall === face.wall.id && o.at < Math.max(...cs) && o.at + o.w > Math.min(...cs));
-  const things = p.things.filter((t) => {
-    if (CEILING(t) || t.category === WALL_AREA) return false;
-    const c = corners(t, lookup), f = frontOf(t.rot), across = (q: [number, number]) => (flat ? q[1] : q[0]) - face.at, along = (q: [number, number]) => (flat ? q[0] : q[1]);
-    return Math.abs(across(c[0])) < 4 && Math.abs(across(c[1])) < 4 && f.x * into.x + f.y * into.y < -0.5 && along(c[0]) > Math.min(...cs) - 1 && along(c[1]) < Math.max(...cs) + 1 && roomOf(p, t, lookup) === room.id;
-  });
-  const len = (Math.max(...cs.map((c) => s * c)) - u0) * k, cover = coverOf(room, { kind: 'wall', room: room.id, face: face.id })?.optionId, code = codeOf(codes, 'W', cover, 'painted');
-  return (
-    <g transform={`translate(${x} ${y})`} fontFamily="Helvetica, Arial, sans-serif">
-      {strips.map((q, i) => <polygon key={i} points={[[U(q.c0), V(q.b0)], [U(q.c1), V(q.b1)], [U(q.c1), V(q.t1)], [U(q.c0), V(q.t0)]].map((v) => v.join(',')).join(' ')} fill="hsl(0, 0%, 100%)" stroke={INK} strokeWidth={1} />)}
-      {opens.map((o) => {
-        const a = U(o.at), b = U(o.at + o.w), t0 = V(openingTop(o, face.wall, p.roof, o.at)), t1 = V(openingTop(o, face.wall, p.roof, o.at + o.w)), bot = V(o.sill), l = Math.min(a, b), r = Math.max(a, b);
-        return <g key={o.id}><polygon points={`${a},${bot} ${b},${bot} ${b},${t1} ${a},${t0}`} fill={o.kind === 'window' || o.kind === 'slider' ? 'hsl(200, 40%, 94%)' : 'hsl(0, 0%, 96%)'} stroke={INK} strokeWidth={0.7} />{tags.get(o.id) && <Tag x={(l + r) / 2} y={bot - 12} text={tags.get(o.id)!} round={false} />}</g>;
-      })}
-      {things.map((t) => {
-        const c = corners(t, lookup), a = U(flat ? c[0][0] : c[0][1]), b = U(flat ? c[1][0] : c[1][1]), z = thingSize(t, lookup(t.optionId)), e = elevOf(p, t, z);
-        return <g key={t.id}><rect x={Math.min(a, b)} y={V(e + z.h)} width={Math.abs(b - a)} height={z.h * k} fill="hsla(200, 30%, 90%, 0.7)" stroke={INK} strokeWidth={0.6} />{tags.get(t.id) && <Tag x={(a + b) / 2} y={V(e + z.h / 2)} text={tags.get(t.id)!} />}</g>;
-      })}
-      <line x1={-6} y1={V(0)} x2={len + 6} y2={V(0)} stroke={INK} strokeWidth={1.4} />
-      <Dim a={0} b={len} at={V(0) + 18} flat from={V(0) + 2} per={k} />
-      <Dim a={V(top)} b={V(0)} at={len + 16} flat={false} from={len + 2} per={k} />
-      <text x={0} y={V(0) + 40} fontSize={11} fontWeight={700} fill={INK}>{`${n}  ${room.name.toUpperCase()}, WALL ${n}`}</text>
-      <text x={0} y={V(0) + 52} fontSize={8.5} fill={INK}>{`${code ? `${code}: ` : ''}${cover ? lookup(cover)?.name ?? '' : 'As it is now, painted'} · ${sqFt(face.area)}`}</text>
-    </g>
-  );
-}
-
-/** A small plan of the room with each wall numbered where it is drawn. */
-function KeyPlan({ room, faces, x, y, size }: { room: Room; faces: Face[]; x: number; y: number; size: number }) {
-  const b = shapeBox(room.shape), k = size / Math.max(b.x1 - b.x0, b.y1 - b.y0);
-  return (
-    <g transform={`translate(${x} ${y}) scale(${k}) translate(${-b.x0} ${-b.y0})`} fontFamily="Helvetica, Arial, sans-serif">
-      <polygon points={room.shape.map((q) => q.join(',')).join(' ')} fill="hsl(0, 0%, 97%)" stroke={INK} strokeWidth={2 / k} />
-      {faces.map((f, i) => {
-        const cs = f.strips.flatMap((q) => [q.c0, q.c1]), mid = (Math.min(...cs) + Math.max(...cs)) / 2, flat = isFlat(f.wall), into = (f.side === '-' ? -1 : 1) * 14 / k;
-        const [cx, cy] = flat ? [mid, f.at + into] : [f.at + into, mid];
-        return <g key={f.id}><circle cx={cx} cy={cy} r={8 / k} fill="hsl(0, 0%, 100%)" stroke={TAG} strokeWidth={1 / k} /><text x={cx} y={cy + 3.5 / k} fontSize={10 / k} textAnchor="middle" fill={TAG}>{i + 1}</text></g>;
-      })}
-      <text x={b.x0} y={b.y0 - 10 / k} fontSize={11 / k} fontWeight={700}>KEY PLAN</text>
-    </g>
-  );
-}
-
-/** Lay out a room's walls in rows, as big as they fit up to 1/4 in. = 1 ft. */
-function elevationSheets(p: Project): Sheet[] {
-  const out: Sheet[] = [];
-  let n = 201;
-  for (const room of p.rooms) {
-    if (!room.shape.length || room.id === OUTSIDE || room.sky) continue;
-    const faces = facesOf(p, room.id).filter((f) => f.area > 144 * 2);
-    if (!faces.length) continue;
-    const els: Elev[] = faces.map((face, i) => { const cs = face.strips.flatMap((q) => [q.c0, q.c1]); return { face, n: i + 1, len: Math.max(...cs) - Math.min(...cs), high: Math.max(...face.strips.flatMap((q) => [q.h0 > 0 ? Math.min(q.t0, q.h0) : q.t0, q.h1 > 0 ? Math.min(q.t1, q.h1) : q.t1])) }; });
-    const left = AREA.x0 + 150, width = AREA.x1 - left, gap = 70;
-    /** The biggest scale where every wall fits, laid in rows. */
-    const fits = (k: number) => { let x = 0, y = 0, row = 0; for (const e of els) { const w = Math.max(e.len * k, 170) + gap; if (x + w > width && x) { y += row + gap + 30; x = 0; row = 0; } x += w; row = Math.max(row, e.high * k); } return y + row + 60 <= AREA.y1 - AREA.y0; };
-    let k = 2;
-    while (k > 0.5 && !fits(k)) k -= 0.1;
-    out.push({
-      id: `A-${n++}`, title: `${room.name} elevations`, scale: k >= 2 ? 0.25 : (k / 2) * 0.25, fit: k < 2,
-      body: (c) => {
-        let x = 0, y = 0, row = 0;
-        const placed = els.map((e) => { const w = Math.max(e.len * k, 170) + gap; if (x + w > width && x) { y += row + gap + 30; x = 0; row = 0; } const at = { e, x: left + x, y: AREA.y0 + 20 + y }; x += w; row = Math.max(row, e.high * k); return at; });
-        return <>{placed.map(({ e, x, y }) => <ElevationOf key={e.face.id} {...c} room={room} face={e.face} n={e.n} x={x} y={y} k={k} />)}<KeyPlan room={room} faces={faces} x={AREA.x0} y={AREA.y0 + 30} size={120} /></>;
-      },
-    });
-  }
-  return out;
-}
-
 /* ---------- Structure ---------- */
 
 const WOOD = 'hsl(36, 46%, 93%)', TIMBER = 'hsl(29, 40%, 84%)', BLOCKS = 'hsl(0, 0%, 84%)', CONCRETE = 'hsl(40, 6%, 92%)';
@@ -295,16 +89,6 @@ function StructPlan({ p, children }: { p: Project; children: ReactNode }) {
 /** Walls in outline only, so what is drawn over them reads. */
 const WallLines = ({ p, faint }: { p: Project; faint?: boolean }) => <>{p.walls.map((w) => { const q = wallBox(w, p.walls); return <rect key={w.id} x={q.x0} y={q.y0} width={q.x1 - q.x0} height={q.y1 - q.y0} fill="none" stroke={faint ? FAINT : THIN} strokeWidth={0.5} />; })}</>;
 
-const wrap = (text: string, n: number) => text.split(' ').reduce<string[]>((lines, word) => { const last = lines[lines.length - 1]; if (last !== undefined && (last + ' ' + word).length <= n) lines[lines.length - 1] = `${last} ${word}`; else lines.push(word); return lines; }, []);
-function Notes({ x, y, title, notes, width = 64 }: { x: number; y: number; title: string; notes: string[]; width?: number }) {
-  let line = 0;
-  return (
-    <g transform={`translate(${x} ${y})`} fontFamily="Helvetica, Arial, sans-serif" fontSize={9} fill={INK}>
-      <text fontSize={11} fontWeight={700}>{title.toUpperCase()}</text>
-      {notes.map((n, i) => { const lines = wrap(n, width), at = line; line += lines.length + 0.5; return <g key={i}>{lines.map((l, j) => <text key={j} x={j ? 14 : 0} y={18 + (at + j) * 12}>{j ? l : `${i + 1}.  ${l}`}</text>)}</g>; })}
-    </g>
-  );
-}
 
 /** Which rooms a wall stands between, along its whole length, to name it by. */
 function wallName(p: Project, w: Wall) {
@@ -433,7 +217,7 @@ function structureSheets(p: Project, lookup: Lookup): Sheet[] {
 
 /* ---------- The set ---------- */
 
-function sheetsFor(p: Project, lookup: Lookup): Sheet[] {
+function sheetsFor(p: Project, lookup: Lookup, tags: Map<string, string>): Sheet[] {
   const things = p.things.filter((t) => t.category !== WALL_AREA && t.category !== RAISED_BAR), floorThings = things.filter((t) => !CEILING(t) && !ELECTRIC.has(shapeOf(t))), fixtures = things.filter((t) => CEILING(t) || ELECTRIC.has(shapeOf(t)));
   const named = (o?: Option) => o?.name ?? 'As it is now';
   const rows = floorThings.map((t) => { const z = thingSize(t, lookup(t.optionId)); return [t.id, categoryDef(t.category).name, nameOf(t, lookup), `${formatIn(z.w)} × ${formatIn(z.d)} × ${formatIn(z.h)}`, p.rooms.find((r) => r.id === roomOf(p, t, lookup))?.name ?? 'Outside']; });
@@ -476,7 +260,7 @@ function sheetsFor(p: Project, lookup: Lookup): Sheet[] {
     ...schedule('Furniture schedule', fit([{ name: 'Tag', w: 32 }, { name: 'Kind', w: 86 }, { name: 'Product', w: 200 }, { name: 'W × D × H', w: 120 }, { name: 'Room', w: 0 }]), rows, tagged),
     ...schedule('Lighting and electrical schedule', fit([{ name: 'Tag', w: 32 }, { name: 'Kind', w: 90 }, { name: 'Product', w: 170 }, { name: 'Size', w: 80 }, { name: 'Height', w: 60 }, { name: 'Room', w: 0 }]), fixRows, tagged),
   ].map((s, i) => ({ ...s, id: `A-${501 + i}`, scale: null }));
-  return [...list, ...elevationSheets(p), ...tables, ...structureSheets(p, lookup)];
+  return [...list, ...roomSheets(p, lookup, tags), ...tables, ...structureSheets(p, lookup)];
 }
 
 /* ---------- Paper ---------- */
@@ -497,7 +281,7 @@ const PAPER_KEY = 'window-dresser:paper';
 const savedPaper = (): PaperId => { try { const v = localStorage.getItem(PAPER_KEY); return PAPERS.some((q) => q.id === v) ? (v as PaperId) : 'tabloid'; } catch { return 'tabloid'; } };
 
 /** The border and title block every sheet shares. */
-function Frame({ sheet, n, of, layout = TABLOID, children }: { sheet: Sheet; n: number; of: number; layout?: Layout; children: ReactNode }) {
+function Frame({ sheet, n, of, layout = TABLOID, aside, children }: { sheet: Sheet; n: number; of: number; layout?: Layout; aside?: ReactNode; children: ReactNode }) {
   const { w, h, m, left, block, t, k } = layout, x = w - m - block, X = x + 16 * t, top = (v: number) => m + v * t, bottom = (v: number) => h - m - v * t;
   // The drawing's own area on a 17 x 11 in. sheet, centred in the one on this paper.
   const dx = (left + 8 + x - 16) / 2 - (k * (AREA.x0 + AREA.x1)) / 2, dy = h / 2 - (k * (AREA.y0 + AREA.y1)) / 2;
@@ -515,10 +299,11 @@ function Frame({ sheet, n, of, layout = TABLOID, children }: { sheet: Sheet; n: 
         <text x={X} y={top(192)} fontSize={9 * t} fill={THIN}>SIZES</text><text x={X} y={top(208)} fontSize={10 * t}>Check every size on site.</text><text x={X} y={top(222)} fontSize={10 * t}>Do not scale the drawing.</text>
         <line x1={x} y1={bottom(150)} x2={w - m} y2={bottom(150)} stroke={INK} strokeWidth={t} />
         <text x={X} y={bottom(120)} fontSize={9 * t} fill={THIN}>SHEET TITLE</text>
-        <text x={X} y={bottom(100)} fontSize={14 * t} fontWeight={700}>{clip(sheet.title.toUpperCase(), block / t + 20)}</text>
+        <text x={X} y={bottom(100)} fontSize={Math.min(14, (block / t - 28) / (sheet.title.length * 0.7)) * t} fontWeight={700}>{sheet.title.toUpperCase()}</text>
         <text x={X} y={bottom(30)} fontSize={44 * t} fontWeight={700}>{sheet.id}</text>
         <text x={w - m - 16 * t} y={bottom(30)} fontSize={11 * t} textAnchor="end">{n} of {of}</text>
       </g>
+      {aside && <g transform={`translate(${X} ${top(252)}) scale(${t})`}>{aside}</g>}
       <g transform={`translate(${dx} ${dy}) scale(${k})`}>{children}</g>
     </svg>
   );
@@ -539,16 +324,21 @@ function LetterPlan({ p }: { p: Project }) {
 }
 
 export default function Docs() {
-  const project = useStore((s) => s.project), shared = useStore((s) => !!s.shared), [at, setAt] = useState(0), [paper, setPaper] = useState(savedPaper), box = useRef<HTMLDivElement>(null);
+  const project = useStore((s) => s.project), shared = useStore((s) => !!s.shared), [at, setAt] = useState(0), [paper, setPaper] = useState(savedPaper), [only, setOnly] = useState<string>(), box = useRef<HTMLDivElement>(null);
   const ctx = useMemo<Ctx>(() => { const lookup = makeLookup(project.catalog); return { p: project, lookup, tags: tagsFor(project), codes: finishCodes(project, lookup) }; }, [project]);
-  const sheets = useMemo(() => sheetsFor(project, ctx.lookup), [project, ctx]);
+  const sheets = useMemo(() => sheetsFor(project, ctx.lookup, ctx.tags), [project, ctx]);
   // What prints on the paper chosen: the floor plan alone on Letter, or every sheet in its frame.
   const pages = useMemo(() => paper === 'letter'
-    ? [{ id: 'Plan', title: 'Floor plan', draw: () => <LetterPlan p={project} /> }]
-    : sheets.map((s, i) => ({ id: s.id, title: s.title, draw: () => <Frame sheet={s} n={i + 1} of={sheets.length} layout={paper === 'archd' ? ARCH_D : TABLOID}>{s.body(ctx)}</Frame> })), [paper, sheets, project, ctx]);
+    ? [{ id: 'Plan', title: 'Floor plan', room: undefined, draw: () => <LetterPlan p={project} /> }]
+    : sheets.map((s, i) => ({ id: s.id, title: s.title, room: s.room, draw: () => <Frame sheet={s} n={i + 1} of={sheets.length} layout={paper === 'archd' ? ARCH_D : TABLOID} aside={s.aside?.(ctx)}>{s.body(ctx)}</Frame> })), [paper, sheets, project, ctx]);
   const page = pages[Math.min(at, pages.length - 1)], sheet = paper === 'letter' ? letterOf(project) : paper === 'archd' ? ARCH_D : TABLOID;
   const pick = (id: PaperId) => { setPaper(id); try { localStorage.setItem(PAPER_KEY, id); } catch { /* private mode */ } };
   const save = () => { const svg = box.current?.querySelector('svg'); if (svg) download(`${page.id} ${page.title}.svg`, `<?xml version="1.0" encoding="UTF-8"?>\n${svg.outerHTML}`, 'image/svg+xml'); };
+  const dxf = (name: string, make: typeof houseDxf) => download(`${name}, in inches.dxf`, make(project, ctx.lookup), 'application/dxf');
+  // One room's sheets on their own, for whoever is working on that room. Back to every sheet once the print window closes.
+  const printRoom = (id: string) => { flushSync(() => setOnly(id)); print(); };
+  useEffect(() => { const done = () => setOnly(undefined); addEventListener('afterprint', done); return () => removeEventListener('afterprint', done); }, []);
+  const room = project.rooms.find((r) => r.id === page.room);
   return (
     <main className="docs">
       {/* The paper the browser's print window starts on. */}
@@ -557,14 +347,17 @@ export default function Docs() {
         <div className="docs-actions">
           <div className="docs-paper" role="group" aria-label="Paper">{PAPERS.map((q) => <IconButton key={q.id} icon={q.icon} label={q.label} size={22} pressed={paper === q.id} onClick={() => pick(q.id)} />)}</div>
           <button className="btn primary" onClick={() => print()}><Icon name="sheet" size={18} /> Print or save as PDF</button>
+          {room && <button className="btn" onClick={() => printRoom(room.id)}><Icon name="rooms" size={18} /> Print {room.name} only</button>}
           <button className="btn" onClick={save}><Icon name="import" size={18} /> This sheet as SVG</button>
+          <button className="btn" title="The house as a 3D model, for 2020 Design, SketchUp, AutoCAD and other design programs. One unit is one inch." onClick={() => dxf('House in 3D', houseDxf)}><Icon name="house" size={18} /> 3D house as DXF</button>
+          <button className="btn" title="The floor plan as lines, to trace walls over in a design program. One unit is one inch." onClick={() => dxf('Floor plan', planDxf)}><Icon name="plans" size={18} /> Floor plan as DXF</button>
           {EDITING && !shared && <button className="btn" onClick={() => useStore.getState().open({ kind: 'measured' })}><Icon name="ruler" size={18} /> Measured</button>}
         </div>
         <ol>{pages.map((s, i) => <li key={s.id}><button aria-current={s === page ? 'page' : undefined} onClick={() => setAt(i)}><strong>{s.id}</strong><span>{s.title}</span></button></li>)}</ol>
       </nav>
       <div className="docs-view" ref={box}>{page.draw()}</div>
       {/* Every sheet, one to a page, for printing. */}
-      <div className="docs-print" aria-hidden="true">{pages.map((s) => <Fragment key={s.id}>{s.draw()}</Fragment>)}</div>
+      <div className="docs-print" aria-hidden="true">{pages.filter((s) => !only || s.room === only).map((s) => <Fragment key={s.id}>{s.draw()}</Fragment>)}</div>
     </main>
   );
 }

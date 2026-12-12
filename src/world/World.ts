@@ -4,7 +4,7 @@ import { adapt } from '../model/exposure';
 import { makeLookup } from '../model/budget';
 import { alongOf, elevOf, frontOf, middle, mountOf, roomOf, shapeOf, thingSize, thingSolid } from '../model/things';
 import { pace, paced, SIZES } from '../model/pace';
-import { EYE, FIELD, SPEEDS, turnBy, upright } from '../model/legs';
+import { EYE, FIELD, upright } from '../model/legs';
 import { walkSolids, walkTo, type Aim, type Measure } from '../model/place';
 import { ceilingAt, faces, floorCells, formatIn, inShape, isFlat, middleOf, roomAt, roofAt, shapeBox, wallBox, wallLine, type Box, type Face, type Solid } from '../model/structure';
 import { NORTH, ROOFS } from '../data/house';
@@ -14,6 +14,8 @@ import type { Lit, V3 } from '../model/bake';
 import type { Lookup, Option, Project, Target, Textures, Thing } from '../model/types';
 import { FramingView } from './framing';
 import { HouseView } from './house';
+import { RoomCameraController } from '../controls/RoomCameraController';
+import type { CameraMode, CameraPose } from '../controls/types';
 import { Inside, rgb, type Lamp } from './inside';
 import { Stored } from './stored';
 import { CLEAR, Lens } from './lens';
@@ -25,9 +27,19 @@ import { Materials, pictured } from './materials';
 import { Files, letIn } from './files';
 import { buildThing, showGrounding, type Well } from './models';
 
+/** On foot at eye height, free in the air, or straight down from above. */
+export type View = 'walk' | 'orbit' | 'over';
+const VIEW: Record<CameraMode, View> = { WALK: 'walk', ORBIT: 'orbit', TOPDOWN: 'over' }, MODE: Record<View, CameraMode> = { walk: 'WALK', orbit: 'ORBIT', over: 'TOPDOWN' };
+/** The house is drawn in inches, and the camera counts in meters. */
+const METER = 39.3701;
+/** As far as the camera goes: the lot, and high enough to see all of it. */
+const LOT = new THREE.Box3(new THREE.Vector3(-600, 0, -700), new THREE.Vector3(1500, 1700, 1100));
+/** Degrees the view from above takes in. */
+const ABOVE = 35;
+
 /** The 3D view: what is drawn, where you are, and what you are pointing at. It knows nothing about tools or menus. */
 
-export interface Pose { x: number; y: number; yaw: number; pitch: number; /** Eye height, in inches. Unset is the usual height. */ z?: number }
+export interface Pose { x: number; y: number; yaw: number; pitch: number; /** How high you are, in inches, when you aren't on foot. */ z?: number }
 /** What is under a point on the screen. */
 export interface Hit { target?: Target; aim: Aim }
 
@@ -42,6 +54,12 @@ export interface WorldEvents {
   turned: (deg: number) => void;
   /** Whether every lamp in the house is on. */
   lit?: (all: boolean) => void;
+  /** You went up over the house, onto your feet or off them. */
+  went?: (view: View) => void;
+  /** How fast you fly changed, in meters a second. */
+  sped?: (speed: number) => void;
+  /** What is picked, to frame. */
+  picked?: () => Target | null;
   /** Until the first picture is up, what has been done and what is being done, one step a line. */
   loading?: (steps: Step[]) => void;
 }
@@ -71,8 +89,6 @@ function bulbsOf(node: THREE.Group): THREE.MeshStandardMaterial[] {
   return [...own.values()];
 }
 
-/** How far the walk through zooms out and in, as times the field of view set in Options. */
-const ZOOM = { least: 0.7, most: 4 };
 /** About how much light each kind of lamp gives, in lumens. */
 const LUMENS: Record<string, number> = { ceilingLight: 1700, ceilingFan: 1700, sconce: 900, heatLamp: 600, floorLamp: 1100, tableLamp: 800, pictureLight: 300, uplight: 350, closet: 450 };
 function lampOf(node: THREE.Group, shape: string, count: number) {
@@ -123,8 +139,16 @@ export class World {
   private solids: Solid[] = [];
 
   walk: Pose = { x: 150, y: 290, yaw: 0.9, pitch: -0.06 };
+  /** Gets the camera around the whole house. Without it, one room is looked into from outside. */
+  readonly controls?: RoomCameraController;
+  private readonly wasAt = new THREE.Vector3();
+  private readonly wasTurned = new THREE.Quaternion();
+  private wasFov = 0;
+  /** What else needs the mouse, so the camera stays put. */
+  private busy = new Set<string>();
+  /** Up over the ceilings, so they are off. */
+  private high = false;
   private over = { x: 330, y: 190, dist: 900, yaw: 0, pitch: 1.12 };
-  view: 'walk' | 'over' = 'walk';
   /** One room on its own, looked down into from outside it, or null for the whole house. */
   iso: string | null = null;
   private isoKey = '';
@@ -137,23 +161,10 @@ export class World {
   private backdrop = new THREE.Color();
   /** How far into a move between two views. */
   private fly?: { from: THREE.Vector3; quat: THREE.Quaternion; fov: number; t: number; secs: number };
-  private turnTo?: number;
   private roomId = '';
 
-  private keys = new Set<string>();
-  /** Which way someone is pushing: right and forward, from -1 to 1. */
-  stick = { x: 0, y: 0 };
-  private glide = { x: 0, y: 0 };
-  /** How fast you are flying, in inches a second. */
-  private vel = { x: 0, y: 0, z: 0 };
-  /** Which of the camera's speeds. */
-  speed = 1;
   private eye = EYE.start;
   private field = FIELD.start;
-  /** How far zoomed in the walk through is: 1 is the field of view set in Options. */
-  private zoomed = 1;
-  /** Time that hasn't been walked yet. */
-  private aimed = false;
 
   private frame = 0;
   private last = 0;
@@ -181,7 +192,7 @@ export class World {
   /** How many materials there were at the last look, or -1 if one of them got a picture since. */
   private made = -1;
 
-  constructor(private host: HTMLElement, private on: WorldEvents, pose?: Pose) {
+  constructor(private host: HTMLElement, private on: WorldEvents, pose?: Pose, roam = true) {
     const phone = matchMedia('(pointer: coarse)').matches;
     this.renderer = new THREE.WebGLRenderer({ antialias: false, depth: false, powerPreference: 'high-performance' });
     // Looking for mistakes in the materials holds up the first picture.
@@ -230,6 +241,14 @@ export class World {
     this.scene.add(this.lines);
     this.camera.rotation.order = 'YXZ';
     if (pose && [pose.x, pose.y, pose.yaw, pose.pitch].every(Number.isFinite)) this.walk = { ...pose };
+    if (roam) {
+      this.controls = new RoomCameraController({
+        camera: this.camera, domElement: this.canvas, raycastTargets: [this.house.group, this.thingGroup, this.framing.group], roomBounds: LOT, unitsPerMeter: METER, eyeHeight: this.eye / METER,
+        transitionSeconds: this.still ? 0 : 0.35, northYaw: (-NORTH * Math.PI) / 180, topDownFov: ABOVE, topDownHeight: (over, yaw) => this.heightOver(over, yaw), frameTarget: () => this.toFrame(), clearSpot: (spot) => this.clear(spot),
+        onModeChange: (mode) => { this.on.went?.(VIEW[mode]); this.redraw(); }, onSpeedChange: (speed) => this.on.sped?.(speed),
+      });
+      this.controls.restoreState({ ...this.looking(this.walk), mode: 'WALK' });
+    }
     new ResizeObserver(() => this.resize()).observe(host);
     this.resize();
     this.last = performance.now();
@@ -240,6 +259,7 @@ export class World {
 
   dispose() {
     this.stopped = true;
+    this.controls?.dispose();
     removeEventListener('online', this.online);
     this.files.dispose();
     cancelAnimationFrame(this.frame);
@@ -253,7 +273,7 @@ export class World {
   /* ---------- Light ---------- */
 
   /** How high your eyes are, and how much they take in. */
-  setBody(eye: number, field: number) { this.eye = eye; this.field = field; this.changed(); }
+  setBody(eye: number, field: number) { this.eye = eye; this.field = field; this.controls?.setEyeHeight(eye / METER); this.controls?.setFov(upright(field, this.camera.aspect)); this.redraw(); }
 
   /** Draw with fewer pixels for a slower computer, from a half to all of them. */
   setDetail(k: number) {
@@ -380,7 +400,7 @@ export class World {
   }
 
   /** The lamps that matter most from here get their own light and shadows. */
-  private nearby() { if (this.inside.choose(this.view === 'walk' ? this.walk : this.over)) this.renderer.shadowMap.needsUpdate = true; }
+  private nearby() { if (this.inside.choose(this.spot())) this.renderer.shadowMap.needsUpdate = true; }
 
   /** The room whose lamps a switch works. */
   private wired(id: string) { const b = this.things.get(id), p = this.project; return p && b && (shapeOf(b.thing) === 'switch' || /switch/i.test(b.thing.name ?? '')) ? roomOf(p, b.thing, this.lookup) : undefined; }
@@ -407,7 +427,7 @@ export class World {
 
   /** A camera takes most of the color out of the light, so white walls look white under a lamp and by a window. */
   private balance(dt: number) {
-    const p = this.walk, [r, g, b] = this.lit.shade ? (this.view === 'walk' || this.dark ? this.inside.at(p.x, p.y) : this.inside.day.out) : [1, 1, 1], k = 1 - Math.exp(-dt * 3), w = room.uWhite.value;
+    const p = this.spot(), [r, g, b] = this.lit.shade ? (!this.high || this.dark ? this.inside.at(p.x, p.y) : this.inside.day.out) : [1, 1, 1], k = 1 - Math.exp(-dt * 3), w = room.uWhite.value;
     const to = new THREE.Vector3((g / Math.max(1e-6, r)) ** 0.8, 1, (g / Math.max(1e-6, b)) ** 0.8);
     to.clampScalar(0.45, 2.4); to.multiplyScalar(1 / (to.x * 0.2126 + to.y * 0.7152 + to.z * 0.0722));
     if (w.distanceTo(to) > 0.01) { w.lerp(to, this.still ? 1 : k); this.dim = true; }
@@ -649,34 +669,73 @@ export class World {
 
   /* ---------- Moving around ---------- */
 
-  press(code: string, down: boolean) {
-    if (down) this.keys.add(code); else this.keys.delete(code);
+  /** How you are getting around. */
+  get view(): View { return this.controls ? VIEW[this.controls.getMode()] : 'over'; }
+
+  /** Keep the camera still while something else needs the mouse or the keys: a thing being dragged, or a dialog. */
+  hold(why: 'drag' | 'dialog', on: boolean) { if (on) this.busy.add(why); else this.busy.delete(why); this.controls?.setEnabled(!this.busy.size); }
+
+  /** Where you are on the plan: what you are looking at from over the house, and otherwise where you stand. */
+  private here = { x: 0, y: 0 };
+  private spot() {
+    const at = !this.controls ? undefined : this.high ? this.controls.targetPivot : this.camera.position;
+    this.here.x = at ? at.x : this.over.x; this.here.y = at ? at.z : this.over.y;
+    return this.here;
+  }
+
+  /** A place on the plan and the way you face there, as a point to be at and one to look at. */
+  private looking(w: Pose): { position: [number, number, number]; target: [number, number, number] } {
+    const z = w.z ?? this.eye, c = Math.cos(w.pitch) * 2 * METER;
+    return { position: [w.x, z, w.y], target: [w.x + Math.sin(w.yaw) * c, z + Math.sin(w.pitch) * 2 * METER, w.y - Math.cos(w.yaw) * c] };
+  }
+
+  /** Go and look from a place, at once when `cut`, or before there has been a picture to go from. */
+  private go(w: Pose, cut = false) {
+    const { position, target } = this.looking(w);
+    this.controls?.moveTo(new THREE.Vector3(...position), new THREE.Vector3(...target), cut || !this.drawn || this.still ? 0 : 0.6);
     this.redraw();
   }
-  letGo() { this.keys.clear(); this.stick = { x: 0, y: 0 }; }
 
-  /** Turn your head by a drag on the screen. */
-  look(dx: number, dy: number, speed = 1) {
-    const k = ((this.camera.fov * Math.PI) / 180 / this.canvas.clientHeight) * 1.5 * speed;
-    this.walk.yaw += dx * k;
-    this.walk.pitch = clamp(this.walk.pitch - dy * k, -1.55, 1.55);
-    this.changed();
+  /** High enough over a spot to see the whole house from there. */
+  private heightOver(over: THREE.Vector3, yaw: number) {
+    const b = shapeBox(this.project?.rooms.flatMap((r) => r.shape) ?? []), t = Math.tan((ABOVE * Math.PI) / 360), c = Math.cos(yaw), s = Math.sin(yaw);
+    if (!Number.isFinite(b.x0)) return 12 * METER;
+    let most = 0;
+    for (const x of [b.x0 - over.x, b.x1 - over.x]) for (const z of [b.y0 - over.z, b.y1 - over.z]) most = Math.max(most, Math.abs(x * s + z * c) / t, Math.abs(x * c - z * s) / t / this.camera.aspect);
+    return most * 1.05;
   }
 
-  /** Turn your head with the mouse alone, by the counts it sends. */
-  aim(dx: number, dy: number, sensitivity: number) {
-    this.walk.yaw += turnBy(dx, sensitivity);
-    this.walk.pitch = clamp(this.walk.pitch - turnBy(dy, sensitivity), -1.55, 1.55);
-    this.aimed = true;
-    this.changed();
+  /** What F frames: what is picked, or the room you are in. On foot that is the best place to see it from, and in the air it is from up over it. */
+  private toFrame(): THREE.Object3D | THREE.Box3 | CameraPose | null {
+    const p = this.project, t = this.on.picked?.();
+    if (!p || !this.controls) return null;
+    if (t) {
+      const nodes = t.kind === 'thing' ? [this.things.get(t.id)?.node] : t.kind === 'opening' ? this.house.opening(t.id) : [this.house.mesh(t)], box = new THREE.Box3();
+      for (const n of nodes) if (n) { n.updateWorldMatrix(true, true); box.expandByObject(n); }
+      if (!box.isEmpty()) return box;
+    }
+    const at = this.spot(), r = roomAt(p.rooms, at.x, at.y), b = shapeBox(r?.shape ?? p.rooms.flatMap((q) => q.shape));
+    if (this.view === 'walk' && r) { const { position, target } = this.looking(this.lookout(p, r)); return { position: new THREE.Vector3(...position), target: new THREE.Vector3(...target) }; }
+    const box = new THREE.Box3(new THREE.Vector3(b.x0, 0, b.y0), new THREE.Vector3(b.x1, 60, b.y1));
+    if (this.view !== 'orbit') return box;
+    const s = box.getBoundingSphere(new THREE.Sphere()), yaw = this.controls.getYaw(), pitch = Math.min(this.controls.getPitch(), -0.95), c = Math.cos(pitch);
+    const d = (s.radius / Math.sin((this.camera.fov * Math.PI) / 360)) * Math.max(1, 1 / this.camera.aspect) * 1.1;
+    return { target: s.center, position: new THREE.Vector3(s.center.x + Math.sin(yaw) * c * d, s.center.y - Math.sin(pitch) * d, s.center.z + Math.cos(yaw) * c * d) };
+  }
+
+  /** Off the top of anything you would be standing in. */
+  private clear(spot: THREE.Vector3) {
+    const p = this.project, r = p && roomAt(p.rooms, spot.x, spot.z);
+    if (p && r?.shape.length) [spot.x, spot.z] = walkTo(this.solids, middleOf(p, r), [spot.x, spot.z]);
   }
 
   /** True for a door or window that moves. */
   opens(id: string) { return this.house.hinged(id); }
   /** The door, window or light switch you are pointing at, if you can reach it. */
   door(hit: Hit | null): string | undefined {
-    if (this.view !== 'walk') return undefined;
-    const t = hit?.target, near = (x: number, y: number) => Math.hypot(x - this.walk.x, y - this.walk.y) < 84;
+    if (this.view === 'over') return undefined;
+    // On foot it has to be in reach. In the air, whatever you point at will do.
+    const t = hit?.target, near = (x: number, y: number) => this.view === 'orbit' || Math.hypot(x - this.walk.x, y - this.walk.y) < 84;
     if (t?.kind === 'opening' && this.house.hinged(t.id) && near(hit!.aim.x, hit!.aim.y)) return t.id;
     if (t?.kind === 'thing' && near(hit!.aim.x, hit!.aim.y) && this.works(t.id)) return t.id;
     // The panes of an open window are out of the way, so pointing through it counts.
@@ -700,21 +759,13 @@ export class World {
   /** The spot on the floor at a point on the screen, through everything. */
   floorAt(x: number, y: number) { const g = this.ground(x, y); return g && { x: g.x, y: g.z }; }
 
-  /** Slide the house along under your finger, from above. */
+  /** Slide the room along under your finger. */
   pan(x0: number, y0: number, x1: number, y1: number) {
     const a = this.ground(x0, y0), b = this.ground(x1, y1);
     if (!a || !b) return;
     const q = this.iso ? this.isoBox : { x0: -100, x1: 1040, y0: -100, y1: 500 };
     this.over.x = clamp(this.over.x + a.x - b.x, q.x0, q.x1);
     this.over.y = clamp(this.over.y + a.z - b.z, q.y0, q.y1);
-    this.changed();
-  }
-
-  /** Zoom the walk through in, above 1, or out, below it, without moving. */
-  zoomWalk(by: number) {
-    const next = clamp(this.zoomed * by, ZOOM.least, ZOOM.most);
-    if (next === this.zoomed) return;
-    this.zoomed = Math.abs(next - 1) < 0.03 ? 1 : next;
     this.changed();
   }
 
@@ -727,40 +778,25 @@ export class World {
   }
 
   orbit(yaw: number, pitch: number) {
-    this.turnTo = undefined;
     this.over.yaw += yaw;
     this.over.pitch = clamp(this.over.pitch + pitch, this.iso ? 0.42 : 0.5, 1.5);
-    this.on.turned((-this.over.yaw * 180) / Math.PI);
     this.changed();
   }
 
-  /** Turn the plan so it sits this many degrees clockwise on the screen. */
+  /** Turn the plan so it sits this many degrees clockwise on the screen from above. */
   turn(deg: number) {
-    const to = near(this.over.yaw, (-deg * Math.PI) / 180);
-    if (this.still || this.view !== 'over' || !this.drawn) { this.over.yaw = to; this.on.turned(deg); this.changed(); } else this.turnTo = to;
-    this.redraw();
+    const c = this.controls;
+    if (!c) return;
+    c.topDownYaw = (deg * Math.PI) / 180;
+    if (this.view === 'over') c.setYaw(c.topDownYaw, this.still || !this.drawn ? 0 : 0.25);
+    this.on.turned(deg); this.redraw();
   }
 
-  /** Where the view from above started. Until you move it, you are still in the room you left. */
-  private above: [number, number] = [0, 0];
-
-  setView(v: 'walk' | 'over') {
-    if (v === this.view) return;
-    this.start(0.7);
-    if (v === 'over') {
-      // The whole house if there is room for it, or just around where you were standing.
-      const b = shapeBox(this.project?.rooms.flatMap((r) => r.shape) ?? []), wide = this.camera.aspect > 1.1 && Number.isFinite(b.x0);
-      if (wide) Object.assign(this.over, { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2, dist: Math.min(1400, Math.max(((b.x1 - b.x0) * 1.5) / this.camera.aspect, (b.y1 - b.y0) * 2.05)) });
-      else Object.assign(this.over, { x: this.walk.x, y: this.walk.y, dist: 620 });
-      this.above = [this.over.x, this.over.y];
-    } else if (this.project) {
-      // Land wherever you were looking, if it is somewhere you can stand.
-      const r = roomAt(this.project.rooms, this.over.x, this.over.y), far = Math.hypot(this.over.x - this.above[0], this.over.y - this.above[1]);
-      if (r && far > 40) { const [x, y] = walkTo(this.solids, middleOf(this.project, r), [this.over.x, this.over.y]); Object.assign(this.walk, { x, y }); }
-    }
-    this.view = v;
-    this.letGo(); this.stand();
-    this.changed();
+  setView(v: View) {
+    if (v === this.view || !this.controls) return;
+    this.controls.setMode(MODE[v]);
+    if (!this.drawn) this.controls.finish();
+    this.redraw();
   }
 
   private start(secs: number) {
@@ -778,18 +814,18 @@ export class World {
     else if (t.kind === 'wall') { const f = faces(p).find((q) => q.id === t.face && q.room === t.room); if (f) { const s = f.strips.reduce((m, q) => (q.c1 - q.c0 > m.c1 - m.c0 ? q : m)), c = (s.c0 + s.c1) / 2; at = isFlat(f.wall) ? [c, f.at, 50] : [f.at, c, 50]; } room = t.room; }
     else { const r = p.rooms.find((q) => q.id === t.room); if (r?.shape.length) at = [...middleOf(p, r), t.kind === 'floor' ? 0 : 96]; room = t.room; }
     if (!at) return;
-    if (this.view === 'over') { this.start(0.4); this.over.x = at[0]; this.over.y = at[1]; this.changed(); return; }
-    if (room && roomAt(p.rooms, this.walk.x, this.walk.y)?.id !== room) { const r = p.rooms.find((q) => q.id === room); if (r?.shape.length) { this.start(0.6); Object.assign(this.walk, this.lookout(p, r)); } }
-    const dx = at[0] - this.walk.x, dy = at[1] - this.walk.y, d = Math.max(1, Math.hypot(dx, dy));
-    this.start(0.4);
-    this.walk.yaw = near(this.walk.yaw, Math.atan2(dx, -dy));
-    this.walk.pitch = clamp(Math.atan2(at[2] - this.eye, d), -1, 0.8);
-    this.changed();
+    const c = this.controls;
+    if (!c) return;
+    if (this.view === 'over') { c.setOrbitPivot(new THREE.Vector3(at[0], 0, at[1]), !this.still); return; }
+    let from: Pose = this.walk;
+    if (room && roomAt(p.rooms, this.walk.x, this.walk.y)?.id !== room) { const r = p.rooms.find((q) => q.id === room); if (r?.shape.length) from = this.lookout(p, r); }
+    c.moveTo(new THREE.Vector3(from.x, from.z ?? this.eye, from.y), new THREE.Vector3(at[0], at[2], at[1]), this.still ? 0 : 0.4);
+    this.redraw();
   }
 
   /** The way that is forward on the plan, to the nearest quarter turn. */
   ahead(): { x: number; y: number } {
-    const yaw = Math.round((this.view === 'walk' ? this.walk.yaw : this.over.yaw) / (Math.PI / 2)) * (Math.PI / 2);
+    const yaw = Math.round((this.controls ? -this.controls.getYaw() : this.over.yaw) / (Math.PI / 2)) * (Math.PI / 2);
     return { x: Math.round(Math.sin(yaw)), y: -Math.round(Math.cos(yaw)) };
   }
 
@@ -802,7 +838,7 @@ export class World {
     this.framing.group.visible = on;
     this.house.dress(!on);
     this.thingGroup.visible = !on;
-    this.house.lid.visible = !on && !(this.camera.position.y > 96 && this.view === 'over');
+    this.house.lid.visible = !on && !this.high;
     this.light();
     this.redraw();
   }
@@ -828,9 +864,7 @@ export class World {
     this.fit = this.fitting();
     this.isoBox = { x0: b.x0, x1: b.x1, y0: b.y0, y1: b.y1 };
     this.start(0.55);
-    if (this.view !== 'over') { this.view = 'over'; this.letGo(); this.stand(); }
     Object.assign(this.over, { x: cx, y: cy, dist: this.fit, pitch: clamp(this.over.pitch, 0.75, 1.1), ...(yaw === undefined ? {} : { yaw }) });
-    this.above = [cx, cy];
     this.iso = r.id; this.isoKey = '';
     // A plain backdrop instead of the sky, so the room is all there is to look at.
     this.sky.mesh.visible = false;
@@ -884,16 +918,10 @@ export class World {
     const p = this.project, r = p?.rooms.find((q) => q.id === roomId);
     if (!p || !r) return;
     const [mx, my] = r.shape.length ? middleOf(p, r) : [290, 560];
-    if (cut) this.fly = undefined; else this.start(0.6);
     this.house.shut();
-    this.over.x = mx; this.over.y = my;
-    if (!r.shape.length) this.walk = { x: mx, y: my, yaw: 0, pitch: 0.02 };
-    else this.walk = this.lookout(p, r);
-    this.stand();
-    this.changed();
+    if (this.view === 'over') { this.controls?.moveTo(new THREE.Vector3(mx, this.camera.position.y, my), new THREE.Vector3(mx, 0, my), cut || !this.drawn || this.still ? 0 : 0.6); this.redraw(); return; }
+    this.go(r.shape.length ? this.lookout(p, r) : { x: mx, y: my, yaw: 0, pitch: 0.02 }, cut);
   }
-
-  private stand() { this.vel = { x: 0, y: 0, z: 0 }; delete this.walk.z; }
 
   /** Where to stand so the most of what is in a room is in front of you. */
   private lookout(p: Project, r: Project['rooms'][number]): Pose {
@@ -930,75 +958,46 @@ export class World {
   private settle?: ReturnType<typeof setTimeout>;
   private changed() {
     this.redraw();
-    const at = this.view === 'walk' || Math.hypot(this.over.x - this.above[0], this.over.y - this.above[1]) < 40 ? this.walk : this.over, id = this.iso ?? (this.project && (roomAt(this.project.rooms, at.x, at.y)?.id ?? 'outside'));
+    const at = this.spot(), id = this.iso ?? (this.project && (roomAt(this.project.rooms, at.x, at.y)?.id ?? 'outside'));
     if (id && id !== this.roomId) { this.roomId = id; this.on.room(id); }
     clearTimeout(this.settle);
     this.settle = setTimeout(() => this.on.moved({ ...this.walk }), 400);
   }
 
-  /** Walking through walls, the way a building camera does, always at eye height: forward is the way you face, level, however far up or down you look. */
-  private flyFree(dt: number, right: number, ahead: number, fast: boolean): boolean {
-    const w = this.walk, v = this.vel, sy = Math.sin(w.yaw), cy = Math.cos(w.yaw);
-    let x = sy * ahead + cy * right, y = -cy * ahead + sy * right;
-    const len = Math.hypot(x, y), top = SPEEDS[this.speed] * (fast ? 2.5 : 1);
-    if (len > 1) { x /= len; y /= len; }
-    const k = 1 - Math.exp(-dt * (len ? 9 : 12));
-    v.x += (x * top - v.x) * k; v.y += (y * top - v.y) * k; v.z = 0;
-    if (!len && Math.hypot(v.x, v.y) < 1) { v.x = v.y = 0; return false; }
-    w.x = clamp(w.x + v.x * dt, -600, 1500); w.y = clamp(w.y + v.y * dt, -700, 1100);
-    delete w.z;
+  /** Move the camera, and say whether it went anywhere. */
+  private step(dt: number): boolean {
+    const c = this.controls, { position, quaternion } = this.camera;
+    if (!c) return false;
+    c.update(dt);
+    if (position.equals(this.wasAt) && quaternion.equals(this.wasTurned) && this.camera.fov === this.wasFov) return false;
+    this.wasAt.copy(position); this.wasTurned.copy(quaternion); this.wasFov = this.camera.fov;
+    // From above, where you stood is kept for coming back, and the plan stays turned the way you leave it.
+    if (this.view === 'over') { if (c.getState() !== 'TRANSITION') { c.topDownYaw = c.getYaw(); this.on.turned((c.getYaw() * 180) / Math.PI); } } else {
+      this.walk = { x: position.x, y: position.z, yaw: -c.getYaw(), pitch: c.getPitch() };
+      if (this.view === 'orbit') this.walk.z = position.y;
+    }
     return true;
   }
 
-  private step(dt: number): boolean {
-    const k = this.keys, one = (a: string, b: string) => (k.has(a) || k.has(b) ? 1 : 0), foot = this.view === 'walk';
-    const right = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0), ahead = one('KeyW', 'ArrowUp') - one('KeyS', 'ArrowDown');
-    const px = foot ? 0 : clamp(right + this.stick.x, -1, 1), py = foot ? 0 : clamp(ahead + this.stick.y, -1, 1), shift = one('ShiftLeft', 'ShiftRight') > 0;
-    // Shift is faster. A controller's triggers zoom in and out.
-    const zoom = one('PadUp', 'PadUp') - one('PadDown', 'PadDown');
-    if (foot && zoom) this.zoomWalk(Math.exp(zoom * dt * 1.2));
-    const spin = (k.has('ArrowRight') ? 1 : 0) - (k.has('ArrowLeft') ? 1 : 0), tilt = (k.has('PageUp') ? 1 : 0) - (k.has('PageDown') ? 1 : 0), run = Math.hypot(this.stick.x, this.stick.y) > 0.96 ? 2 : 1;
-    let moved = foot && this.flyFree(dt, clamp(right + this.stick.x, -1, 1), clamp(ahead + this.stick.y, -1, 1), shift || run > 1);
-    if (tilt) { if (foot) this.walk.pitch = clamp(this.walk.pitch + tilt * dt * 1.4, -1.55, 1.55); else this.orbit(0, -tilt * dt); moved = true; }
-    if (this.turnTo !== undefined) {
-      this.over.yaw += (this.turnTo - this.over.yaw) * (1 - Math.exp(-dt * 12));
-      if (Math.abs(this.turnTo - this.over.yaw) < 0.002) { this.over.yaw = this.turnTo; this.turnTo = undefined; }
-      this.on.turned((-this.over.yaw * 180) / Math.PI);
-      moved = true;
-    }
-    if (spin) { if (this.view === 'walk') this.walk.yaw += spin * dt * 1.9; else this.orbit(spin * dt * 1.6, 0); moved = true; }
-    const len = Math.max(1, Math.hypot(px, py)), soft = 1 - Math.exp(-dt * 13), v = this.glide;
-    v.x += (px / len - v.x) * soft; v.y += (py / len - v.y) * soft;
-    if (!px && !py && Math.hypot(v.x, v.y) < 0.02) v.x = v.y = 0;
-    if (v.x || v.y) {
-      const speed = this.over.dist * 0.75 * run * dt, yaw = this.over.yaw, sx = Math.sin(yaw), cx = Math.cos(yaw);
-      const dx = (sx * v.y + cx * v.x) * speed, dy = (-cx * v.y + sx * v.x) * speed;
-      this.over.x = clamp(this.over.x + dx, -100, 1040); this.over.y = clamp(this.over.y + dy, -100, 500);
-      moved = true;
-    }
-    return moved;
-  }
-
-  private place(dt: number) {
-    const { camera } = this, w = this.walk, o = this.over;
-    const field = upright(this.field, camera.aspect), fov = this.view === 'walk' ? (Math.atan(Math.tan((field * Math.PI) / 360) / this.zoomed) * 360) / Math.PI : 42;
-    const want = new THREE.Vector3(), quat = new THREE.Quaternion();
-    if (this.view === 'walk') { want.set(w.x, this.eye, w.y); quat.setFromEuler(new THREE.Euler(w.pitch, -w.yaw, 0, 'YXZ')); }
-    else {
-      const flat = Math.cos(o.pitch) * o.dist;
-      want.set(o.x - Math.sin(o.yaw) * flat, Math.sin(o.pitch) * o.dist, o.y + Math.cos(o.yaw) * flat);
-      quat.setFromEuler(new THREE.Euler(-o.pitch, -o.yaw, 0, 'YXZ'));
-    }
-    let f = fov;
+  /** Looking into one room from outside it. */
+  private placeOver(dt: number) {
+    const { camera } = this, o = this.over, flat = Math.cos(o.pitch) * o.dist, want = new THREE.Vector3(o.x - Math.sin(o.yaw) * flat, Math.sin(o.pitch) * o.dist, o.y + Math.cos(o.yaw) * flat), quat = new THREE.Quaternion().setFromEuler(new THREE.Euler(-o.pitch, -o.yaw, 0, 'YXZ'));
+    let f = 42;
     if (this.fly) {
       this.fly.t = Math.min(1, this.fly.t + dt / this.fly.secs);
       const t = ease(this.fly.t);
-      want.lerpVectors(this.fly.from, want, t); quat.slerpQuaternions(this.fly.quat, quat, t); f = this.fly.fov + (fov - this.fly.fov) * t;
+      want.lerpVectors(this.fly.from, want, t); quat.slerpQuaternions(this.fly.quat, quat, t); f = this.fly.fov + (f - this.fly.fov) * t;
       if (this.fly.t >= 1) this.fly = undefined;
     }
     camera.position.copy(want); camera.quaternion.copy(quat);
     if (camera.fov !== f) { camera.fov = f; camera.updateProjectionMatrix(); }
-    const above = (camera.position.y > 96 && (this.view === 'over' || !!this.fly)) || !!this.iso;
+  }
+
+  private place(dt: number) {
+    const { camera } = this;
+    if (!this.controls) this.placeOver(dt);
+    // Over the ceilings they come off, with the roof, to see in.
+    const above = this.high = !!this.iso || this.view === 'over' || camera.position.y > ((this.project && ceilingAt(this.project, camera.position.x, camera.position.z)) ?? 96);
     if (this.iso && this.project) {
       const hidden = this.house.isolate(this.iso, { x: camera.position.x, z: camera.position.z }, this.project.openings, { x: (this.isoBox.x0 + this.isoBox.x1) / 2, z: (this.isoBox.y0 + this.isoBox.y1) / 2 }), key = hidden.map((f) => f.room + f.id).join();
       if (key !== this.isoKey) { this.isoKey = key; this.showThings(hidden); this.cast(); }
@@ -1022,7 +1021,7 @@ export class World {
     if (this.lampsDue && now > this.lampsDue) { this.lampsDue = 0; this.inside.cast(); this.renderer.shadowMap.needsUpdate = true; this.dim = true; }
     this.ajar = doors;
     // A little of the light is worked out between pictures.
-    this.inside.here = this.walk;
+    this.inside.here = this.spot();
     const working = this.inside.busy;
     if (this.inside.work(moved || flying || doors ? 5 : 12)) this.dim = true;
     this.store(now);
@@ -1049,8 +1048,7 @@ export class World {
     this.dirty = this.dim = false;
     this.place(dt);
     this.nearby();
-    if (moved || flying || doors || this.aimed) this.on.view();
-    this.aimed = false;
+    if (moved || flying || doors) this.on.view();
     this.balance(this.drawn ? dt : 99);
     const held = this.drawn && !this.still ? this.spreadShadows() : [];
     this.lens.draw(this.scene, this.camera);
@@ -1137,6 +1135,7 @@ export class World {
     this.camera.aspect = (w + r) / (h + k);
     if (k || r) this.camera.setViewOffset(w + r, h + k, r, k, w, h); else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
+    this.controls?.setFov(upright(this.field, this.camera.aspect));
   }
 
   /** A small picture of what is on the screen. */

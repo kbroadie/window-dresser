@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { defaultProject, withRemodel } from '../data/defaultProject';
 import { partOf } from '../modes/build/hands';
 import { makeLookup } from './budget';
+import { WALL_AREA } from './categories';
 import { sizesOf } from './place';
 import { fill, gripsOf, isReal, STOCK, stretch, toStock } from './stock';
 import type { Thing } from './types';
@@ -84,8 +85,11 @@ describe('real sizes', () => {
   });
 
   it('tells a counter from the cabinet under it, for a right click', () => {
+    // The remodel has no kitchen cabinets, so one the house had comes back for this.
     const p = withRemodel(defaultProject()), lookup = makeLookup(p.catalog), at = { kind: 'thing' as const, id: 'base-1' };
-    expect([partOf(p, at, 35.5, lookup), partOf(p, at, 20, lookup), partOf(p, { kind: 'floor', room: 'kitchen' }, 0, lookup), partOf(p, { kind: 'thing', id: 'counter-over-wall' }, 30, lookup), partOf(p, { kind: 'thing', id: 'kitchen-splash-1' }, 40, lookup)])
+    const bar = p.things.find((t) => t.id === 'counter-over-wall')!;
+    p.things.push(defaultProject().things.find((t) => t.id === 'base-1')!, { ...bar, id: 'tile', category: WALL_AREA, elev: 36 });
+    expect([partOf(p, at, 35.5, lookup), partOf(p, at, 20, lookup), partOf(p, { kind: 'floor', room: 'kitchen' }, 0, lookup), partOf(p, { kind: 'thing', id: 'counter-over-wall' }, 30, lookup), partOf(p, { kind: 'thing', id: 'tile' }, 40, lookup)])
       .toEqual(['top', 'wall', 'floor', 'top', 'wall']);
   });
 });

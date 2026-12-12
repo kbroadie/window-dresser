@@ -8,7 +8,7 @@ import { today } from '../io/schema';
 import { PieceThumb } from '../components/PieceThumb';
 import { OptionThumb } from '../components/OptionThumb';
 import { forget } from '../model/apply';
-import { EYE, FIELD, SENSITIVITY } from '../model/legs';
+import { EYE, FIELD, FLY, sayPace } from '../model/legs';
 import { moonAt, phaseName, phasePath } from '../model/moon';
 import { daylight, moment, readClock, sayTime, writeClock } from '../model/sun';
 import type { Option, Project } from '../model/types';
@@ -21,7 +21,7 @@ import { plainView, useStore, type Mode, type OptionsTab } from '../store';
 const MODES = ([
   { mode: 'rooms', icon: 'rooms', label: 'Rooms' }, { mode: 'build', icon: 'hammer', label: 'Build' }, { mode: 'showroom', icon: 'eye', label: EDITING ? 'Show' : 'Walk through' }, { mode: 'buy', icon: 'receipt', label: 'Buy' }, { mode: 'docs', icon: 'plans', label: 'Drawings' },
 ] satisfies { mode: Mode; icon: IconName; label: string }[]).filter((m) => EDITING || m.mode !== 'build' && m.mode !== 'buy');
-const SPEEDS = ['Slow', 'Normal', 'Fast'], DETAILS: [number, string][] = [[0.5, 'Low'], [0.75, 'Medium'], [1, 'High']];
+const DETAILS: [number, string][] = [[0.5, 'Low'], [0.75, 'Medium'], [1, 'High']];
 
 /** The tab last looked at, so Options opens where you left it. */
 let lastTab: OptionsTab = 'house';
@@ -72,19 +72,19 @@ function Tile({ icon, label, tip, on, onClick, disabled }: { icon: IconName; lab
 }
 
 function HouseTab({ walk, then }: { walk: boolean; then: (f: () => void) => () => void }) {
-  const view = useStore((s) => s.view), doors = useStore((s) => s.doors), bare = useStore((s) => s.bare), lightsOn = useStore((s) => s.lightsOn), shade = useStore((s) => s.shade), framing = useStore((s) => s.framing), original = useStore((s) => s.original);
+  const view = useStore((s) => s.view), doors = useStore((s) => s.doors), bare = useStore((s) => s.bare), lightsOn = useStore((s) => s.lightsOn), shade = useStore((s) => s.shade), framing = useStore((s) => s.framing);
   const build = useStore((s) => s.mode === 'build' && !s.shared), shared = useStore((s) => s.shared), roomId = useStore((s) => s.roomId), past = useStore((s) => s.past.length), future = useStore((s) => s.future.length);
   const s = useStore.getState();
   return (
     <>
       {walk && <div className="opt-grid">
         <Tile icon="move" label="Go to a room" tip="Go to another room (M)" onClick={then(() => s.open({ kind: 'rooms' }))} />
-        <Tile icon="over" label="Roof off" tip="Take the roof off and look down (middle click)" on={view === 'over'} onClick={() => s.setView(view === 'walk' ? 'over' : 'walk')} />
-        <Tile icon="house" label="As it is now" tip="The house before the remodel (N)" on={original} onClick={() => useStore.setState({ original: !original })} />
-        <Tile icon="framing" label="Framing" tip="Take the finishes off to see the studs, headers, beams and roof joists (F)" on={framing} onClick={() => useStore.setState({ framing: !framing })} />
+        <Tile icon="over" label="Roof off" tip="Take the roof off and look straight down (T)" on={view === 'over'} onClick={() => s.setView(view === 'over' ? 'walk' : 'over')} />
+        <Tile icon="walk" label="On foot" tip="Walk at eye height, or let the camera go anywhere (G)" on={view === 'walk'} onClick={() => s.setView(view === 'walk' ? 'orbit' : 'walk')} />
+        <Tile icon="framing" label="Framing" tip="Take the finishes off to see the studs, headers, beams and roof joists (J)" on={framing} onClick={() => useStore.setState({ framing: !framing })} />
         <Tile icon="doorOpen" label="Doors open" tip="Hold every door open (O)" on={doors} disabled={bare} onClick={() => s.setDoors(!doors)} />
         <Tile icon="noDoors" label="No doors" tip="Take every door off its hinges" on={bare} onClick={() => useStore.setState({ bare: !bare })} />
-        <Tile icon="bulb" label="Lights" tip="Turn every light in the house on or off (G)" on={lightsOn} onClick={() => camera.lights?.(!lightsOn)} />
+        <Tile icon="bulb" label="Lights" tip="Turn every light in the house on or off (I)" on={lightsOn} onClick={() => camera.lights?.(!lightsOn)} />
         <Tile icon="shade" label="Shading" tip="Shadows and bounced light (H)" on={shade} onClick={() => s.setShade(!shade)} />
         {build && <Tile icon="list" label="In this room" tip="Everything in this room" onClick={then(() => useStore.setState({ list: true }))} />}
         {build && <Tile icon="undo" label="Undo" tip="Undo (Ctrl + Z)" disabled={!past} onClick={s.undo} />}
@@ -109,7 +109,7 @@ function Time() {
       <h3>Time <small>Palm Springs</small></h3>
       <div className="sun-day">
         <input type="date" aria-label="Date in Palm Springs, CA" required value={date} onChange={(e) => { if (e.target.value) setSun(writeClock({ date: e.target.value, minutes })); }} />
-        <button className="opt-now" aria-pressed={live} title="Follow the time now (T opens this)" onClick={setNow}><Icon name="clock" size={18} /><span>Now</span></button>
+        <button className="opt-now" aria-pressed={live} title="Follow the time now" onClick={setNow}><Icon name="clock" size={18} /><span>Now</span></button>
       </div>
       <div className="sun-time">
         <output>{sayTime(minutes)}</output>
@@ -129,12 +129,10 @@ function Slider({ label, min, max, step, value, text, onChange }: { label: strin
 const Row = ({ label, children }: { label: string; children: ReactNode }) => <div className="opt-row"><span>{label}</span>{children}</div>;
 
 function CameraTab() {
-  const speed = useStore((s) => s.speed), eye = useStore((s) => s.eye), field = useStore((s) => s.field), s = useStore.getState();
+  const speed = useStore((s) => s.flySpeed), eye = useStore((s) => s.eye), field = useStore((s) => s.field), s = useStore.getState();
   return (
     <div className="opt-list">
-      <Row label="Speed">
-        <div className="segmented" role="group" aria-label="Speed">{SPEEDS.map((name, i) => <button key={name} aria-pressed={speed === i} onClick={() => s.setSpeed(i)}>{name}</button>)}</div>
-      </Row>
+      <Slider label="Speed" min={FLY.least} max={FLY.most} step={0.5} value={speed} text={sayPace(speed)} onChange={s.setFlySpeed} />
       <Slider label="Field of view" min={FIELD.least} max={FIELD.most} step={1} value={field} text={`${field}°`} onChange={s.setField} />
       <Slider label="Eye height" min={EYE.least} max={EYE.most} step={1} value={eye} text={`${eye} in.`} onChange={s.setEye} />
     </div>
@@ -163,22 +161,25 @@ function DisplayTab({ threeD }: { threeD: boolean }) {
 }
 
 const MOVES: [string, string][] = [
-  ['Click', 'Hold the pointer at the middle, then move the mouse to look around'], ['W A S D', 'Walk, at eye height'], ['Scroll', 'Zoom in or out'], ['Shift', 'Hold to go faster and see sizes'], ['Minus, Equals', 'Slower, faster'], ['Page Up, Down', 'Look up, down'],
-  ['E', 'Open a door or window, press a switch, or turn a lamp on or off, at the middle'], ['Middle click', 'Roof off, or back inside'], ['K', 'Tape measure: two walls, the floor and the ceiling, or any two spots'], ['Esc', 'Give the pointer back, shut what is open, then Options'],
-  ['Right click', 'Finishes, swap it, or add a cabinet'], ['Click a cabinet', 'Pick it, drag it or its handles, or Delete it'], ['Ctrl + click', 'Pick more than one, to move together'], ['Ctrl + Z, Ctrl + Y', 'Undo, redo'],
+  ['Right-drag', 'Look around'], ['Hold right + W A S D', 'Move the way you look, or walk when you are on foot'], ['Hold right + Q, E', 'Down, up'], ['Hold right + Shift', 'Faster'], ['Hold right + scroll', 'Change how fast you move'],
+  ['Middle-drag, or Alt + drag', 'Go around what you are looking at'], ['With Shift too', 'Slide the view'], ['Scroll', 'Toward what is under the mouse, or away'],
+  ['F', 'Frame what is picked, or the room'], ['G', 'On foot at eye height, or off'], ['T', 'From above with the roof off, or back'], ['1 to 4', 'Face north, east, south or west, in Show'],
+];
+const DOES: [string, string][] = [
+  ['Click', 'Pick a cabinet, open a door, or press a switch'], ['E', 'Open a door or window, press a switch, or turn a lamp on or off, under the mouse'], ['Right click', 'Finishes, swap it, or add a cabinet'], ['Drag a picked cabinet', 'Move it, or drag its handles. Delete takes it out'], ['Ctrl + click', 'Pick more than one, to move together'],
+  ['Shift', 'Hold to see sizes'], ['K', 'Tape measure: two walls, the floor and the ceiling, or any two spots'], ['Arrow keys', 'Move and turn without a mouse, in Show'], ['Page Up, Down', 'Look up, down'], ['Esc', 'Shut what is open, then Options'], ['Ctrl + Z, Ctrl + Y', 'Undo, redo'],
 ];
 const SWITCHES: [string, string][] = [
-  ['M', 'Rooms'], ['Alt + Enter', 'Full screen, or back'], ['N', 'As it is now, or the remodel'], ['F', 'Framing'], ['O', 'Doors open'], ['G', 'Every light on or off'], ['H', 'Shading'], ['T', 'Time'], ...(EDITING ? [['V', 'Build or Show'], ['B', 'Buy, and back again']] as [string, string][] : []),
+  ['M', 'Rooms'], ['Alt + Enter', 'Full screen, or back'], ['J', 'Framing'], ['O', 'Doors open'], ['I', 'Every light on or off'], ['H', 'Shading'], ...(EDITING ? [['V', 'Build or Show'], ['B', 'Buy, and back again']] as [string, string][] : []),
 ];
 const BUILDS: [string, string][] = [
   ['E', 'Pick up or set down, under the mouse'], ['Click', 'Pick it, or set down what you hold'], ['Right click', 'Let go, or finishes for what is there'], ['Scroll', 'Push what you hold away or closer, or else zoom'], ['Shift + scroll', 'Turn what you hold'],
-  ['R', 'Put it away, out of the house'], ['Tab', 'The build menu, or back out'], ['Arrow keys', 'Through the build menu'], ['Alt + up, down', 'The next group'], ['F', 'Favorite or not'], ['1 to 9', 'Your favorites'],
+  ['R', 'Put it away, out of the house'], ['Tab', 'The build menu, or back out'], ['Arrow keys', 'Through the build menu'], ['Alt + up, down', 'The next group'], ['Y', 'Favorite or not'], ['1 to 9', 'Your favorites'],
   ['Q', 'What you held before'], ['X', 'Swap left and right'], ['L', 'Lay tile another way'], ['C', 'Copy it, or pick up its finish'], ['P', 'Looks saved for this room'], ['Shift + arrows', 'Move 1 in.'], ['Shift + E', 'Set it down and keep another'], ['E twice', 'Set it down even where it doesn\'t fit'], ['Ctrl + Z, Y', 'Undo, redo'],
 ];
 const PAD: [string, string][] = [
-  ['Sticks', 'Walk, look'], ['RT, LT', 'Zoom in, out'], ['Click left stick', 'Faster'], ['A', 'The same as E'], ['B', 'Back, the same as Esc'], ...(EDITING ? [['X', 'Put it away'], ['Y', 'Next product'], ['LB, RB', 'Turn what you hold, or the last and next product'], ['D-pad', 'Through the build menu'], ['View', 'Hide or show the build menu']] as [string, string][] : []), ['Menu', 'Options'], ['Click right stick', 'Roof off, or back inside'],
+  ['Left stick', 'Move'], ['Right stick', 'Look'], ['RT, LT', 'Up, down'], ['LB', 'Hold to go faster'], ['Click left stick', 'On foot, or off'], ['Click right stick', 'From above, or back'], ['A', 'The same as E'], ['B', 'Back, the same as Esc'], ...(EDITING ? [['X', 'Put it away'], ['Y', 'Next product'], ['RB', 'Turn what you hold, or the next product'], ['D-pad', 'Through the build menu, or left and right to turn what you hold'], ['View', 'Hide or show the build menu']] as [string, string][] : []), ['Menu', 'Options'],
 ];
-const ABOVE: [string, string][] = [['Drag', 'Move around, or move what is picked'], ['Right-drag', 'Tilt and turn'], ['Scroll', 'Zoom']];
 
 function KeysTab() {
   const build = useStore((s) => s.mode === 'build' && !s.shared), [asked, setPart] = useState<'keys' | 'build' | 'pad'>('keys'), part = asked === 'build' && !build ? 'keys' : asked;
@@ -191,7 +192,7 @@ function KeysTab() {
         <button aria-pressed={part === 'pad'} onClick={() => setPart('pad')}>Controller</button>
       </div>
       <div className="opt-keys-cols">
-        {part === 'keys' ? <>{list('Getting around', MOVES)}{list('With the roof off', ABOVE)}{list('Switches', SWITCHES)}</> : part === 'build' ? list('Building', BUILDS) : list('Controller', PAD)}
+        {part === 'keys' ? <>{list('Getting around', MOVES)}{list('Doing things', DOES)}{list('Switches', SWITCHES)}</> : part === 'build' ? list('Building', BUILDS) : list('Controller', PAD)}
       </div>
     </div>
   );
@@ -285,7 +286,7 @@ function DataTab({ onClose }: { onClose: () => void }) {
         <h3>Start over</h3>
         <div className="opt-grid">
           <Tile icon="house" label="Reset the house" tip="Walls, doors, finishes and everything in it go back to how they are now. Products and looks stay." onClick={() => reset(asItIs(project), 'The house is back to how it is now.')} />
-          <button className="opt-tile danger" title="Everything goes back to how the app started, including products, looks and settings" onClick={() => { useStore.setState({ theme: undefined, turn: 0, eye: EYE.start, field: FIELD.start, sensitivity: SENSITIVITY.start, speed: 1, favorites: [] }); reset(defaultProject(), 'Everything is back to how it started.'); }}><Icon name="trash" size={20} /><span>Reset all</span></button>
+          <button className="opt-tile danger" title="Everything goes back to how the app started, including products, looks and settings" onClick={() => { useStore.setState({ theme: undefined, turn: 0, eye: EYE.start, field: FIELD.start, flySpeed: FLY.start, favorites: [] }); reset(defaultProject(), 'Everything is back to how it started.'); }}><Icon name="trash" size={20} /><span>Reset all</span></button>
         </div>
         <p className="hint">You can undo either one until you close the app.</p>
       </>}

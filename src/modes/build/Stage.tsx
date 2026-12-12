@@ -4,6 +4,7 @@ import { ROOM_TYPES } from '../../components/icons';
 import { Icon, IconButton, useMedia } from '../../components/ui';
 import { camera, lookOf } from '../../dialogs/Looks';
 import { asTurn } from '../../render/turn';
+import { sayPace } from '../../model/legs';
 import { clockAt } from '../../model/sun';
 import { EDITING } from '../../config';
 import type { RoomType } from '../../model/types';
@@ -29,7 +30,7 @@ export default function Stage() {
   const [problem, setProblem] = useState<string>();
   const [turned, setTurned] = useState<number>(useStore.getState().turn);
   const menu = useStore((s) => s.menu), sel = useStore((s) => s.sel), tool = useStore((s) => s.tool), mode = useStore((s) => s.mode), view = useStore((s) => s.view), goto = useStore((s) => s.goto), shared = useStore((s) => s.shared), list = useStore((s) => s.list);
-  const doors = useStore((s) => s.doors), bare = useStore((s) => s.bare), shade = useStore((s) => s.shade), sun = useStore((s) => s.sun), eye = useStore((s) => s.eye), field = useStore((s) => s.field), live = useStore((s) => s.live), speed = useStore((s) => s.speed), detail = useStore((s) => s.detail), framing = useStore((s) => s.framing);
+  const doors = useStore((s) => s.doors), bare = useStore((s) => s.bare), shade = useStore((s) => s.shade), sun = useStore((s) => s.sun), eye = useStore((s) => s.eye), field = useStore((s) => s.field), live = useStore((s) => s.live), flySpeed = useStore((s) => s.flySpeed), dialog = useStore((s) => s.dialogs.length > 0), detail = useStore((s) => s.detail), framing = useStore((s) => s.framing);
   const build = mode === 'build' && !shared, touch = !useMedia('(hover: hover) and (pointer: fine)');
 
   useEffect(() => {
@@ -39,6 +40,9 @@ export default function Stage() {
       world = new World(host.current!, {
         room: (roomId) => useStore.setState({ roomId }), moved: savePose, view: () => hands?.viewed(), opened: () => setOpen(true), loading: setSteps,
         lit: (all) => { if (all !== useStore.getState().lightsOn) useStore.setState({ lightsOn: all }); },
+        went: (v) => { if (v !== useStore.getState().view) useStore.getState().setView(v); },
+        sped: (speed) => { useStore.getState().setFlySpeed(speed); useStore.getState().say(`Moving at ${sayPace(speed)}`); },
+        picked: () => useStore.getState().sel,
         turned: (deg) => { setTurned(deg); const t = asTurn(deg); if (t !== useStore.getState().turn) useStore.getState().setTurn(t); },
       }, pose);
     } catch (e) { console.error(e); setFailed(true); return; }
@@ -59,7 +63,10 @@ export default function Stage() {
   useEffect(() => { rig?.world.setDoors(doors); }, [rig, doors]);
   useEffect(() => { rig?.world.setBare(bare); }, [rig, bare]);
   useEffect(() => { rig?.world.setBody(eye, field); }, [rig, eye, field]);
-  useEffect(() => { if (rig) rig.world.speed = speed; }, [rig, speed]);
+  useEffect(() => { rig?.world.controls?.setFlySpeed(flySpeed); }, [rig, flySpeed]);
+  useEffect(() => { rig?.world.hold('dialog', dialog); }, [rig, dialog]);
+  // In Build the numbers are your favorites.
+  useEffect(() => { if (rig?.world.controls) rig.world.controls.cardinalKeys = !build; }, [rig, build]);
   useEffect(() => { rig?.world.setDetail(detail); }, [rig, detail]);
   useEffect(() => { rig?.world.setFraming(framing); }, [rig, framing]);
   useEffect(() => (rig ? pad(rig) : undefined), [rig]);
@@ -75,7 +82,7 @@ export default function Stage() {
 
   return (
     <main className={`world${build ? ' building' : ''}`} data-view={view}>
-      <div className="world-view" ref={host} role="img" aria-label={view === 'walk' ? 'The house in 3D, from where you are standing' : 'The house from above, with the roof off'} />
+      <div className="world-view" ref={host} role="img" aria-label={view === 'walk' ? 'The house in 3D, from where you are standing' : view === 'orbit' ? 'The house in 3D' : 'The house from above, with the roof off'} />
       {!open && !failed && <Loading steps={steps} />}
       {failed && <div className="no-world"><h2>3D isn't available here</h2><p>This browser or device has 3D graphics turned off. Try another browser, or turn on hardware acceleration in its settings. Your project is safe, and Buy still works.</p></div>}
       {rig && (
@@ -83,7 +90,6 @@ export default function Stage() {
           {shared && <SharedBar />}
           <MenuButton />
           {build && <RoomName />}
-          <Original />
           {!build && <RoomButtons />}
           {view === 'over' && <Compass turn={turned} letter={build} onTurn={(d) => rig.world.turn(d)} />}
           {view === 'walk' && <Stick />}
@@ -98,12 +104,6 @@ export default function Stage() {
 
 /** The one button always on screen: what Esc brings up, for a mouse, a finger or a keyboard. */
 const MenuButton = () => <IconButton className="hud menu-button" size={22} icon="menu" label="Options (Esc)" onClick={() => useStore.getState().open({ kind: 'options' })} />;
-
-/** Says so while the house is shown as it is now, before the remodel. Tapping it goes back to the remodel. */
-function Original() {
-  const on = useStore((s) => s.original);
-  return on ? <button className="hud original-flag" aria-label="As it is now. Back to the remodel (N)" onClick={() => useStore.setState({ original: false })}><Icon name="house" size={18} /> As it is now</button> : null;
-}
 
 /** The room you are in, for a moment after you walk into it. */
 function RoomName() {
@@ -160,9 +160,9 @@ function Stick() {
   const touch = useMedia('(any-pointer: coarse)');
   const [at, setAt] = useState({ x: 0, y: 0 });
   const held = useRef<number | null>(null);
-  useEffect(() => () => { world.stick = { x: 0, y: 0 }; }, [world]);
+  useEffect(() => () => world.controls?.setMoveInput(0, 0), [world]);
   if (!touch) return null;
-  const set = (x: number, y: number) => { setAt({ x, y }); world.stick = { x, y: -y }; world.redraw(); };
+  const set = (x: number, y: number) => { setAt({ x, y }); world.controls?.setMoveInput(x, -y); };
   const follow = (e: PointerEvent<HTMLDivElement>) => {
     const r = e.currentTarget.getBoundingClientRect(), x = (e.clientX - r.x) / (r.width / 2) - 1, y = (e.clientY - r.y) / (r.height / 2) - 1, d = Math.max(1, Math.hypot(x, y));
     set(x / d, y / d);
@@ -179,12 +179,12 @@ function Stick() {
 
 /* ---------- Keys ---------- */
 
-/** Keys that do something for as long as you hold them. */
-const HELD = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight', 'PageUp', 'PageDown']);
+/** Keys that do something for as long as you hold them. The camera has its own, for while the right button is held. */
+const HELD = new Set(['ShiftLeft', 'ShiftRight', 'PageUp', 'PageDown']);
 const ARROWS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 
 let escAt = 0, rigNow: Rig | undefined;
-/** Esc, or the mouse given back: shut what is open, then put down what is in hand, then let go of what is picked, then put the build menu away, and only then Options. */
+/** Esc: shut what is open, then put down what is in hand, then let go of what is picked, then put the build menu away, and only then Options. */
 function escape() {
   if (Date.now() - escAt < 300) return;
   escAt = Date.now();
@@ -198,13 +198,17 @@ function escape() {
   else s.open({ kind: 'options' });
 }
 
-/** The keys of a building game: E to pick up and set down, R to put away, Tab for the menu, the arrows through it, F and the numbers for favorites. */
+/** The keys of a building game: E to pick up and set down, R to put away, Tab for the menu, the arrows through it, Y and the numbers for favorites. */
 function keyboard(rig: Rig) {
   const { world, hands } = rig;
   rigNow = rig;
   // Holding Shift shows how big everything is.
-  const held = new Set<string>(), showSizes = () => hands.sizes(held.has('ShiftLeft') || held.has('ShiftRight'));
+  const held = new Set<string>(), showSizes = () => hands.sizes(held.has('ShiftLeft') || held.has('ShiftRight')), one = (code: string) => Number(held.has(code));
+  // Without a mouse, the arrow keys move and turn.
+  const steer = () => { world.controls?.setMoveInput(0, one('ArrowUp') - one('ArrowDown')); world.controls?.setTurnInput(one('ArrowRight') - one('ArrowLeft'), one('PageUp') - one('PageDown')); };
   const down = (e: KeyboardEvent) => {
+    // The camera took it.
+    if (e.defaultPrevented) return;
     const s = useStore.getState(), on = e.target as HTMLElement;
     // A slider only needs the keys that move it, so you can walk around while you change the light.
     const slider = on.closest?.('input[type="range"]');
@@ -212,15 +216,12 @@ function keyboard(rig: Rig) {
     // Ctrl is for undo, the browser, and picking more than one.
     if (e.metaKey || e.ctrlKey) return;
     const build = s.mode === 'build' && !s.shared, button = on.closest?.('button, a, summary, [role="button"]');
-    // Esc while the pointer is held at the middle only gives it back. The next Esc goes on as usual.
-    // Where the browser keeps Esc for the app, in full screen, it gives the pointer back here instead.
-    if (e.code === 'Escape') { e.preventDefault(); if (hands.locked) hands.release(); else if (Date.now() - hands.freedAt > 400) escape(); return; }
+    // While you look around, Esc only gives the pointer back. The browser mostly does that itself, but leaves it to the app in full screen.
+    if (e.code === 'Escape') { e.preventDefault(); if (world.controls?.isPointerLocked) document.exitPointerLock(); else escape(); return; }
     if (HELD.has(e.code)) {
-      if (e.code === 'Space' && button) return;
-      if (!/^(Key|Shift)/.test(e.code)) e.preventDefault();
-      world.press(e.code, true);
+      if (!e.code.startsWith('Shift')) e.preventDefault();
       held.add(e.code);
-      showSizes();
+      showSizes(); steer();
       return;
     }
     if (ARROWS.has(e.code) && !button) {
@@ -228,7 +229,7 @@ function keyboard(rig: Rig) {
       const nudge = build && e.shiftKey && (s.sel || s.tool) && { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.code];
       if (nudge) { hands.nudge(nudge[0], nudge[1]); return; }
       // In Build the arrows go through the menu. Elsewhere they move and turn.
-      if (!build || s.view === 'over') { world.press(e.code, true); return; }
+      if (!build || s.view === 'over') { held.add(e.code); steer(); return; }
       if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') hands.cycle(e.code === 'ArrowLeft' ? -1 : 1);
       else hands.kind(e.code === 'ArrowUp' ? -1 : 1, e.altKey);
       if (!s.menu) useStore.setState({ menu: true });
@@ -247,22 +248,18 @@ function keyboard(rig: Rig) {
       case 'KeyE': if (build) hands.workshop(e.shiftKey); else hands.grab(); return;
       case 'Delete': case 'Backspace': if (!build) { hands.takeOut(); return; } break;
       case 'KeyV': if (EDITING && !s.shared) s.setMode(build ? 'showroom' : 'build'); return;
-      case 'KeyF': if (!build) { useStore.setState({ framing: !s.framing }); return; } break;
-      case 'KeyN': useStore.setState({ original: !s.original }); return;
+      case 'KeyJ': useStore.setState({ framing: !s.framing }); return;
       case 'KeyM': s.open({ kind: 'rooms' }); return;
       case 'KeyK': hands.tapeMeasure(); return;
       case 'KeyO': s.setDoors(!s.doors); return;
-      case 'KeyG': camera.lights?.(!s.lightsOn); return;
+      case 'KeyI': camera.lights?.(!s.lightsOn); return;
       case 'KeyH': s.setShade(!s.shade); return;
-      case 'KeyT': e.preventDefault(); s.open({ kind: 'options', tab: 'house' }); return;
-      case 'Minus': s.setSpeed(s.speed - 1); s.say(`Speed: ${['slow', 'normal', 'fast'][useStore.getState().speed]}`); return;
-      case 'Equal': s.setSpeed(s.speed + 1); s.say(`Speed: ${['slow', 'normal', 'fast'][useStore.getState().speed]}`); return;
     }
     if (!build) return;
     if (/^Digit[1-9]$/.test(e.code)) { hands.favorite(Number(e.code[5]) - 1); return; }
     switch (e.code) {
       case 'KeyR': hands.store(); break;
-      case 'KeyF': hands.favor(); break;
+      case 'KeyY': hands.favor(); break;
       case 'KeyX': hands.flip(); break;
       case 'KeyL': hands.relay(); break;
       case 'KeyC': hands.copy(); break;
@@ -270,8 +267,8 @@ function keyboard(rig: Rig) {
       case 'KeyP': s.open({ kind: 'looks', roomId: s.roomId }); break;
     }
   };
-  const up = (e: KeyboardEvent) => { world.press(e.code, false); held.delete(e.code); if (!e.shiftKey) { held.delete('ShiftLeft'); held.delete('ShiftRight'); } showSizes(); };
-  const away = () => { world.letGo(); held.clear(); hands.sizes(false); };
+  const up = (e: KeyboardEvent) => { held.delete(e.code); if (!e.shiftKey) { held.delete('ShiftLeft'); held.delete('ShiftRight'); } showSizes(); if (ARROWS.has(e.code) || HELD.has(e.code)) steer(); };
+  const away = () => { held.clear(); hands.sizes(false); steer(); };
   addEventListener('keydown', down); addEventListener('keyup', up); addEventListener('blur', away);
   const off = useStore.subscribe((s, was) => { if (s.dialogs.length && !was.dialogs.length) away(); });
   return () => { removeEventListener('keydown', down); removeEventListener('keyup', up); removeEventListener('blur', away); off(); rigNow = undefined; };
@@ -281,41 +278,31 @@ function keyboard(rig: Rig) {
 
 /** Buttons by the standard layout: A, B, X, Y, LB, RB, LT, RT, View, Menu, L3, R3, then the pad. */
 const B = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, View: 8, Start: 9, L3: 10, R3: 11, Up: 12, Down: 13, Left: 14, Right: 15 };
-const dead = (v: number) => (Math.abs(v) < 0.15 ? 0 : (v - Math.sign(v) * 0.15) / 0.85);
 
-/** A game controller, read every frame while one is plugged in. */
+/** A game controller's buttons, read every frame while one is plugged in. The camera reads the sticks, the triggers and LB itself. */
 function pad({ world, hands }: Rig) {
-  let frame = 0, was: boolean[] = [], last = performance.now(), moving = false;
-  const keys: Record<string, boolean> = {};
-  /** Only tell the house when it changes, so the keyboard still works with a controller plugged in. */
-  const press = (code: string, on: boolean) => { if (keys[code] !== on) { keys[code] = on; world.press(code, on); } };
-  const tick = (now: number) => {
+  let frame = 0, was: boolean[] = [];
+  const tick = () => {
     frame = requestAnimationFrame(tick);
     const g = navigator.getGamepads?.().find((x) => x && x.mapping === 'standard');
-    const dt = Math.min(0.05, (now - last) / 1000); last = now;
     if (!g) return;
     const s = useStore.getState(), build = s.mode === 'build' && !s.shared, held = (b: number) => !!g.buttons[b]?.pressed, hit = (b: number) => held(b) && !was[b];
     if (s.dialogs.length) { if (hit(B.B) || hit(B.Start)) s.close(); was = g.buttons.map((b) => b.pressed); return; }
-    const mx = dead(g.axes[0] ?? 0), my = -dead(g.axes[1] ?? 0), lx = dead(g.axes[2] ?? 0), ly = dead(g.axes[3] ?? 0);
-    if (mx || my || moving) { world.stick = { x: mx, y: my }; moving = !!(mx || my); world.redraw(); }
-    if (lx || ly) world.aim(lx * 2400 * dt, ly * 2400 * dt, s.sensitivity);
-    press('PadUp', (g.buttons[B.RT]?.value ?? 0) > 0.3);
-    press('PadDown', (g.buttons[B.LT]?.value ?? 0) > 0.3);
-    press('ShiftLeft', held(B.L3));
     if (hit(B.A)) { if (build) hands.workshop(); else hands.grab(); }
     if (hit(B.B)) escape();
     if (hit(B.Start)) s.open({ kind: 'options' });
     if (hit(B.View) && build) useStore.setState({ menu: !s.menu });
-    if (hit(B.R3)) s.setView(s.view === 'walk' ? 'over' : 'walk');
+    if (hit(B.L3)) world.controls?.toggleWalk();
+    if (hit(B.R3)) world.controls?.toggleTopDown();
     if (build) {
       if (hit(B.X)) hands.store();
       if (hit(B.Y)) hands.cycle(1);
-      if (hit(B.LB) || hit(B.RB)) { if (s.tool) hands.turn(hit(B.LB) ? -15 : 15); else hands.cycle(hit(B.LB) ? -1 : 1); }
-      if (hit(B.Left) || hit(B.Right)) hands.cycle(hit(B.Left) ? -1 : 1);
+      if (hit(B.RB)) { if (s.tool) hands.turn(15); else hands.cycle(1); }
+      if (hit(B.Left) || hit(B.Right)) { const by = hit(B.Left) ? -1 : 1; if (s.tool) hands.turn(by * 15); else hands.cycle(by); }
       if (hit(B.Up) || hit(B.Down)) hands.kind(hit(B.Up) ? -1 : 1);
     }
     was = g.buttons.map((b) => b.pressed);
   };
   frame = requestAnimationFrame(tick);
-  return () => { cancelAnimationFrame(frame); world.letGo(); };
+  return () => cancelAnimationFrame(frame);
 }

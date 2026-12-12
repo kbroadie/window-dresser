@@ -11,7 +11,8 @@ import { planOf } from './io/carry';
 import { same } from './io/change';
 import { isOld, isRough, parseProject, parseTextures } from './io/schema';
 import type { Scope } from './model/apply';
-import { EYE, FIELD, SENSITIVITY } from './model/legs';
+import { EYE, FIELD, FLY } from './model/legs';
+import type { View } from './world/World';
 import { clockAt } from './model/sun';
 import type { Opening, Project, StoredTexture, Target, Textures, Thing, Wall } from './model/types';
 import { asTurn, type Turn } from './render/turn';
@@ -23,7 +24,7 @@ const PHONE = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)
 /** Always there, whether or not the house can be changed: one room at a time with samples to try, and the drawings. */
 const ALWAYS: Mode[] = ['rooms', 'docs'];
 /** On your feet, or looking down with the roof off. */
-export type View = 'walk' | 'over';
+export type { View } from './world/World';
 export type Theme = 'light' | 'dark';
 /** The parts of Options. */
 export type OptionsTab = 'house' | 'camera' | 'display' | 'keys' | 'samples' | 'data';
@@ -57,7 +58,7 @@ export type Tool =
   | { kind: 'brush'; category: string; optionId: string | null };
 
 /** Where you are standing, kept between visits. */
-export interface Pose { x: number; y: number; yaw: number; pitch: number; /** Eye height, in inches. Unset is the usual height. */ z?: number }
+export interface Pose { x: number; y: number; yaw: number; pitch: number; /** How high you are, in inches, when you aren't on foot. */ z?: number }
 
 interface State {
   ready: boolean;
@@ -89,20 +90,16 @@ interface State {
   sun: string;
   /** The sun follows the clock. */
   live: boolean;
-  /** How far the mouse turns your head, on the same scale as Counter-Strike. */
-  sensitivity: number;
   /** How high your eyes are, in inches. */
   eye: number;
   /** How much you see across the longer side of the screen, in degrees. */
   field: number;
-  /** Which of the camera's speeds, slow to fast. */
-  speed: number;
+  /** How fast the camera flies, in meters a second. */
+  flySpeed: number;
   /** How many pixels the house is drawn with, from a half to all. */
   detail: number;
   /** The finishes taken off, to see the studs, plates, headers, beams and roof joists. */
   framing: boolean;
-  /** The house shown as it is now, before the remodel. Nothing in it changes. */
-  original: boolean;
   /** Products picked for the number keys, in order. */
   favorites: string[];
   /** Products switched off in their library, so they aren't offered. What is already in the house stays. */
@@ -145,10 +142,9 @@ interface State {
   setSun: (at: string) => void;
   /** Follow the clock again. */
   setNow: () => void;
-  setSensitivity: (n: number) => void;
   setEye: (inches: number) => void;
   setField: (degrees: number) => void;
-  setSpeed: (n: number) => void;
+  setFlySpeed: (metersPerSecond: number) => void;
   /** Add a product to the number keys, or take it off. */
   favor: (id: string) => void;
   /** Switch products off in their library, or back on. */
@@ -175,14 +171,14 @@ const PREFS = 'window-dresser:view';
 /** Goes up when doors or eyes start out differently. What was saved before that only held the old start. */
 const PREFS_VERSION = 3;
 const prefs = (() => {
-  try { return JSON.parse(localStorage.getItem(PREFS) ?? '{}') as { mode?: Mode; view?: View; roomId?: string; theme?: Theme; turn?: number; doors?: boolean; bare?: boolean; shade?: boolean; sensitivity?: number; eye?: number; field?: number; speed?: number; detail?: number; framing?: boolean; favorites?: string[]; off?: string[]; pose?: Pose; v?: number }; } catch { return {}; }
+  try { return JSON.parse(localStorage.getItem(PREFS) ?? '{}') as { mode?: Mode; view?: View; roomId?: string; theme?: Theme; turn?: number; doors?: boolean; bare?: boolean; shade?: boolean; eye?: number; field?: number; flySpeed?: number; detail?: number; framing?: boolean; favorites?: string[]; off?: string[]; pose?: Pose; v?: number }; } catch { return {}; }
 })();
 if (prefs.v !== PREFS_VERSION) { delete prefs.doors; delete prefs.eye; }
 let pose = prefs.pose;
 export const lastPose = () => pose;
 const savePrefs = () => {
   const s = useStore.getState();
-  try { localStorage.setItem(PREFS, JSON.stringify({ mode: s.mode, view: s.view, roomId: s.roomId, theme: s.theme, turn: s.turn, doors: s.doors, bare: s.bare, shade: s.shade, sensitivity: s.sensitivity, eye: s.eye, field: s.field, speed: s.speed, detail: s.detail, framing: s.framing, favorites: s.favorites, off: s.off, pose, v: PREFS_VERSION })); } catch { /* private mode */ }
+  try { localStorage.setItem(PREFS, JSON.stringify({ mode: s.mode, view: s.view, roomId: s.roomId, theme: s.theme, turn: s.turn, doors: s.doors, bare: s.bare, shade: s.shade, eye: s.eye, field: s.field, flySpeed: s.flySpeed, detail: s.detail, framing: s.framing, favorites: s.favorites, off: s.off, pose, v: PREFS_VERSION })); } catch { /* private mode */ }
 };
 /** How much a change takes in, remembered for each kind of thing. */
 /** What was open along the bar before something was picked, to go back to after. */
@@ -221,7 +217,7 @@ export const useStore = create<State>()((set, get) => ({
   future: [],
   shared: null,
   mode: prefs.mode && (ALWAYS.includes(prefs.mode) || prefs.mode === 'showroom' || (EDITING && (prefs.mode === 'buy' || prefs.mode === 'build'))) ? prefs.mode : PHONE ? 'rooms' : EDITING ? 'build' : 'showroom',
-  view: prefs.view === 'over' ? 'over' : 'walk',
+  view: prefs.view === 'over' || prefs.view === 'orbit' ? prefs.view : 'walk',
   roomId: prefs.roomId ?? 'living',
   goto: null,
   turn: asTurn(Number(prefs.turn) || 0),
@@ -230,13 +226,11 @@ export const useStore = create<State>()((set, get) => ({
   bare: prefs.bare === true,
   lightsOn: false,
   shade: prefs.shade !== false,
-  sensitivity: within(prefs.sensitivity, SENSITIVITY),
   eye: within(prefs.eye, EYE),
   field: within(prefs.field, FIELD),
-  speed: [0, 1, 2].includes(Number(prefs.speed)) ? Number(prefs.speed) : 1,
+  flySpeed: within(prefs.flySpeed, FLY),
   detail: [0.5, 0.75, 1].includes(Number(prefs.detail)) ? Number(prefs.detail) : 1,
   framing: prefs.framing === true,
-  original: false,
   favorites: Array.isArray(prefs.favorites) ? prefs.favorites.filter((x) => typeof x === 'string').slice(0, 9) : [],
   off: Array.isArray(prefs.off) ? prefs.off.filter((x) => typeof x === 'string').slice(0, 2000) : [],
   menu: false,
@@ -293,10 +287,9 @@ export const useStore = create<State>()((set, get) => ({
   // There is no sun to see without shading.
   setSun: (sun) => set({ sun, live: false, shade: true }),
   setNow: () => set({ sun: clockAt(new Date()), live: true, shade: true }),
-  setSensitivity: (sensitivity) => set({ sensitivity }),
   setEye: (eye) => set({ eye }),
   setField: (field) => set({ field }),
-  setSpeed: (speed) => set({ speed: Math.max(0, Math.min(2, speed)) }),
+  setFlySpeed: (flySpeed) => set({ flySpeed }),
   favor: (id) => set((s) => ({ favorites: s.favorites.includes(id) ? s.favorites.filter((x) => x !== id) : [...s.favorites, id].slice(-9) })),
   switchOff: (ids, off) => set((s) => ({ off: off ? [...new Set([...s.off, ...ids])] : s.off.filter((x) => !ids.includes(x)) })),
   setTheme: (theme) => set({ theme }),
@@ -351,7 +344,7 @@ async function readSaved() {
 
 export async function startStorage() {
   useStore.subscribe((s, prev) => {
-    if (s.doors !== prev.doors || s.bare !== prev.bare || s.shade !== prev.shade || s.sensitivity !== prev.sensitivity || s.eye !== prev.eye || s.field !== prev.field || s.speed !== prev.speed || s.detail !== prev.detail || s.favorites !== prev.favorites || s.off !== prev.off || s.mode !== prev.mode || s.view !== prev.view || s.roomId !== prev.roomId || s.theme !== prev.theme || s.turn !== prev.turn || s.framing !== prev.framing) savePrefs();
+    if (s.doors !== prev.doors || s.bare !== prev.bare || s.shade !== prev.shade || s.eye !== prev.eye || s.field !== prev.field || s.flySpeed !== prev.flySpeed || s.detail !== prev.detail || s.favorites !== prev.favorites || s.off !== prev.off || s.mode !== prev.mode || s.view !== prev.view || s.roomId !== prev.roomId || s.theme !== prev.theme || s.turn !== prev.turn || s.framing !== prev.framing) savePrefs();
   });
   // Samples and what you try on are kept even while the rest of the house can't be changed.
   try {
@@ -373,8 +366,8 @@ export async function startStorage() {
     if (project && (kitchen !== now || looks)) {
       useStore.getState().replaceAll(looks ? { ...kitchen, combos: [] } : kitchen, {});
       await idbSet('project', useStore.getState().project);
-      if (!now.things.some((t) => t.id === 'kitchen-hood')) useStore.getState().say('The kitchen has its new shelves, taller cabinets and steel appliances. The entry cabinet is kept with your products.', true);
-      else if (oldKitchen(now)) useStore.getState().say('The kitchen has its latest plan: every cabinet is now a stock size with fillers where needed, the wall cabinets are 12 in. deep, the one over the range is 18 in. tall with the hood in its bottom, and wall cabinets take the place of the middle shelf. The tile panels from your photos are with your products.', true);
+      if (oldKitchen(now)) useStore.getState().say('The old kitchen cabinets, appliances and sink are out, and the drawings say which wall each stood on. The tile panels from your photos are with your products.', true);
+      else if (withKitchen(now).things.length < now.things.length) useStore.getState().say('The tile backsplash is out of the kitchen.', true);
       else if (withSlab(now) !== now && slab) useStore.getState().say('Every floor in the remodel is sealed concrete now.', true);
     }
     await idbSet('looks-gone', true);

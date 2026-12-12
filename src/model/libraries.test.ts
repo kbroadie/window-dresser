@@ -66,7 +66,9 @@ describe('cabinets and cupboards', () => {
   it('keeps the ids of the renamed kinds and products, and moves a saved project over to the new names', () => {
     expect(sampleId('Cupboards', 'Honey veneer slab cupboards, no handles')).toBe('sample-upper-cabinets-honey-veneer-slab-upper-cabinets-no-handles');
     expect(sampleId('Cabinets', 'Honey veneer slab cabinets, no handles')).toBe('sample-base-cabinets-honey-veneer-slab-cabinets-no-handles');
-    const p = withRemodel(defaultProject()), old = JSON.parse(JSON.stringify(p).replaceAll('"category":"Cupboards"', '"category":"Upper cabinets"').replaceAll('"category":"Cabinets"', '"category":"Base cabinets"'));
+    const p = defaultProject(), cupboards = sampleId('Cupboards', 'Honey veneer slab cupboards, no handles');
+    p.things.find((t) => t.id === 'upper-1')!.optionId = cupboards;
+    const old = JSON.parse(JSON.stringify(p).replaceAll('"category":"Cupboards"', '"category":"Upper cabinets"').replaceAll('"category":"Cabinets"', '"category":"Base cabinets"'));
     const back = parseProject(old), up = back.things.find((t) => t.id === 'upper-1')!;
     expect([up.category, up.optionId, back.things.some((t) => t.category === 'Base cabinets' || t.category === 'Upper cabinets')]).toEqual(['Cupboards', p.things.find((t) => t.id === 'upper-1')!.optionId, false]);
     expect(SAMPLES.find((o) => o.id === up.optionId)?.name).toBe('Honey veneer slab cupboards, no handles');

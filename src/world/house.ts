@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { ROOFS } from '../data/house';
+import { hasTrim, OUTER, ROOFS, TRIM } from '../data/house';
 import { coverFor } from '../model/budget';
-import { ceilingAt, faces, floorPieces, inShape, isFlat, isWay, opensHow, openingTop, OUTSIDE, roofAt, shapeBox, wallBox, wallEnds, wallLine, type Box, type Face } from '../model/structure';
+import { ceilingCells, faces, floorPieces, isFlat, opensHow, openingTop, OUTSIDE, roofAt, wallBox, wallEnds, wallLine, type Box, type Face } from '../model/structure';
 import { skylights } from '../model/things';
 import type { Area, House, Lookup, Opening, Option, Project, Room, Target, Textures, Wall } from '../model/types';
 import { areaCover, piecesOf } from '../model/wallArea';
@@ -26,7 +26,6 @@ const geometry = (pos: number[], uv: number[]) => {
 
 /** The front wall, from one end to the other. Its middle is window framing. */
 const FRONT = new Set(['front-stucco', 'front', 'front-block']);
-const OUTER = new Set([...FRONT, 'back', 'end', 'patio-side']);
 /** Below this, the window framing stands on stucco. */
 const CURB = 10;
 /** The block stops here. Above it the framing carries on, set back as far as it is beside the door. */
@@ -255,17 +254,10 @@ export class HouseView {
   }
 
   private ceiling(h: House, r: Room): THREE.BufferGeometry {
-    const b = shapeBox(r.shape), uniq = (n: number[]) => [...new Set(n)].sort((p, q) => p - q), parts = [0, 1, 2].map(() => ({ pos: [] as number[], uv: [] as number[] }));
-    // The ceiling stops at the faces of the walls that reach it, like the floor.
-    const tall = h.walls.filter((w) => w.h === undefined || w.h >= (ceilingAt(h, (w.a[0] + w.b[0]) / 2, (w.a[1] + w.b[1]) / 2) ?? 0) - 1).map((w) => wallBox(w, h.walls)).filter((w) => w.x1 > b.x0 && w.x0 < b.x1 && w.y1 > b.y0 && w.y0 < b.y1);
-    const xs = uniq([...r.shape.map((p) => p[0]), h.roof.x, ...[...h.low, ...this.lights, ...tall].flatMap((l) => [l.x0, l.x1])]).filter((x) => x >= b.x0 && x <= b.x1);
-    const ys = uniq([...r.shape.map((p) => p[1]), ...[...h.low, ...this.lights, ...tall].flatMap((l) => [l.y0, l.y1])]).filter((y) => y >= b.y0 && y <= b.y1);
-    for (let i = 0; i + 1 < xs.length; i++) for (let j = 0; j + 1 < ys.length; j++) {
-      const [x0, x1, y0, y1] = [xs[i], xs[i + 1], ys[j], ys[j + 1]], mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
-      if (!inShape(r.shape, mx, my) || [...this.lights, ...tall].some((l) => mx > l.x0 && mx < l.x1 && my > l.y0 && my < l.y1)) continue;
-      const low = h.low.some((l) => mx > l.x0 && mx < l.x1 && my > l.y0 && my < l.y1), c = ceilingAt(h, mx, my)!, z = (x: number) => (low ? c : roofAt(h.roof, x));
+    const parts = [0, 1, 2].map(() => ({ pos: [] as number[], uv: [] as number[] }));
+    for (const { x0, x1, y0, y1, z0, z1, low } of ceilingCells(h, r, this.lights)) {
       const { pos, uv } = parts[r.type === 'bath' || r.type === 'laundry' ? 0 : low ? 2 : 1];
-      quad(pos, uv, [[x0, z(x0), y0], [x1, z(x1), y0], [x1, z(x1), y1], [x0, z(x0), y1]], [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]);
+      quad(pos, uv, [[x0, z0, y0], [x1, z1, y0], [x1, z1, y1], [x0, z0, y1]], [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]);
     }
     // The smooth part first, then the popcorn, then what is sprayed like the walls.
     const g = geometry(parts.flatMap((p) => p.pos), parts.flatMap((p) => p.uv));
@@ -367,7 +359,7 @@ export class HouseView {
   private gone(l: Leaf) { return this.bare && !!l.door; }
 
   private doorway(h: House, o: Opening, w: Wall, lookup: Lookup, textures: Textures) {
-    const { mats } = this, flat = isFlat(w), line = wallLine(w), target: Target = { kind: 'opening', id: o.id }, k = new Kit(), way = isWay(o);
+    const { mats } = this, flat = isFlat(w), line = wallLine(w), target: Target = { kind: 'opening', id: o.id }, k = new Kit();
     const option = lookup(o.optionId), outer = OUTER.has(w.id), street = FRONT.has(w.id), deep = w.t + 0.1;
     const top0 = openingTop(o, w, h.roof, o.at), top1 = openingTop(o, w, h.roof, o.at + o.w), tall = Math.min(top0, top1) - o.sill;
     /** Built along x with the wall's middle at z 0, then turned to the wall. */
@@ -431,9 +423,9 @@ export class HouseView {
       quad(pos, uv, [[-hw, top0, z1], [-hw, top0, z0], [hw, top0 + rise, z0], [hw, top0 + rise, z1]], [[-hw, z1], [-hw, z0], [hw, z0], [hw, z1]]);
       k.add(mats.product(lined, textures, {}, undefined, 'wall'), geometry(pos, uv));
     } else if (w.id === 'front' || over) { line4(mats.product(NOW_FRAME, {}), -deep / 2, z); line4(mats.product(NOW_FRAME_OUT, {}), z, deep / 2 - (over ? SET_BACK : 0)); } else line4(reveal, -deep / 2, deep / 2);
-    if (!outer && way && o.kind !== 'garage' && o.kind !== 'cased' || (outer && o.kind === 'door')) for (const s of outer ? [w.id === 'back' ? 1 : -1] : [-1, 1]) {
+    if (hasTrim(o)) for (const s of outer ? [w.id === 'back' ? 1 : -1] : [-1, 1]) {
       // Casing around the doorway.
-      const c = 1.5, z = s * (w.t / 2 + 0.3), head = o.sill + tall, foot = o.sill > 0 ? o.sill - c : 0;
+      const c = TRIM, z = s * (w.t / 2 + 0.3), head = o.sill + tall, foot = o.sill > 0 ? o.sill - c : 0;
       k.box(trim, c, head + c - foot, 0.6, -hw - c / 2, foot, z).box(trim, c, head + c - foot, 0.6, hw + c / 2, foot, z).box(trim, o.w, c, 0.6, 0, head, z);
       if (o.sill > 0) k.box(trim, o.w, c, 0.6, 0, foot, z);
     }

@@ -275,7 +275,6 @@ function academiaKitchen(): Thing[] {
     fixture('kitchen-splash-2', WALL_AREA, tile, DINING, 203.375, 90, 50.75, 0.25, 18, { elev: 36, name: 'Backsplash' }),
     fixture('counter-over-half-wall', RAISED_BAR, null, DINING, 257.5, 270, 57.5, 15.5, 1.5, { elev: 34.5, topId: top, name: 'Counter over the half wall, with a ledge on the dining side' }),
     fixture('counter-over-wall', RAISED_BAR, null, 388.375, 282, 0, 24, 4.25, 1.5, { elev: 34.5, topId: top, name: 'Counter over the end of the half wall' }),
-    // The veneer on the end of the half wall: the house knows its kitchen has been remodeled by it.
     fixture('kitchen-veneer-end', WALL_AREA, base, 376.375, 284.125, 90, 4.25, 0.25, 34.5, { name: 'Veneer end panel' }),
     fixture('kitchen-pantry', 'Tall cabinet', S('Tall cabinet', 'Library green shaker pantry'), LIVING, 230, 270, 24, 24, 96, { piece: 'tall-pantry' }),
     fixture('fridge', 'Refrigerator', S('Refrigerator', 'Brushed stainless fridge'), LIVING, 261.25, 270, 33, 30, 67),

@@ -1,7 +1,7 @@
 /** Full screen, which only ever happens when you ask for it: from Options, or with Alt + Enter. */
 
 /** Keys a browser keeps for itself, like Ctrl + W, unless the page has the whole screen. */
-const OURS = ['Escape', 'Tab', 'Space', ...'WASDERFGQBCVMTOHZYNXLPK'.split('').map((k) => `Key${k}`), ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `Digit${n}`)];
+const OURS = ['Escape', 'Tab', 'Space', ...'WASDERFGQBCVMTOHZYNXLPKIJ'.split('').map((k) => `Key${k}`), ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `Digit${n}`)];
 type Keyboard = { lock?: (codes: string[]) => Promise<void>; unlock?: () => void };
 /** Take the whole screen, and those keys with it where the browser allows that, or give it back. Only ever when you ask. */
 export async function fullScreen(on: boolean) {

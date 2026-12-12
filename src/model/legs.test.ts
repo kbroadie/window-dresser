@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EYE, eyeOf, FIELD, standing, stride, turnBy, upright, type Wish } from './legs';
+import { EYE, eyeOf, FIELD, standing, stride, upright, type Wish } from './legs';
 
 const go = (w: Partial<Wish>, secs: number, from = standing(), roof?: number) => {
   const wish = { x: 0, y: 0, walk: false, duck: false, jump: false, ...w };
@@ -35,5 +35,4 @@ describe('walking like Counter-Strike', () => {
     expect(upright(106.26, 16 / 9)).toBeCloseTo(73.74, 1);
     expect(upright(FIELD.start, 16 / 9)).toBeLessThan(FIELD.start);
   });
-  it('turns 0.022 degrees for each count', () => expect((turnBy(1000, 2) * 180) / Math.PI).toBeCloseTo(44));
 });

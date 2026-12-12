@@ -274,6 +274,26 @@ export function middleOf(h: House, room: Room): Pt {
   return [(best.x0 + best.x1) / 2, (best.y0 + best.y1) / 2];
 }
 
+/** A rectangle of ceiling, with its height at each end along x. */
+export interface CeilingCell extends Box { z0: number; z1: number; /** Under a lowered ceiling rather than the roof. */ low: boolean }
+
+/** The ceiling, which stops at the faces of the walls that reach it, like the floor, and at any holes through it. */
+export function ceilingCells(h: House, r: Room, holes: Box[] = []): CeilingCell[] {
+  if (r.sky || !r.shape.length) return [];
+  const b = shapeBox(r.shape), out: CeilingCell[] = [];
+  const tall = h.walls.filter((w) => w.h === undefined || w.h >= (ceilingAt(h, (w.a[0] + w.b[0]) / 2, (w.a[1] + w.b[1]) / 2) ?? 0) - 1).map((w) => wallBox(w, h.walls)).filter((w) => w.x1 > b.x0 && w.x0 < b.x1 && w.y1 > b.y0 && w.y0 < b.y1);
+  const sorted = (n: number[]) => [...new Set(n)].sort((p, q) => p - q);
+  const xs = sorted([...r.shape.map((p) => p[0]), h.roof.x, ...[...h.low, ...holes, ...tall].flatMap((l) => [l.x0, l.x1])]).filter((x) => x >= b.x0 && x <= b.x1);
+  const ys = sorted([...r.shape.map((p) => p[1]), ...[...h.low, ...holes, ...tall].flatMap((l) => [l.y0, l.y1])]).filter((y) => y >= b.y0 && y <= b.y1);
+  for (let i = 0; i + 1 < xs.length; i++) for (let j = 0; j + 1 < ys.length; j++) {
+    const [x0, x1, y0, y1] = [xs[i], xs[i + 1], ys[j], ys[j + 1]], mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
+    if (!inShape(r.shape, mx, my) || [...holes, ...tall].some((l) => mx > l.x0 && mx < l.x1 && my > l.y0 && my < l.y1)) continue;
+    const low = h.low.some((l) => mx > l.x0 && mx < l.x1 && my > l.y0 && my < l.y1), c = ceilingAt(h, mx, my)!;
+    out.push({ x0, x1, y0, y1, z0: low ? c : roofAt(h.roof, x0), z1: low ? c : roofAt(h.roof, x1), low });
+  }
+  return out;
+}
+
 export interface Solid extends Box { id: string; kind: 'wall' | 'thing' | 'opening'; z0: number; z1: number }
 
 /** Walls as blocks, with gaps where the doorways are. */
