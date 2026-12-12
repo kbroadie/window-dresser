@@ -1,17 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { defaultProject } from '../data/defaultProject';
+import { SAMPLES } from '../data/samples';
 import { partOf } from '../modes/build/hands';
 import { makeLookup } from './lookup';
 import { WALL_AREA } from './categories';
 import { sizesOf } from './place';
-import { fill, gripsOf, isReal, STOCK, stretch, toStock } from './stock';
+import { fill, gripsOf, isOrdered, isReal, STOCK, stretch, toStock } from './stock';
 import type { Thing } from './types';
 
 const base: Thing = { id: 'b', category: 'Cabinets', optionId: null, x: 100, y: 0, rot: 0, elev: 0, size: { w: 30, d: 24, h: 36 }, custom: true };
 const upper: Thing = { id: 'u', category: 'Cupboards', optionId: null, x: 100, y: 0, rot: 0, elev: 54, size: { w: 30, d: 12, h: 30 }, custom: true };
 
 const WIDE = [9, 12, 15, 18, 21, 24, 27, 30, 33, 36];
-const fridge: Thing = { id: 'f', category: 'Refrigerator', optionId: null, x: 0, y: 0, rot: 0, elev: 0, size: { w: 33, d: 30, h: 67 }, custom: true };
+const fridge: Thing = { id: 'f', category: 'Refrigerator', optionId: null, x: 0, y: 0, rot: 0, elev: 0, size: { w: 30, d: 32, h: 66.375 }, custom: true };
 const hood: Thing = { id: 'h', category: 'Range hood', optionId: null, x: 0, y: 0, rot: 0, elev: 66, size: { w: 30, d: 20, h: 6 }, custom: true };
 
 describe('real sizes', () => {
@@ -39,16 +40,27 @@ describe('real sizes', () => {
     expect(isReal(upper, toStock(upper, { w: 20, d: 13, h: 20 }).size)).toBe(true);
     const run = toStock(base, { w: 80, d: 24, h: 36 });
     expect([run.size.w, run.boxes]).toEqual([78, [27, 27, 24]]);
-    expect(toStock(fridge, { w: 35, d: 33, h: 69 }).size).toEqual({ w: 36, d: 33, h: 70 });
+    expect(toStock(fridge, { w: 35, d: 28, h: 69 }).size).toEqual({ w: 32.125, d: 28.125, h: 70 });
   });
 
-  it('pulls a fridge or a hood only to sizes they are sold in', () => {
-    expect(gripsOf(fridge)).toEqual(['left', 'right', 'up', 'out']);
+  it('says which cabinets usually have to be ordered', () => {
+    const at = (t: Thing, w: number, h: number) => isOrdered({ ...t, size: { ...t.size, w, h } }, { ...t.size, w, h });
+    expect([12, 15, 18, 24, 30, 36].some((w) => at(base, w, 36) || at(upper, w, 30) || at(upper, w, 36))).toBe(false);
+    expect([9, 21, 27].every((w) => at(base, w, 36) && at(upper, w, 30))).toBe(true);
+    expect([at(upper, 30, 42), at({ ...base, boxes: [30, 27] }, 57, 36), at(fridge, 30, 66.375)]).toEqual([true, true, false]);
+  });
+
+  it('has only the appliances that are staying or being considered, at the size of each', () => {
+    const at = (c: string) => SAMPLES.filter((o) => o.category === c).map((o) => [o.model, o.sizeIn!.w, o.depthIn, o.sizeIn!.h]);
+    expect(['Refrigerator', 'Range', 'Dishwasher', 'Washer', 'Dryer', 'Range hood', 'Microwave'].flatMap(at)).toEqual([
+      ['FFHT2045VW', 30, 32, 66.375], ['RF18A5101SR', 32.125, 28.125, 70], ['NX60A6511SS', 29.9375, 26.4375, 36.125], ['MDB4949SKZ', 23.875, 24.5, 33.625], ['GUD24ESSMWW', 23.75, 27.375, 74.875],
+    ]);
+    for (const o of SAMPLES) if (o.model) expect(isReal({ ...fridge, category: o.category }, { w: o.sizeIn!.w, d: o.depthIn!, h: o.sizeIn!.h }), o.name).toBe(true);
+  });
+
+  it('pulls a hood only to sizes they are sold in, and a fridge not at all', () => {
+    expect(gripsOf(fridge)).toEqual([]);
     expect(gripsOf(hood)).toEqual(['left', 'right', 'down', 'out']);
-    // No 36 in. top freezer, so it becomes the nearest 36 in. fridge.
-    const wide = stretch(fridge, fridge.size, 'right', 3);
-    expect(wide.size).toEqual({ w: 36, d: 33, h: 70 });
-    expect(stretch(fridge, fridge.size, 'right', 1).size).toEqual(fridge.size);
     const wider = stretch(hood, hood.size, 'left', 6);
     expect([wider.size, wider.elev]).toEqual([{ w: 36, d: 20, h: 6 }, 66]);
     // A hood pulled down becomes one with a chimney, and keeps its top.

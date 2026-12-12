@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { ownSurface, safeAsset } from './address';
 import { withoutFree } from './free';
+import { squared, withTubs } from '../data/defaultProject';
 import { PLAN } from '../data/house';
 import { categoryDef, RENAMED, renamed } from '../model/categories';
 import { toHsl } from '../model/color';
@@ -132,7 +133,7 @@ export function parseProject(raw: unknown): Project {
       z.object({ id, kind: z.literal('height'), room: id, x: n, y: n, model: z.number().finite().min(0).max(5000), length: z.number().finite().min(0).max(5000) }),
     ])).max(500).optional(),
   }).parse(raw);
-  const sent = parseHouse(raw), house = isRough(raw) ? carry(sent, planOf((raw as { plan?: unknown }).plan)) : sent;
+  const sent = parseHouse(raw), house = isRough(raw) ? withTubs(squared(carry(sent, planOf((raw as { plan?: unknown }).plan)))) : squared(sent);
   return withoutFree({ ...house, things: placed(house.things), version: 2, plan: PLAN, catalog: p.catalog.map(parseOption).filter((o) => categoryDef(o.category).kind !== 'none'), ...(p.measured?.length ? { measured: p.measured } : {}) });
 }
 

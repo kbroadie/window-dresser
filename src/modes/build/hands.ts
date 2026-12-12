@@ -2,7 +2,7 @@ import { affected, categoriesFor, chosenOn, cover, coverOf, newThing, put, sameT
 import { SAMPLES } from '../../data/samples';
 import { newId } from '../../io/schema';
 import { CATEGORIES, categoryDef, categoryRank, fits, pickableAs, RAISED_BAR, WALL_AREA, type CategoryGroup } from '../../model/categories';
-import { blockedBy, canFlip, canTurn, flipThing, measures, measuresIn, movedTo, moveWall, nameOf, OPENING_NAMES, OPENING_SIZE, placeAt, placeOpening, placeWall, removeWall, faceMeasures, roomMeasures, sizesOf, tape, type TapeEnd, turnThing, type Measure } from '../../model/place';
+import { blockedBy, canFlip, canTurn, flipThing, measures, measuresIn, movedTo, moveWall, nameOf, OPENING_NAMES, OPENING_SIZE, placeAt, placeOpening, placeWall, removeWall, faceMeasures, hungOn, roomMeasures, sizesOf, snapsFrom, tape, type TapeEnd, turnThing, type Measure } from '../../model/place';
 import { CUT, gripAt, gripsOf, isStocked, stretch, toStock, type Grip } from '../../model/stock';
 import { categoryOfPiece, pieceById, usualFit } from '../../model/pieces';
 import { faces, formatIn, isFlat, opensHow, wallLine } from '../../model/structure';
@@ -185,6 +185,7 @@ export class Hands {
     const q = this.pending?.project, o = t?.kind === 'opening' && this.pending?.on ? q?.openings.find((x) => x.id === t.opening.id) : undefined, wall = this.wallIn(t);
     const pulled = this.pulling && shown.things.find((x) => x.id === this.pulling);
     this.world.measure(this.taping ? this.taped : this.sizing ? this.allSizes(shown) : pulled ? sizesOf(shown, pulled, this.world.lookup, this.world.standing()) : held ? measures(q!, held, this.world.lookup) : o ? measuresIn(q!, { opening: o }) : wall ? measuresIn(q!, { wall }) : []);
+    this.world.gridFrom(held ? snapsFrom(q!, held, this.world.lookup) : undefined, held ? hungOn(q!, held) : undefined);
     this.world.grips(this.gripsOn(shown));
     this.problem(t && this.live ? this.pending?.problem : undefined);
   };

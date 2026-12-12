@@ -78,7 +78,7 @@ function Looks() {
   const lit = useStore((s) => (s.shared?.project ?? s.project).things.some((t) => LAMPS.has(shapeOf(t)))), s = useStore.getState();
   return (
     <div className="opt-grid" role="group" aria-label="View">
-      <Tile icon="over" label="Roof off" tip="Take the roof off and look straight down (T)" on={view === 'over'} onClick={() => s.setView(view === 'over' ? 'walk' : 'over')} />
+      <Tile icon="over" label="Roof off" tip="Take the roof off and look down from a corner, to turn, slide and zoom the house while you decorate (T)" on={view === 'over'} onClick={() => s.setView(view === 'over' ? 'walk' : 'over')} />
       <Tile icon="walk" label="On foot" tip="Walk at eye height, or let the camera go anywhere (G)" on={view === 'walk'} onClick={() => s.setView(view === 'walk' ? 'orbit' : 'walk')} />
       <Tile icon="framing" label="Framing" tip="Take the finishes off to see the studs, headers, beams and roof joists (J)" on={framing} onClick={() => useStore.setState({ framing: !framing })} />
       <Tile icon="doorOpen" label="Doors open" tip="Hold every door open (O)" on={doors} disabled={bare} onClick={() => s.setDoors(!doors)} />
@@ -141,7 +141,11 @@ function Settings() {
 const MOVES: [string, string][] = [
   ['Right-drag', 'Look around'], ['Hold right + W A S D', 'Move the way you look, or walk when you are on foot'], ['Hold right + Q, E', 'Down, up'], ['Hold right + Shift', 'Faster'], ['Hold right + scroll', 'Change how fast you move'],
   ['Middle-drag, or Alt + drag', 'Go around what you are looking at'], ['With Shift too', 'Slide the view'], ['Scroll', 'Toward what is under the mouse, or away'],
-  ['F', 'Frame what is picked, or the room'], ['G', 'On foot at eye height, or off'], ['T', 'From above with the roof off, or back'], ['1 to 4', 'Face north, east, south or west, when you aren\'t editing'],
+  ['F', 'Frame what is picked, or the room'], ['G', 'On foot at eye height, or off'], ['T', 'From a corner above with the roof off, or back'], ['1 to 4', 'Face north, east, south or west, when you aren\'t editing'],
+];
+/** With the roof off, where the house stays flat like a drawing. */
+const ABOVE: [string, string][] = [
+  ['Drag', 'Slide the house'], ['Right-drag', 'Turn it, and tip it up to straight down'], ['Scroll', 'Zoom on what is under the mouse'], ['W A S D', 'Slide it without a mouse'], ['Click the compass', 'Look from the next corner'],
 ];
 const DOES: [string, string][] = [
   ['V', 'Editing on or off'], ['Click, or E', 'Open a door or window, press a switch, or turn a lamp on or off'], ['Shift', 'Hold to see sizes'], ['K', 'Tape measure: two walls, the floor and the ceiling, or any two spots'],
@@ -157,7 +161,7 @@ const EDITS: [string, string][] = [
   ['Q', 'What you held before'], ['C', 'Copy it, or pick up its finish'], ['X', 'Swap left and right'], ['L', 'Lay tile another way'], ['Ctrl + Z, Y', 'Undo, redo'],
 ];
 const PAD: [string, string][] = [
-  ['Left stick', 'Move'], ['Right stick', 'Look'], ['RT, LT', 'Up, down'], ['LB', 'Hold to go faster'], ['Click left stick', 'On foot, or off'], ['Click right stick', 'From above, or back'], ['A', 'The same as E'], ['B', 'Back, the same as Esc'], ['Menu', 'Options'],
+  ['Left stick', 'Move'], ['Right stick', 'Look'], ['RT, LT', 'Up, down'], ['LB', 'Hold to go faster'], ['Click left stick', 'On foot, or off'], ['Click right stick', 'Roof off, or back'], ['A', 'The same as E'], ['B', 'Back, the same as Esc'], ['Menu', 'Options'],
 ];
 const PAD_EDITS: [string, string][] = [
   ['X', 'Put it away'], ['Y', 'Next product'], ['RB', 'Turn what you hold, or the next product'], ['D-pad', 'Through the edit menu, or left and right to turn what you hold'], ['View', 'Hide or show the edit menu'],
@@ -165,7 +169,7 @@ const PAD_EDITS: [string, string][] = [
 
 function Keys() {
   const list = (title: string, rows: [string, string][]) => <section><h3>{title}</h3><dl className="keys">{rows.map(([k, v]) => <div key={k + v}><dt>{k}</dt><dd>{v}</dd></div>)}</dl></section>;
-  return <div className="opt-keys">{list('Getting around', MOVES)}{list('Doing things', DOES)}{list('Switches', SWITCHES)}{list('Editing', EDITS)}{list('Controller', PAD)}{list('Controller, editing', PAD_EDITS)}</div>;
+  return <div className="opt-keys">{list('Getting around', MOVES)}{list('With the roof off', ABOVE)}{list('Doing things', DOES)}{list('Switches', SWITCHES)}{list('Editing', EDITS)}{list('Controller', PAD)}{list('Controller, editing', PAD_EDITS)}</div>;
 }
 
 /** Saving, moving to another device, and starting over. */

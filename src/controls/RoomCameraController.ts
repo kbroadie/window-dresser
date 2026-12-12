@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import type { CameraMode, CameraPose, CameraState, RoomCameraConfig, SavedCamera } from './types';
 
 /**
- * One camera for a room editor: orbit, pan and zoom, flying and walking with the right button held, fingers, and a game controller.
- * The left button alone never moves it, so that is free for picking and dragging things.
+ * One camera for a room editor: orbit, pan and zoom, flying and walking with the right button held, an isometric view from above, fingers, and a game controller.
+ * The left button alone never moves it, so that is free for picking and dragging things. In the isometric view it slides the plan along, unless something else takes it.
  *
  * The camera is always kept as a point it looks at (`targetPivot`), which way it faces and how far back it is, so the three can't drift apart.
  * Every gesture moves either that or a goal it eases toward. Nothing is made anew while it moves.
@@ -12,6 +12,11 @@ import type { CameraMode, CameraPose, CameraState, RoomCameraConfig, SavedCamera
 const { clamp, degToRad } = THREE.MathUtils;
 const TAU = Math.PI * 2, HALF = Math.PI / 2;
 const LOOK_LIMIT = degToRad(85), POLE = 0.05, TOP = 0.001;
+/**
+ * From above, the camera is far back and takes in so little that it is all but flat, so it can change places with one that is.
+ * It looks down at the angle that shows three sides of a cube alike, and tips between nearly level and straight down.
+ */
+const ISO = { fov: 8, pitch: -Math.asin(Math.tan(Math.PI / 6)), least: degToRad(-20), most: TOP - HALF, half: [0.5, 25], speed: 0.9 };
 /** How far from eye level to the sky, in eye heights, still counts as standing somewhere rather than up over the house. */
 const HIGH = 2;
 const SPRINT = 2.5, NOTCH = 0.88, FLY_SPEED = { least: 0.5, most: 25 };
@@ -43,8 +48,9 @@ export class RoomCameraController {
   readonly targetPivot = new THREE.Vector3();
   /** Number keys 1 to 4 face north, east, south and west. Off where the numbers do something else. */
   cardinalKeys = true;
-  /** Which way is up the screen from above, in radians around the Y axis. Null keeps the way you were facing. */
-  topDownYaw: number | null = null;
+  /** The way the isometric view faces, in radians around the Y axis. Null is the corner nearest the way you were facing. */
+  isoYaw: number | null = null;
+  private isoPitch = ISO.pitch;
 
   private readonly camera: THREE.PerspectiveCamera;
   private readonly dom: HTMLElement;
@@ -62,7 +68,6 @@ export class RoomCameraController {
   private readonly most: number;
   private readonly lookSpeed: number;
   private readonly glideSecs: number;
-  private readonly topFov: number;
   private eye: number;
   private flySpeed: number;
   private fov: number;
@@ -92,12 +97,15 @@ export class RoomCameraController {
   private fromPitch = 0;
   private fromDist = 1;
   private fromFov = 0;
+  private readonly fromPivot = new THREE.Vector3();
+  /** Into or out of the isometric view, where how far back the camera is says nothing about how big things look. */
+  private swing = false;
   private toYaw = 0;
   private toPitch = 0;
   private toDist = 1;
   private t = 0;
   private secs = 0;
-  /** Where you were before the view from above. */
+  /** Where you were before the isometric view. */
   private readonly snapshot: Saved = { pivot: new THREE.Vector3(), yaw: 0, pitch: 0, dist: 1, mode: 'WALK' };
   private hasSnapshot = false;
 
@@ -164,7 +172,6 @@ export class RoomCameraController {
     this.most = (config.maxZoomDistance ?? 40) * this.unit;
     this.lookSpeed = config.lookSpeed ?? 0.002;
     this.glideSecs = config.transitionSeconds ?? 0.35;
-    this.topFov = config.topDownFov ?? 35;
     this.fov = this.camera.fov;
     if (config.roomBounds) this.setRoomBounds(config.roomBounds);
     // Start from wherever the camera is, looking a couple of meters ahead.
@@ -212,6 +219,12 @@ export class RoomCameraController {
   getFlySpeed(): number { return this.flySpeed; }
   /** Radians around the Y axis. */
   getYaw(): number { return this.yaw; }
+  /** The way it faces and what it looks at, or will once it gets where it is going. */
+  getGoal(): { yaw: number; pitch: number; pivot: THREE.Vector3; half: number } {
+    const going = this.state === 'TRANSITION', yaw = going ? this.toYaw : this.goalYaw, pitch = going ? this.toPitch : this.goalPitch, dist = going ? this.toDist : this.goalDist;
+    const pivot = going ? this.held.copy(this.toPos).addScaledVector(this.facing(yaw, pitch), dist) : this.held.copy(this.goalPivot);
+    return { yaw, pitch, pivot, half: dist * Math.tan(degToRad(this.mode === 'ISO' ? ISO.fov : this.fov) / 2) };
+  }
   /** Radians up from level. */
   getPitch(): number { return this.pitch; }
   /** The browser is holding the pointer, so it doesn't run into the edge of the screen. */
@@ -237,8 +250,14 @@ export class RoomCameraController {
   setEyeHeight(height: number): void { this.eye = height * this.unit; }
   /** In meters a second. */
   setFlySpeed(speed: number): void { this.flySpeed = clamp(speed, FLY_SPEED.least, FLY_SPEED.most); }
-  /** How much the camera takes in from top to bottom, in degrees, everywhere but from above. */
-  setFov(fov: number): void { this.fov = fov; if (this.mode !== 'TOPDOWN' && this.state !== 'TRANSITION') this.lens(fov); }
+  /** How much the camera takes in from top to bottom, in degrees, everywhere but in the isometric view. */
+  setFov(fov: number): void { this.fov = fov; if (this.mode !== 'ISO' && this.state !== 'TRANSITION') this.lens(fov); }
+  /** Half of how much shows from top to bottom, in the scene's units, at what it looks at. */
+  getHalf(): number { return this.dist * Math.tan(degToRad(this.camera.fov) / 2); }
+  /** How far the camera is from what it looks at. */
+  getDistance(): number { return this.dist; }
+  /** The isometric view is up, and not still on its way there. */
+  get isFlat(): boolean { return this.mode === 'ISO' && this.state !== 'TRANSITION'; }
   /** Push right and forward, from -1 to 1, the way a stick does. */
   setMoveInput(right: number, ahead: number): void { this.moveX = right; this.moveY = ahead; }
   /** Turn right and look up, from -1 to 1. */
@@ -246,40 +265,52 @@ export class RoomCameraController {
 
   setMode(mode: CameraMode): void {
     if (mode === this.mode) return;
-    if (mode === 'TOPDOWN') this.goAbove();
-    else if (this.mode === 'TOPDOWN' && this.hasSnapshot && this.snapshot.mode === mode) this.comeBack();
+    if (mode === 'ISO') this.goAbove();
+    else if (this.mode === 'ISO' && this.hasSnapshot && this.snapshot.mode === mode) this.comeBack();
     else if (mode === 'WALK') this.goWalking();
     else this.goFree();
   }
 
   /** T: up over the house, or back to where you were. */
-  toggleTopDown(): void { this.setMode(this.mode !== 'TOPDOWN' ? 'TOPDOWN' : this.hasSnapshot ? this.snapshot.mode : 'WALK'); }
+  toggleIso(): void { this.setMode(this.mode !== 'ISO' ? 'ISO' : this.hasSnapshot ? this.snapshot.mode : 'WALK'); }
   /** G: onto your feet, or off them. */
   toggleWalk(): void { if (this.mode === 'WALK') this.goFree(); else this.goWalking(); }
 
   setOrbitPivot(point: THREE.Vector3, smooth = true): void {
-    if (this.mode === 'TOPDOWN') this.held.copy(point).addScaledVector(this.facing(this.yaw, this.pitch), -this.dist); else this.held.copy(this.where());
+    if (this.mode === 'ISO') { this.isoTo(point, undefined, smooth ? this.glideSecs : 0); return; }
+    this.held.copy(this.where());
     this.moveTo(this.held, point, smooth ? this.glideSecs : 0);
     this.stale = false;
   }
 
   /** Go and look at a point from a place. 0 seconds cuts straight there. */
   moveTo(position: THREE.Vector3, target: THREE.Vector3, secs = this.glideSecs): void {
+    if (this.mode === 'ISO') { this.isoTo(target, undefined, secs); return; }
     this.way.subVectors(target, position);
     const d = this.way.length();
     this.toYaw = this.yaw; this.toPitch = this.pitch;
-    if (this.mode === 'TOPDOWN') this.toPitch = TOP - HALF;
-    else if (d > 1e-6) { this.toYaw = nearest(this.yaw, Math.atan2(-this.way.x, -this.way.z)); this.toPitch = clamp(Math.asin(clamp(this.way.y / d, -1, 1)), TOP - HALF, HALF - TOP); }
+    if (d > 1e-6) { this.toYaw = nearest(this.yaw, Math.atan2(-this.way.x, -this.way.z)); this.toPitch = clamp(Math.asin(clamp(this.way.y / d, -1, 1)), TOP - HALF, HALF - TOP); }
     this.toPos.copy(position); this.toDist = clamp(d, this.least, this.most);
     this.glide(secs);
     this.stale = true;
   }
 
+  /** In the isometric view, put a spot in the middle, with this much showing from the middle up. The way it faces stays the same, unless it is given. */
+  isoTo(center: THREE.Vector3, half?: number, secs = this.glideSecs, yaw?: number): void {
+    this.toYaw = yaw === undefined ? this.goalYaw : nearest(this.yaw, yaw); this.toPitch = this.goalPitch;
+    this.toDist = half === undefined ? this.goalDist : this.isoDist(half);
+    this.spot.set(center.x, this.floorY, center.z);
+    this.toPos.copy(this.spot).addScaledVector(this.facing(this.toYaw, this.toPitch), -this.toDist);
+    this.glide(secs);
+    this.stale = false;
+  }
+
   /** Turn to face a way, around the pivot, or where you stand on foot. */
   setYaw(yaw: number, secs = this.glideSecs): void {
-    this.toYaw = nearest(this.yaw, yaw); this.toPitch = this.mode === 'TOPDOWN' ? TOP - HALF : this.pitch; this.toDist = this.dist;
+    this.toYaw = nearest(this.yaw, yaw); this.toPitch = this.pitch; this.toDist = this.dist;
     if (this.mode === 'WALK') this.toPos.copy(this.where());
     else this.toPos.copy(this.targetPivot).addScaledVector(this.facing(this.toYaw, this.toPitch), -this.toDist);
+    if (this.mode === 'ISO') this.isoYaw = this.toYaw;
     this.glide(secs);
   }
 
@@ -292,7 +323,8 @@ export class RoomCameraController {
     if (box.isEmpty()) return;
     box.getBoundingSphere(this.sphere);
     // On a tall screen the sides run out first.
-    const fov = degToRad(this.mode === 'TOPDOWN' ? this.topFov : this.fov), across = 2 * Math.atan(Math.tan(fov / 2) * this.camera.aspect), walk = this.mode === 'WALK';
+    if (this.mode === 'ISO') { this.isoTo(this.sphere.center, (this.sphere.radius * 1.35) / Math.min(1, this.camera.aspect)); return; }
+    const fov = degToRad(this.fov), across = 2 * Math.atan(Math.tan(fov / 2) * this.camera.aspect), walk = this.mode === 'WALK';
     const d = clamp((this.sphere.radius / Math.sin(Math.min(fov, across) / 2)) * 1.35, this.least, this.most);
     this.held.copy(this.sphere.center).addScaledVector(this.facing(this.yaw, walk ? 0 : this.pitch), -d);
     if (walk) this.held.y = this.floorY + this.eye;
@@ -331,7 +363,7 @@ export class RoomCameraController {
     }
     this.confine(this.goalPivot, this.goalYaw, this.goalPitch, this.goalDist);
     this.confine(this.targetPivot, this.yaw, this.pitch, this.dist);
-    const want = this.mode === 'TOPDOWN' ? this.topFov : this.fov, off = want - this.camera.fov;
+    const want = this.mode === 'ISO' ? ISO.fov : this.fov, off = want - this.camera.fov;
     if (off) this.lens(Math.abs(off) < 0.02 ? want : this.camera.fov + off * k);
     this.place();
   }
@@ -366,10 +398,11 @@ export class RoomCameraController {
   }
 
   private travelBy(dt: number, k: number) {
-    const { keys, wish } = this, on = this.looking;
+    // From above nothing else needs these keys, so they work without the button.
+    const { keys, wish } = this, iso = this.mode === 'ISO', on = this.looking || iso;
     const right = (on ? Number(keys.has('KeyD')) - Number(keys.has('KeyA')) : 0) + this.moveX + this.stick.x;
     const ahead = (on ? Number(keys.has('KeyW')) - Number(keys.has('KeyS')) : 0) + this.moveY - this.stick.y;
-    const lift = this.mode === 'WALK' ? 0 : (on ? Number(keys.has('KeyE')) - Number(keys.has('KeyQ')) : 0) + this.padLift;
+    const lift = this.mode !== 'ORBIT' ? 0 : (on ? Number(keys.has('KeyE')) - Number(keys.has('KeyQ')) : 0) + this.padLift;
     // On foot and from above, forward is level however far up or down you look.
     wish.copy(this.facing(this.yaw, this.mode === 'ORBIT' ? this.pitch : 0)).multiplyScalar(ahead).addScaledVector(this.right(this.yaw), right);
     wish.y += lift;
@@ -377,10 +410,11 @@ export class RoomCameraController {
     const moving = wish.lengthSq() > 0, v = this.velocity;
     if (!moving && !v.lengthSq()) return;
     const fast = (on && (keys.has('ShiftLeft') || keys.has('ShiftRight'))) || this.padSprint;
-    v.lerp(wish.multiplyScalar(this.flySpeed * this.unit * (fast ? SPRINT : 1)), k);
+    // Over the plan, as fast for how much of it shows.
+    v.lerp(wish.multiplyScalar((iso ? this.getHalf() * ISO.speed : this.flySpeed * this.unit) * (fast ? SPRINT : 1)), k);
     if (!moving && v.lengthSq() < (0.01 * this.unit) ** 2) { v.set(0, 0, 0); return; }
     this.targetPivot.addScaledVector(v, dt); this.goalPivot.addScaledVector(v, dt);
-    this.stale = true;
+    this.stale = !iso;
   }
 
   /** Bring your eyes to their height without overshooting it, however long the frame was. */
@@ -394,6 +428,8 @@ export class RoomCameraController {
 
   /** Slide along whatever is in the way: each direction is held by itself, and what you look at comes along. */
   private confine(pivot: THREE.Vector3, yaw: number, pitch: number, dist: number) {
+    // From above the camera is far outside, so it is the middle of the picture that stays in, on the floor.
+    if (this.mode === 'ISO') { if (this.bounded) this.bounds.clampPoint(pivot, pivot); pivot.y = this.floorY; return; }
     if (!this.bounded) return;
     const { min, max } = this.bounds, pad = PADDING * this.unit, p = this.pos.copy(pivot).addScaledVector(this.facing(yaw, pitch), -dist);
     pivot.x += clamp(p.x, min.x + pad, max.x - pad) - p.x;
@@ -425,7 +461,8 @@ export class RoomCameraController {
   private glide(secs: number) {
     this.endDrag();
     this.velocity.set(0, 0, 0); this.rise = 0;
-    this.fromPos.copy(this.where()); this.fromYaw = this.yaw; this.fromPitch = this.pitch; this.fromDist = this.dist; this.fromFov = this.camera.fov;
+    this.swing = (this.camera.fov < ISO.fov * 1.5) !== (this.mode === 'ISO');
+    this.fromPos.copy(this.where()); this.fromPivot.copy(this.targetPivot); this.fromYaw = this.yaw; this.fromPitch = this.pitch; this.fromDist = this.dist; this.fromFov = this.camera.fov;
     this.t = 0; this.secs = secs; this.state = 'TRANSITION';
     if (secs <= 0) { this.step(1); this.place(); }
   }
@@ -435,45 +472,54 @@ export class RoomCameraController {
 
   private step(dt: number) {
     this.t = this.secs > 0 ? Math.min(1, this.t + dt / this.secs) : 1;
-    const q = ease(this.t), want = this.mode === 'TOPDOWN' ? this.topFov : this.fov;
+    const q = ease(this.t), want = this.mode === 'ISO' ? ISO.fov : this.fov;
     this.yaw = this.fromYaw + (this.toYaw - this.fromYaw) * q; this.pitch = this.fromPitch + (this.toPitch - this.fromPitch) * q; this.dist = this.fromDist + (this.toDist - this.fromDist) * q;
-    this.aimFrom(this.pos.lerpVectors(this.fromPos, this.toPos, q));
-    this.lens(this.fromFov + (want - this.fromFov) * q);
+    if (this.swing || this.mode === 'ISO') {
+      // What it looks at slides over, and the camera backs away by the same share of the way there at every moment, taking in less as it goes.
+      const flat = (fov: number) => Math.tan(degToRad(fov) / 2), a = flat(this.fromFov), b = flat(want);
+      this.dist = this.fromDist * (this.toDist / this.fromDist) ** q;
+      this.targetPivot.copy(this.toPos).addScaledVector(this.facing(this.toYaw, this.toPitch), this.toDist);
+      this.targetPivot.lerpVectors(this.fromPivot, this.targetPivot, q);
+      this.lens(this.t >= 1 ? want : (2 * Math.atan(a * (b / a) ** q) * 180) / Math.PI);
+    } else {
+      this.aimFrom(this.pos.lerpVectors(this.fromPos, this.toPos, q));
+      this.lens(this.fromFov + (want - this.fromFov) * q);
+    }
     if (this.t >= 1) { this.settle(); this.state = 'IDLE'; }
   }
 
-  /** You took over, so a glide stops where it is. */
+  /** You took over, so a glide stops where it is. Into or out of the isometric view there is no stopping halfway, so it is done at once. */
   private interrupt() {
     if (this.state !== 'TRANSITION') return;
-    this.state = 'IDLE'; this.settle(); this.stale = true;
-    // Stopped on the way up: not looking straight down yet, so this isn't the view from above.
-    if (this.mode === 'TOPDOWN' && this.pitch + HALF > 0.02) { this.hasSnapshot = false; this.become('ORBIT'); }
+    if (this.swing) { this.finish(); return; }
+    this.state = 'IDLE'; this.settle(); this.stale = this.mode !== 'ISO';
   }
 
   /* ---------- Ways of getting around ---------- */
 
   private become(mode: CameraMode) { if (mode === this.mode) return; this.mode = mode; this.rise = 0; this.config.onModeChange?.(mode); }
 
-  /** Straight up over the pivot, looking down. Where you were is kept to come back to. */
+  /** How far back the camera is to show this much. */
+  private isoDist(half: number) { const [lo, hi] = this.isoLimits(); return clamp(half, lo, hi) / Math.tan(degToRad(ISO.fov) / 2); }
+  private isoLimits() { return this.config.isoHalf ?? [ISO.half[0] * this.unit, ISO.half[1] * this.unit]; }
+
+  /** Up over a corner of the house, looking down on all of it. Where you were is kept to come back to. */
   private goAbove() {
     this.interrupt();
     if (this.stale) this.findDepth();
     const s = this.snapshot;
     s.pivot.copy(this.targetPivot); s.yaw = this.yaw; s.pitch = this.pitch; s.dist = this.dist; s.mode = this.mode;
     this.hasSnapshot = true;
-    this.become('TOPDOWN');
-    this.toYaw = this.topDownYaw === null ? this.yaw : nearest(this.yaw, this.topDownYaw); this.toPitch = TOP - HALF;
-    this.spot.copy(this.targetPivot); this.spot.y = this.floorY;
-    this.toDist = clamp(this.config.topDownHeight?.(this.spot, this.toYaw) ?? this.heightOver(), this.least, this.most);
+    this.become('ISO');
+    // A corner is halfway between two quarter turns.
+    this.toYaw = nearest(this.yaw, this.isoYaw ?? Math.round((this.yaw - HALF / 2) / HALF) * HALF + HALF / 2); this.toPitch = this.isoPitch;
+    const start = this.config.isoFrame?.(this.toYaw, this.toPitch);
+    if (start) this.spot.copy(start.center); else if (this.bounded) this.bounds.getCenter(this.spot); else this.spot.copy(this.targetPivot);
+    this.spot.y = this.floorY;
+    this.toDist = this.isoDist(start?.half ?? (this.bounded ? this.bounds.getSize(this.held).setY(0).length() / 2 / Math.min(1, this.camera.aspect) : 6 * this.unit));
     this.toPos.copy(this.spot).addScaledVector(this.facing(this.toYaw, this.toPitch), -this.toDist);
     this.glide(this.glideSecs);
-  }
-
-  private heightOver() {
-    if (!this.bounded) return 12 * this.unit;
-    this.bounds.getSize(this.held);
-    const t = Math.tan(degToRad(this.topFov) / 2);
-    return Math.max(this.held.z / 2 / t, this.held.x / 2 / t / this.camera.aspect) * 1.1;
+    this.stale = false;
   }
 
   private comeBack() {
@@ -488,7 +534,7 @@ export class RoomCameraController {
   /** Onto your feet: where you are, or where you were looking when you are up over the house. */
   private goWalking() {
     this.interrupt();
-    const high = this.mode === 'TOPDOWN' || this.where().y > this.floorY + this.eye * HIGH;
+    const high = this.mode === 'ISO' || this.where().y > this.floorY + this.eye * HIGH;
     this.hasSnapshot = false;
     this.become('WALK');
     if (!high) return;
@@ -499,14 +545,14 @@ export class RoomCameraController {
     this.stale = true;
   }
 
-  /** Off your feet. From straight above, that tips the view over so the walls show. */
+  /** Off your feet. From the isometric view, it is the same view with what is farther away smaller. */
   private goFree() {
-    const above = this.mode === 'TOPDOWN';
+    const above = this.mode === 'ISO', half = this.getHalf();
     this.interrupt();
     this.hasSnapshot = false;
     this.become('ORBIT');
     if (!above) return;
-    this.toYaw = this.yaw; this.toPitch = -Math.PI / 4; this.toDist = this.dist;
+    this.toYaw = this.yaw; this.toPitch = this.pitch; this.toDist = clamp(half / Math.tan(degToRad(this.fov) / 2), this.least, this.most);
     this.toPos.copy(this.targetPivot).addScaledVector(this.facing(this.toYaw, this.toPitch), -this.toDist);
     this.glide(this.glideSecs);
   }
@@ -521,11 +567,12 @@ export class RoomCameraController {
 
   /* ---------- Gestures ---------- */
 
-  /** Turn your head where it is. From above, only the plan turns. */
+  /** Turn your head where it is. From above, the plan turns about the middle of the picture. */
   private turnHead(yaw: number, pitch: number) {
+    if (this.mode === 'ISO') { this.yaw += yaw; this.pitch = clamp(this.pitch + pitch, ISO.most, ISO.least); this.settle(); this.keepIso(); return; }
     this.held.copy(this.where());
     this.yaw += yaw;
-    if (this.mode !== 'TOPDOWN') this.pitch = hold(this.pitch + pitch, this.pitch, -LOOK_LIMIT, LOOK_LIMIT);
+    this.pitch = hold(this.pitch + pitch, this.pitch, -LOOK_LIMIT, LOOK_LIMIT);
     this.aimFrom(this.held);
     this.settle(); this.stale = true;
   }
@@ -533,20 +580,25 @@ export class RoomCameraController {
   private orbit(dx: number, dy: number) {
     const k = TAU / (this.dom.clientHeight || 1);
     this.goalYaw -= dx * k;
-    // On foot your eyes stay at their height, and from above you keep looking straight down, so those only go around.
-    if (this.mode === 'ORBIT') this.goalPitch = hold(this.goalPitch - dy * k, this.goalPitch, POLE - HALF, (this.config.preventSubFloorOrbit ? Math.PI * 0.49 : Math.PI - POLE) - HALF);
+    // On foot your eyes stay at their height, so that only goes around.
+    if (this.mode === 'ISO') { this.goalPitch = clamp(this.goalPitch - dy * k, ISO.most, ISO.least); this.keepIso(); } else if (this.mode === 'ORBIT') this.goalPitch = hold(this.goalPitch - dy * k, this.goalPitch, POLE - HALF, (this.config.preventSubFloorOrbit ? Math.PI * 0.49 : Math.PI - POLE) - HALF);
   }
+
+  /** The isometric view comes back the way it was turned. */
+  private keepIso() { this.isoYaw = this.goalYaw; this.isoPitch = this.goalPitch; }
 
   /** Slide along with the pointer, so what is under it stays under it. */
   private pan(dx: number, dy: number) {
     const k = (2 * this.dist * Math.tan(degToRad(this.camera.fov) / 2)) / (this.dom.clientHeight || 1);
     this.way.copy(this.right(this.yaw)).multiplyScalar(-dx * k);
-    if (this.mode !== 'WALK') this.way.addScaledVector(this.up.set(Math.sin(this.yaw) * Math.sin(this.pitch), Math.cos(this.pitch), Math.cos(this.yaw) * Math.sin(this.pitch)), dy * k);
+    // From above it slides along the floor, which is farther up the screen than it looks.
+    if (this.mode === 'ISO') this.way.addScaledVector(this.facing(this.yaw, 0), (dy * k) / -Math.sin(this.pitch)); else if (this.mode !== 'WALK') this.way.addScaledVector(this.up.set(Math.sin(this.yaw) * Math.sin(this.pitch), Math.cos(this.pitch), Math.cos(this.yaw) * Math.sin(this.pitch)), dy * k);
     this.targetPivot.add(this.way); this.goalPivot.add(this.way);
   }
 
   /** Toward what is under the pointer, or away from it, by 12% of the way a notch. */
   private zoom(notches: number, x: number, y: number) {
+    if (this.mode === 'ISO') { this.isoZoom(NOTCH ** notches, x, y); return; }
     if (this.stale) this.findDepth();
     const hit = this.cast(x, y), inward = notches > 0, f = this.facing(this.goalYaw, this.goalPitch), from = this.spot.copy(this.goalPivot).addScaledVector(f, -this.goalDist), way = this.way;
     let far = this.goalDist;
@@ -559,8 +611,22 @@ export class RoomCameraController {
     this.goalPivot.copy(from).addScaledVector(way, step).addScaledVector(f, this.goalDist);
   }
 
+  /** Show more or less, keeping the spot on the floor under the pointer where it is. */
+  private isoZoom(by: number, x: number, y: number) {
+    const t = Math.tan(degToRad(ISO.fov) / 2), [lo, hi] = this.isoLimits(), was = this.goalDist * t, now = clamp(was * by, Math.min(lo, was), Math.max(hi, was));
+    this.goalDist = now / t;
+    this.goalPivot.add(this.fromMiddle(x, y, was - now));
+  }
+
+  /** How far along the floor a point on the screen is from the middle of the isometric view, when this much shows from the middle up. */
+  private fromMiddle(x: number, y: number, half: number) {
+    const r = this.dom.getBoundingClientRect(), across = (((x - r.left) / r.width) * 2 - 1) * this.camera.aspect * half, up = ((1 - ((y - r.top) / r.height) * 2) * half) / -Math.sin(this.goalPitch);
+    return this.way.copy(this.right(this.goalYaw)).multiplyScalar(across).addScaledVector(this.facing(this.goalYaw, 0), up);
+  }
+
   /** Two fingers apart or together: come closer to the pivot or back away. */
   private pinch(by: number) {
+    if (this.mode === 'ISO') { this.isoZoom(by, this.midX, this.midY); this.targetPivot.copy(this.goalPivot); this.dist = this.goalDist; return; }
     const next = clamp(this.dist * by, this.least, this.most), step = this.dist - next;
     this.held.copy(this.where());
     this.way.copy(this.forward);
@@ -572,17 +638,19 @@ export class RoomCameraController {
 
   /** Look at what was tapped, from 30% closer. */
   private doubleTap(x: number, y: number) {
+    if (this.mode === 'ISO') {
+      const half = this.getHalf();
+      this.isoTo(this.fromMiddle(x, y, half).add(this.goalPivot), half * 0.7);
+      return;
+    }
     const hit = this.cast(x, y);
     if (!hit) return;
     this.spot.copy(hit.point);
-    if (this.mode === 'TOPDOWN') this.held.copy(this.spot).addScaledVector(this.facing(this.yaw, this.pitch), -this.dist * 0.7);
-    else {
-      this.held.copy(this.where());
-      const far = this.way.subVectors(this.spot, this.held).length();
-      this.way.multiplyScalar(clamp(1 - this.least / (far || 1), 0, 0.3));
-      if (this.mode === 'WALK') this.way.y = 0;
-      this.held.add(this.way);
-    }
+    this.held.copy(this.where());
+    const far = this.way.subVectors(this.spot, this.held).length();
+    this.way.multiplyScalar(clamp(1 - this.least / (far || 1), 0, 0.3));
+    if (this.mode === 'WALK') this.way.y = 0;
+    this.held.add(this.way);
     this.moveTo(this.held, this.spot);
     this.stale = false;
   }
@@ -624,7 +692,11 @@ export class RoomCameraController {
     if (!this.enabled) return;
     this.interrupt();
     this.prevX = e.clientX; this.prevY = e.clientY; this.travel = 0; this.skipMove = false;
-    if (e.button === 2) { this.settle(); this.looking = true; this.flown = false; this.state = 'FLY'; this.button = 2; } else if (e.button === 1 || (e.button === 0 && e.altKey)) {
+    // From above, the left button slides the plan, and the right one goes around it.
+    if (this.mode === 'ISO' && (e.button === 2 || (e.button === 0 && !e.altKey))) {
+      this.settle(); this.velocity.set(0, 0, 0); this.flown = false;
+      this.state = e.button === 2 ? 'ORBIT' : 'PAN'; this.button = e.button === 2 ? 2 : 1;
+    } else if (e.button === 2) { this.settle(); this.looking = true; this.flown = false; this.state = 'FLY'; this.button = 2; } else if (e.button === 1 || (e.button === 0 && e.altKey)) {
       if (this.stale) this.findDepth();
       this.velocity.set(0, 0, 0);
       this.state = e.shiftKey ? 'PAN' : 'ORBIT'; this.button = e.button === 1 ? 4 : 1;
@@ -644,8 +716,10 @@ export class RoomCameraController {
     this.prevX = e.clientX; this.prevY = e.clientY;
     if (this.skipMove) { this.skipMove = false; return; }
     const dx = clamp(x, -SPIKE, SPIKE), dy = clamp(y, -SPIKE, SPIKE);
-    if (this.state === 'ORBIT') this.orbit(dx, dy);
-    else if (this.state === 'PAN') this.pan(dx, dy);
+    if (this.state === 'ORBIT') {
+      if (this.button === 2 && !this.flown) { this.travel += Math.hypot(dx, dy); if (this.travel < DRAG.mouse) return; this.flown = true; }
+      this.orbit(dx, dy);
+    } else if (this.state === 'PAN') this.pan(dx, dy);
     else if (this.looking) {
       this.travel += Math.hypot(dx, dy);
       // A right click that barely moved is still a click.
@@ -713,7 +787,7 @@ export class RoomCameraController {
     const way = this.cardinalKeys ? CARDINALS.indexOf(e.code) : -1;
     if (e.code === 'KeyF') this.frame();
     else if (e.code === 'KeyG') this.toggleWalk();
-    else if (e.code === 'KeyT') this.toggleTopDown();
+    else if (e.code === 'KeyT') this.toggleIso();
     // Yaw goes counterclockwise, and north, east, south and west go clockwise.
     else if (way >= 0) this.setYaw((this.config.northYaw ?? 0) - way * HALF);
     else return;

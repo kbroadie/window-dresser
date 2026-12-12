@@ -169,27 +169,25 @@ describe('the keys', () => {
     keyUp('KeyW'); mouse.up(2); key('KeyG'); expect(c.getMode()).toBe('ORBIT');
   });
 
-  it('goes up over the house and comes back to the same spot', () => {
-    const { c, camera, key, run, ahead } = setup({ topDownHeight: () => 12 });
+  it('goes up over a corner of the house and comes back to the same spot', () => {
+    const { c, camera, key, run, ahead } = setup({ isoFrame: () => ({ center: new THREE.Vector3(1, 0, -2), half: 6 }) });
     const was = [...camera.position.toArray(), ...ahead().toArray()];
-    key('KeyT'); run(0.5);
-    expect(c.getMode()).toBe('TOPDOWN'); near(camera.position, [0, 12, -5], 1); expect(ahead().y).toBeCloseTo(-1, 5); expect(camera.fov).toBe(35);
+    // How much shows goes steadily from one to the other, however far back the camera goes.
+    key('KeyT'); let half = c.getHalf(); const first = half;
+    for (let i = 0; i < 30; i++) { c.update(1 / 60); expect(c.getHalf()).toBeGreaterThanOrEqual(half - 1e-6); half = c.getHalf(); }
+    expect(first).toBeCloseTo(5 * Math.tan(Math.PI / 6));
+    expect(c.getMode()).toBe('ISO'); near(c.targetPivot, [1, 0, -2]); expect(c.getHalf()).toBeCloseTo(6); expect(c.isFlat).toBe(true);
+    // The same slant to all three ways.
+    near(ahead().set(Math.abs(ahead().x), Math.abs(ahead().y), Math.abs(ahead().z)), [1 / Math.sqrt(3), 1 / Math.sqrt(3), 1 / Math.sqrt(3)], 4);
     key('KeyT'); run(0.5);
     expect(c.getMode()).toBe('ORBIT'); expect(camera.fov).toBe(60);
     [...camera.position.toArray(), ...ahead().toArray()].forEach((v, i) => expect(v).toBeCloseTo(was[i], 4));
   });
 
-  it('stays straight down from above while it turns', () => {
-    const { key, mouse, run, ahead } = setup();
-    key('KeyT'); run(0.5); mouse.down(1); mouse.move(90, 90, 1); run(1);
-    expect(ahead().y).toBeCloseTo(-1, 5);
-  });
-
-  it('stops a glide at once when you take over', () => {
-    for (const take of [(s: ReturnType<typeof setup>) => s.mouse.down(0), (s: ReturnType<typeof setup>) => s.mouse.wheel(-1), (s: ReturnType<typeof setup>) => s.key('KeyW'), (s: ReturnType<typeof setup>) => s.touch('pointerdown', 5, 10, 10), (s: ReturnType<typeof setup>) => { s.pads.push({ mapping: 'standard', axes: [0, 0, 1, 0], buttons: [] }); s.c.update(0); }]) {
-      const s = setup(); s.key('KeyT'); s.run(0.1); expect(s.c.getState()).toBe('TRANSITION');
-      take(s);
-      expect(s.c.getState()).not.toBe('TRANSITION'); expect(s.c.getMode()).toBe('ORBIT');
+  it('stops a glide at once when you take over, and finishes one into the isometric view', () => {
+    for (const take of [(s: ReturnType<typeof setup>) => s.mouse.down(0), (s: ReturnType<typeof setup>) => s.mouse.wheel(-1), (s: ReturnType<typeof setup>) => s.key('KeyW'), (s: ReturnType<typeof setup>) => s.touch('pointerdown', 5, 10, 10)]) {
+      const s = setup(); s.key('KeyF'); s.run(0.1); expect(s.c.getState()).toBe('TRANSITION'); take(s); expect(s.c.getState()).not.toBe('TRANSITION');
+      const t = setup(); t.key('KeyT'); t.run(0.1); expect(t.c.isFlat).toBe(false); take(t); expect([t.c.isFlat, t.c.getMode()]).toEqual([true, 'ISO']); expect(t.camera.fov).toBeCloseTo(8);
     }
   });
 
@@ -203,6 +201,47 @@ describe('the keys', () => {
   it('keeps out of the way of typing', () => {
     const { c, doc, key } = setup();
     for (const el of [{ tagName: 'INPUT' }, { tagName: 'TEXTAREA' }, { tagName: 'SELECT' }, { tagName: 'DIV', isContentEditable: true }]) { doc.activeElement = el; key('KeyT'); expect(c.getMode()).toBe('ORBIT'); }
+  });
+});
+
+describe('the isometric view', () => {
+  const up = () => { const s = setup({ isoFrame: () => ({ center: new THREE.Vector3(), half: 5 }) }); s.key('KeyT'); s.run(0.5); return s; };
+  /** Where a spot is on the screen with nothing smaller for being farther away. */
+  const flat = (s: ReturnType<typeof setup>, p: THREE.Vector3) => {
+    const h = s.c.getHalf(), o = new THREE.OrthographicCamera(-h * 2, h * 2, h, -h, 0.1, 500); o.position.copy(s.camera.position); o.quaternion.copy(s.camera.quaternion); return onScreen(o, p);
+  };
+
+  it('slides along the floor with the left button, keeping what is under the pointer there', () => {
+    const s = up(), spot = new THREE.Vector3(1, 0, 2), [x, y] = flat(s, spot);
+    s.mouse.down(0); expect(s.c.getState()).toBe('PAN'); s.mouse.move(60, 35, 0); s.mouse.up(0); s.run(0.3);
+    const [u, v] = flat(s, spot); expect(u - x).toBeCloseTo(60, 1); expect(v - y).toBeCloseTo(35, 1); expect(s.c.targetPivot.y).toBe(0);
+  });
+
+  it('zooms with the spot under the pointer staying put, between its limits', () => {
+    const s = up(), spot = new THREE.Vector3(2, 0, 1), [x, y] = flat(s, spot);
+    s.mouse.wheel(-200, x, y); s.run(1.5);
+    const [u, v] = flat(s, spot); expect(Math.hypot(u - x, v - y)).toBeLessThan(0.2); expect(s.c.getHalf()).toBeCloseTo(5 * 0.88 ** 2, 2);
+    for (let i = 0; i < 60; i++) s.mouse.wheel(-200); s.run(2); expect(s.c.getHalf()).toBeCloseTo(0.5, 2);
+    for (let i = 0; i < 90; i++) s.mouse.wheel(200); s.run(2); expect(s.c.getHalf()).toBeCloseTo(25, 1);
+  });
+
+  it('turns and tips with the right button, stays that way for the next time, and tells a right click from a drag', () => {
+    const s = up(), yaw = s.c.getYaw();
+    s.mouse.down(2); s.mouse.move(1, 0, 2); s.mouse.up(2); expect(s.c.flew).toBe(false);
+    s.mouse.down(2); s.mouse.move(50, 0, 2); expect([s.c.flew, s.dom.asked]).toEqual([true, 0]);
+    for (let i = 0; i < 9; i++) s.mouse.move(0, 100, 2);
+    s.mouse.up(2); s.run(2);
+    expect(s.c.getYaw()).toBeCloseTo(yaw - (50 * Math.PI * 2) / 500, 2); expect(s.ahead().y).toBeCloseTo(-1, 3);
+    s.mouse.down(2); for (let i = 0; i < 9; i++) s.mouse.move(0, -100, 2); s.mouse.up(2); s.run(2); expect(s.c.getPitch()).toBeCloseTo(-Math.PI / 9, 3);
+    const now = s.c.getYaw(); s.key('KeyT'); s.run(0.5); s.key('KeyT'); s.run(0.5);
+    expect(s.c.getYaw()).toBeCloseTo(now, 2); expect(s.c.getPitch()).toBeCloseTo(-Math.PI / 9, 2);
+  });
+
+  it('moves with the keys, without the right button, and goes to what is tapped twice', () => {
+    const s = up(); s.key('KeyD'); s.run(0.5); s.keyUp('KeyD'); s.run(0.6); expect(s.c.targetPivot.length()).toBeGreaterThan(1); expect(s.c.targetPivot.y).toBe(0);
+    const spot = s.c.targetPivot.clone().add(new THREE.Vector3(1, 0, -1)), [x, y] = flat(s, spot), half = s.c.getHalf();
+    for (const t of [1000, 1150]) { s.touch('pointerdown', 1, x, y, t); s.touch('pointerup', 1, x, y, t + 40); }
+    s.run(0.5); near(s.c.targetPivot, spot.toArray()); expect(s.c.getHalf()).toBeCloseTo(half * 0.7);
   });
 });
 

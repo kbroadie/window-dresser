@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { adapt } from '../model/exposure';
+import { cutaway } from '../model/cutaway';
 import { makeLookup } from '../model/lookup';
 import { alongOf, elevOf, frontOf, middle, mountOf, roomOf, shapeOf, thingSize, thingSolid } from '../model/things';
 import { pace, paced, SIZES } from '../model/pace';
@@ -18,24 +19,27 @@ import { RoomCameraController } from '../controls/RoomCameraController';
 import type { CameraMode, CameraPose } from '../controls/types';
 import { Inside, rgb, type Lamp } from './inside';
 import { Stored } from './stored';
-import { CLEAR, Lens, POINT } from './lens';
+import { BACK, CLEAR, Lens, POINT, type Eye } from './lens';
 import { lightAt, moonlight, Sky, skyAt } from './light';
 import { room, made } from './shade';
 import { discard, type Hole } from './kit';
+import { Grid } from './grid';
 import { Marks, type Mark } from './marks';
 import { Materials, pictured } from './materials';
 import { Files, letIn } from './files';
 import { buildThing, showGrounding, type Well } from './models';
 
-/** On foot at eye height, free in the air, or straight down from above. */
+/** On foot at eye height, free in the air, or looking down from a corner with the roof off and nothing smaller for being farther away. */
 export type View = 'walk' | 'orbit' | 'over';
-const VIEW: Record<CameraMode, View> = { WALK: 'walk', ORBIT: 'orbit', TOPDOWN: 'over' }, MODE: Record<View, CameraMode> = { walk: 'WALK', orbit: 'ORBIT', over: 'TOPDOWN' };
+const VIEW: Record<CameraMode, View> = { WALK: 'walk', ORBIT: 'orbit', ISO: 'over' }, MODE: Record<View, CameraMode> = { walk: 'WALK', orbit: 'ORBIT', over: 'ISO' };
 /** The house is drawn in inches, and the camera counts in meters. */
 const METER = 39.3701;
 /** As far as the camera goes: the lot, and high enough to see all of it. */
 const LOT = new THREE.Box3(new THREE.Vector3(-600, 0, -700), new THREE.Vector3(1500, 1700, 1100));
-/** Degrees the view from above takes in. */
-const ABOVE = 35;
+/** The isometric view shows from 18 inches each way from the middle to all of the lot. Below this much it is of one room. */
+const HALF: [number, number] = [18, 900], ONE_ROOM = 230;
+/** Looking down more steeply than this, walls hide next to nothing. */
+const STEEP = (-74 * Math.PI) / 180;
 
 /** The 3D view: what is drawn, where you are, and what you are pointing at. It knows nothing about tools or menus. */
 
@@ -104,6 +108,9 @@ export class World {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(62, 1, 1.5, 9000);
+  /** The isometric view is drawn with this one, which goes wherever the other does. */
+  private flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 8000);
+  private get seen(): Eye { return this.controls?.isFlat ? this.flat : this.camera; }
   private sun = new THREE.DirectionalLight();
   private lens: Lens;
   private inside: Inside;
@@ -158,6 +165,7 @@ export class World {
   /** Seconds since the last picture that something moved in. */
   private rest = 1;
   private marks = new Marks();
+  private grid = new Grid();
   private labels: HTMLDivElement;
   private lines: THREE.LineSegments;
   private measured: Measure[] = [];
@@ -224,7 +232,7 @@ export class World {
     if (pose && [pose.x, pose.y, pose.yaw, pose.pitch].every(Number.isFinite)) this.walk = { ...pose };
     this.controls = new RoomCameraController({
       camera: this.camera, domElement: this.canvas, raycastTargets: [this.house.group, this.thingGroup, this.framing.group], raycastLayers: [POINT], roomBounds: LOT, unitsPerMeter: METER, eyeHeight: this.eye / METER,
-      transitionSeconds: this.still ? 0 : 0.35, northYaw: (-NORTH * Math.PI) / 180, topDownFov: ABOVE, topDownHeight: (over, yaw) => this.heightOver(over, yaw), frameTarget: () => this.toFrame(), clearSpot: (spot) => this.clear(spot),
+      transitionSeconds: this.still ? 0 : 0.35, northYaw: (-NORTH * Math.PI) / 180, isoFrame: (yaw, pitch) => this.allOf(yaw, pitch), isoHalf: HALF, frameTarget: () => this.toFrame(), clearSpot: (spot) => this.clear(spot),
       onModeChange: (mode) => { this.on.went?.(VIEW[mode]); this.redraw(); }, onSpeedChange: (speed) => this.on.sped?.(speed),
     });
     this.controls.restoreState({ ...this.looking(this.walk), mode: 'WALK' });
@@ -442,7 +450,7 @@ export class World {
     const built = this.house.update(p, this.lookup, textures, changed);
     if (this.framed) this.framing.build(p, this.house.lights);
     if (was?.things !== p.things || built || changed) { this.furnish(p); this.solids = walkSolids(p, this.lookup); }
-    if (built) { this.trace(); this.light(); }
+    if (built) { this.grid.lay(this.house.slabs); this.trace(); this.light(); }
     // Wait until whatever is being moved stays put.
     this.due = performance.now() + (was ? 300 : 1);
     this.cast(!!was);
@@ -552,6 +560,11 @@ export class World {
     this.redraw();
   }
 
+  /** The inches things move in, drawn on the floors while editing. */
+  setGrid(on: boolean) { this.grid.show(on); this.redraw(); }
+  /** Count those inches from here, and draw them on this wall too, for as long as something is being moved. */
+  gridFrom(at?: { x: number; y: number }, wall?: Target) { this.grid.from(at); this.grid.hang(wall && this.house.mesh(wall)); this.redraw(); }
+
   /** Distances, drawn as lines with their lengths on them. */
   measure(list: Measure[]) {
     this.measured = list;
@@ -581,15 +594,21 @@ export class World {
   }
 
   /** Where you are looking from, on the plan. */
-  standing(): { x: number; y: number } { return { x: this.camera.position.x, y: this.camera.position.z }; }
+  standing(): { x: number; y: number } {
+    const c = this.controls;
+    // From above, everything is seen from the same way off.
+    if (c.isFlat) { const p = c.targetPivot, yaw = c.getYaw(); return { x: p.x + Math.sin(yaw) * BACK, y: p.z + Math.cos(yaw) * BACK }; }
+    return { x: this.camera.position.x, y: this.camera.position.z };
+  }
 
   /* ---------- Pointing ---------- */
 
   private ndc(x: number, y: number) { const r = this.canvas.getBoundingClientRect(); return new THREE.Vector2(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1); }
 
+  private aimRay(x: number, y: number) { this.line(); const { seen } = this; seen.updateMatrixWorld(); this.ray.setFromCamera(this.ndc(x, y), seen); }
+
   private hits(x: number, y: number, skip?: Set<string>, things = true): { hit: THREE.Intersection; target?: Target }[] {
-    this.camera.updateMatrixWorld();
-    this.ray.setFromCamera(this.ndc(x, y), this.camera);
+    this.aimRay(x, y);
     const from: THREE.Object3D[] = [...this.house.group.children.filter((c) => c.visible)];
     if (things) from.push(this.thingGroup);
     const shown = (o: THREE.Object3D | null) => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
@@ -597,6 +616,8 @@ export class World {
       let o: THREE.Object3D | null = hit.object;
       while (o && !o.userData.target) o = o.parent;
       let target = o?.userData.target as Target | undefined;
+      // What is cut away to see past it can be pointed through too.
+      if (target?.kind === 'wall') { const id = target.face.slice(0, -1), w = this.project!.walls.find((q) => q.id === id); if (w && this.house.cutAt(w, hit.point.x, hit.point.z, hit.point.y)) return []; }
       const room = o && this.house.floorRoom(o, hit.faceIndex);
       if (room) target = { kind: 'floor', room };
       return target?.kind === 'thing' && skip?.has(target.id) ? [] : [{ hit, target }];
@@ -634,13 +655,14 @@ export class World {
 
   /** The side of a wall you can see. */
   private facing(list: ReturnType<typeof faces>) {
-    const c = this.camera.position;
-    return list.find((f) => ((isFlat(f.wall) ? c.z : c.x) - f.at) * (f.side === '+' ? 1 : -1) > 0);
+    const c = this.standing();
+    return list.find((f) => ((isFlat(f.wall) ? c.y : c.x) - f.at) * (f.side === '+' ? 1 : -1) > 0);
   }
 
   /** Where a point in the house is on the screen. */
   screen(x: number, y: number, z: number): { x: number; y: number } | null {
-    const v = new THREE.Vector3(x, z, y).project(this.camera), r = this.canvas.getBoundingClientRect();
+    this.line();
+    const v = new THREE.Vector3(x, z, y).project(this.seen), r = this.canvas.getBoundingClientRect();
     return v.z > 1 ? null : { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height };
   }
 
@@ -673,13 +695,29 @@ export class World {
     this.redraw();
   }
 
-  /** High enough over a spot to see the whole house from there. */
-  private heightOver(over: THREE.Vector3, yaw: number) {
-    const b = shapeBox(this.project?.rooms.flatMap((r) => r.shape) ?? []), t = Math.tan((ABOVE * Math.PI) / 360), c = Math.cos(yaw), s = Math.sin(yaw);
-    if (!Number.isFinite(b.x0)) return 12 * METER;
-    let most = 0;
-    for (const x of [b.x0 - over.x, b.x1 - over.x]) for (const z of [b.y0 - over.z, b.y1 - over.z]) most = Math.max(most, Math.abs(x * s + z * c) / t, Math.abs(x * c - z * s) / t / this.camera.aspect);
-    return most * 1.05;
+  /** The middle of some rooms, or of the whole house, and how much the isometric view has to show to take them in. */
+  private allOf(yaw: number, pitch: number, rooms = this.project?.rooms ?? []) {
+    const b = shapeBox(rooms.flatMap((r) => r.shape)), c = Math.cos(yaw), s = Math.sin(yaw), down = -Math.sin(pitch), level = Math.cos(pitch);
+    if (!Number.isFinite(b.x0)) return { center: new THREE.Vector3(), half: 6 * METER };
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    const mx = (b.x0 + b.x1) / 2, my = (b.y0 + b.y1) / 2;
+    for (const x of [b.x0 - mx, b.x1 - mx]) for (const y of [b.y0 - my, b.y1 - my]) for (const z of [0, 100]) {
+      const across = x * c - y * s, up = z * level - (x * s + y * c) * down;
+      x0 = Math.min(x0, across); x1 = Math.max(x1, across); y0 = Math.min(y0, up); y1 = Math.max(y1, up);
+    }
+    const right = (x0 + x1) / 2, along = (y0 + y1) / 2 / Math.max(0.2, down);
+    return { center: new THREE.Vector3(mx + c * right - s * along, 0, my - s * right - c * along), half: Math.max((y1 - y0) / 2, (x1 - x0) / 2 / this.camera.aspect) * 1.06 };
+  }
+
+  /** Put the camera that draws the isometric view where the other one looks. */
+  private line() {
+    const c = this.controls, { flat } = this;
+    if (!c?.isFlat) return;
+    const half = c.getHalf(), wide = half * this.camera.aspect;
+    if (flat.top !== half || flat.right !== wide) { Object.assign(flat, { left: -wide, right: wide, top: half, bottom: -half }); flat.updateProjectionMatrix(); }
+    flat.quaternion.copy(this.camera.quaternion);
+    flat.position.set(0, 0, BACK).applyQuaternion(flat.quaternion).add(c.targetPivot);
+    flat.updateMatrixWorld();
   }
 
   /** What F frames: what is picked, or the room you are in. On foot that is the best place to see it from, and in the air it is from up over it. */
@@ -692,9 +730,9 @@ export class World {
       if (!box.isEmpty()) return box;
     }
     const at = this.spot(), r = roomAt(p.rooms, at.x, at.y), b = shapeBox(r?.shape ?? p.rooms.flatMap((q) => q.shape));
+    if (this.view === 'over') { const c = this.controls, all = this.allOf(c.getYaw(), c.getPitch(), r?.shape.length ? [r] : undefined); c.isoTo(all.center, Math.max(60, all.half)); return null; }
     if (this.view === 'walk' && r) { const { position, target } = this.looking(this.lookout(p, r)); return { position: new THREE.Vector3(...position), target: new THREE.Vector3(...target) }; }
     const box = new THREE.Box3(new THREE.Vector3(b.x0, 0, b.y0), new THREE.Vector3(b.x1, 60, b.y1));
-    if (this.view !== 'orbit') return box;
     const s = box.getBoundingSphere(new THREE.Sphere()), yaw = this.controls.getYaw(), pitch = Math.min(this.controls.getPitch(), -0.95), c = Math.cos(pitch);
     const d = (s.radius / Math.sin((this.camera.fov * Math.PI) / 360)) * Math.max(1, 1 / this.camera.aspect) * 1.1;
     return { target: s.center, position: new THREE.Vector3(s.center.x + Math.sin(yaw) * c * d, s.center.y - Math.sin(pitch) * d, s.center.z + Math.cos(yaw) * c * d) };
@@ -710,16 +748,15 @@ export class World {
   opens(id: string) { return this.house.hinged(id); }
   /** The door, window or light switch you are pointing at, if you can reach it. */
   door(hit: Hit | null): string | undefined {
-    if (this.view === 'over') return undefined;
     // On foot it has to be in reach. In the air, whatever you point at will do.
-    const t = hit?.target, near = (x: number, y: number) => this.view === 'orbit' || Math.hypot(x - this.walk.x, y - this.walk.y) < 84;
+    const t = hit?.target, near = (x: number, y: number) => this.view !== 'walk' || Math.hypot(x - this.walk.x, y - this.walk.y) < 84;
     if (t?.kind === 'opening' && this.house.hinged(t.id) && near(hit!.aim.x, hit!.aim.y)) return t.id;
     if (t?.kind === 'thing' && near(hit!.aim.x, hit!.aim.y) && this.works(t.id)) return t.id;
     // The panes of an open window are out of the way, so pointing through it counts.
     const p = this.project, { origin: o, direction: d } = this.ray.ray;
     return p?.openings.find((q) => {
       const w = p.walls.find((x) => x.id === q.wall);
-      if (!w || q.kind !== 'window' || !this.house.hinged(q.id)) return false;
+      if (!w || q.kind !== 'window' || !this.house.hinged(q.id) || this.house.cutAt(w, q.at + q.w / 2, q.at + q.w / 2, q.sill + q.h)) return false;
       const flat = isFlat(w), k = (wallLine(w) - (flat ? o.z : o.x)) / (flat ? d.z : d.x), x = o.x + d.x * k, y = o.z + d.z * k, up = o.y + d.y * k, along = flat ? x : y;
       return k > 0 && along > q.at && along < q.at + q.w && up > q.sill && up < q.sill + q.h && near(x, y) && (!hit || Math.hypot(hit.aim.x - o.x, hit.aim.y - o.z, hit.aim.z - o.y) > k);
     })?.id;
@@ -728,8 +765,7 @@ export class World {
   use(id: string) { if (this.things.get(id)?.bulbs.length) this.lamp(id); else if (this.things.has(id)) this.flip(id); else this.house.use(id); this.redraw(); }
 
   private ground(x: number, y: number): THREE.Vector3 | null {
-    this.camera.updateMatrixWorld();
-    this.ray.setFromCamera(this.ndc(x, y), this.camera);
+    this.aimRay(x, y);
     return this.ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
   }
 
@@ -739,8 +775,8 @@ export class World {
   /** Turn the plan so it sits this many degrees clockwise on the screen from above. */
   turn(deg: number) {
     const c = this.controls;
-    c.topDownYaw = (deg * Math.PI) / 180;
-    if (this.view === 'over') c.setYaw(c.topDownYaw, this.still || !this.drawn ? 0 : 0.25);
+    c.isoYaw = (deg * Math.PI) / 180;
+    if (this.view === 'over') c.setYaw(c.isoYaw, this.still || !this.drawn ? 0 : 0.25);
     this.on.turned(deg); this.redraw();
   }
 
@@ -771,7 +807,8 @@ export class World {
 
   /** The way that is forward on the plan, to the nearest quarter turn. */
   ahead(): { x: number; y: number } {
-    const yaw = Math.round(-this.controls.getYaw() / (Math.PI / 2)) * (Math.PI / 2);
+    // From a corner it is a tie, which always goes the same way.
+    const yaw = Math.round(-this.controls.getYaw() / (Math.PI / 2) + 0.01) * (Math.PI / 2);
     return { x: Math.round(Math.sin(yaw)), y: -Math.round(Math.cos(yaw)) };
   }
 
@@ -798,7 +835,7 @@ export class World {
     if (!p || !r) return;
     const [mx, my] = r.shape.length ? middleOf(p, r) : [290, 560];
     this.house.shut();
-    if (this.view === 'over') { this.controls.moveTo(new THREE.Vector3(mx, this.camera.position.y, my), new THREE.Vector3(mx, 0, my), cut || !this.drawn || this.still ? 0 : 0.6); this.redraw(); return; }
+    if (this.view === 'over') { const { yaw, pitch } = this.controls.getGoal(), all = this.allOf(yaw, pitch, r.shape.length ? [r] : undefined); this.controls.isoTo(all.center, Math.max(60, all.half), cut || !this.drawn || this.still ? 0 : 0.6); this.redraw(); return; }
     this.go(r.shape.length ? this.lookout(p, r) : { x: mx, y: my, yaw: 0, pitch: 0.02 }, cut);
   }
 
@@ -850,7 +887,7 @@ export class World {
     if (position.equals(this.wasAt) && quaternion.equals(this.wasTurned) && this.camera.fov === this.wasFov) return false;
     this.wasAt.copy(position); this.wasTurned.copy(quaternion); this.wasFov = this.camera.fov;
     // From above, where you stood is kept for coming back, and the plan stays turned the way you leave it.
-    if (this.view === 'over') { if (c.getState() !== 'TRANSITION') { c.topDownYaw = c.getYaw(); this.on.turned((c.getYaw() * 180) / Math.PI); } } else {
+    if (this.view === 'over') { if (c.getState() !== 'TRANSITION') { c.isoYaw = c.getYaw(); this.on.turned((c.getYaw() * 180) / Math.PI); } } else {
       this.walk = { x: position.x, y: position.z, yaw: -c.getYaw(), pitch: c.getPitch() };
       if (this.view === 'orbit') this.walk.z = position.y;
     }
@@ -865,6 +902,38 @@ export class World {
       this.house.lid.visible = !above && !this.framed;
       this.light(); this.inside.cast();
     }
+    // On the way up it is all a long way off, so what is near and far goes along.
+    const far = this.view === 'over' || this.controls.getState() === 'TRANSITION' ? this.controls.getDistance() : 0;
+    camera.near = Math.max(1.5, far - BACK); camera.far = far + 9000; camera.updateProjectionMatrix();
+    this.line();
+    this.sky.mesh.visible = this.seen === camera;
+    this.open();
+  }
+
+  /** What the walls were last cut for. */
+  private cutFor = '';
+  private cutOf?: Project;
+  /** In the isometric view, take down the walls that are in the way. */
+  private open() {
+    const p = this.project;
+    if (!p) return;
+    const over = this.view === 'over' && !this.framed, { yaw, pitch, pivot, half } = this.controls.getGoal(), cutting = over && pitch > STEEP, r = cutting && half < ONE_ROOM ? roomAt(p.rooms, pivot.x, pivot.z)?.id : undefined;
+    const toward = { x: -Math.sin(yaw), y: -Math.cos(yaw) }, side = (n: number) => (Math.abs(n) < 0.08 ? 0 : Math.sign(n)), key = cutting ? `${side(toward.x)} ${side(toward.y)} ${r}` : '', same = this.cutOf?.walls === p.walls && this.cutOf.openings === p.openings && this.cutOf.rooms === p.rooms;
+    if (key !== this.cutFor || !same) {
+      this.cutFor = key;
+      if (this.house.cut(p, cutting ? cutaway(p, toward, r) : {})) { this.cast(true); this.cutOf = undefined; }
+    }
+    if (this.cutOf === p && this.lidWas === this.house.lid.visible) return;
+    this.cutOf = p; this.lidWas = this.house.lid.visible;
+    // What hangs on a wall goes with it, and skylights go with the roof.
+    for (const b of this.things.values()) b.node.visible = !(shapeOf(b.thing) === 'skylight' && !this.lidWas) && !this.hung(p, b.thing);
+  }
+  private lidWas = true;
+  /** True for something on a part of a wall that is cut away. */
+  private hung(p: Project, t: Thing): boolean {
+    if (mountOf(t) !== 'wall') return false;
+    const f = frontOf(t.rot), x = t.x - f.x * 2, y = t.y - f.y * 2, w = p.walls.find((q) => { const b = wallBox(q, p.walls); return x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1 && isFlat(q) === (Math.abs(f.y) > 0.5); });
+    return !!w && this.house.cutAt(w, t.x, t.y, Infinity);
   }
 
   private tick = (now: number) => {
@@ -900,7 +969,7 @@ export class World {
     if (this.waiting) return;
     if (this.made !== made.count) {
       this.made = made.count;
-      const wait = this.lens.prepare(this.scene, this.camera);
+      const wait = this.lens.prepare(this.scene, this.seen);
       if (wait) { this.waiting = true; void wait.then(() => { this.waiting = false; this.redraw(); }); return; }
     }
     if (!this.drawn) this.inside.work();
@@ -910,11 +979,11 @@ export class World {
     if (moved || doors) this.on.view();
     this.balance(this.drawn ? dt : 99);
     const held = this.drawn && !this.still ? this.spreadShadows() : [];
-    this.lens.draw(this.scene, this.camera);
+    this.lens.draw(this.scene, this.seen);
     // The shadows held back are drawn with the next pictures.
     if (held.length) { for (const l of held) l.shadow.needsUpdate = true; this.renderer.shadowMap.needsUpdate = true; this.dim = true; }
     // The first picture, and the first one after a jump, is exposed right away.
-    if (!this.drawn && !this.lens.even) { for (let i = 0; i < 2; i++) { const s = this.lens.meterNow(); if (Number.isFinite(s)) this.lens.stops = this.wants = s; this.lens.draw(this.scene, this.camera); } }
+    if (!this.drawn && !this.lens.even) { for (let i = 0; i < 2; i++) { const s = this.lens.meterNow(); if (Number.isFinite(s)) this.lens.stops = this.wants = s; this.lens.draw(this.scene, this.seen); } }
     else this.lens.meter((stops) => { if (!Number.isFinite(stops) || Math.abs(stops - this.wants) < 0.04 || this.stopped) return; this.wants = stops; });
     if (!this.drawn) { this.began = now; this.on.opened(); }
     this.drawn = true;
@@ -973,7 +1042,7 @@ export class World {
     if (!w || !h) return;
     this.renderer.setSize(w, h);
     this.lens.resize(this.canvas.width, this.canvas.height);
-    this.marks.resize(w, h);
+    this.marks.resize(w, h); this.grid.resize(this.canvas.width / w);
     this.frameView(w, h);
     this.redraw();
   }

@@ -121,6 +121,34 @@ export function runProfile(h: House, r: Run): { c0: number; c1: number; b: numbe
   return out;
 }
 
+/** A piece of plain wall, such as the one between two windows or the one over a door: its foot and its top at each end, as both can follow the roof. */
+export interface Piece { c0: number; c1: number; b0: number; b1: number; t0: number; t1: number }
+/** All the plain wall in a wall: what is left of it around its doors and windows, cut wherever its top steps or bends. */
+export function wallPieces(h: House, r: Run): Piece[] {
+  const opens = runOpenings(h, r), out: Piece[] = [];
+  for (const q of runProfile(h, r)) {
+    const top = (c: number) => q.t0 + ((q.t1 - q.t0) * (c - q.c0)) / (q.c1 - q.c0);
+    const cuts = [...new Set([q.c0, ...opens.flatMap((o) => [o.c0, o.c1]).filter((c) => c > q.c0 + EPS && c < q.c1 - EPS), q.c1])].sort((a, b) => a - b);
+    for (let i = 0; i + 1 < cuts.length; i++) {
+      const [c0, c1] = [cuts[i], cuts[i + 1]], m = (c0 + c1) / 2;
+      if (c1 - c0 < EPS) continue;
+      // Up from the foot, past each opening, to the top.
+      let foot = [q.b, q.b];
+      const add = (t0: number, t1: number) => {
+        if (Math.max(t0 - foot[0], t1 - foot[1]) < 0.3) return;
+        const last = out.find((p) => Math.abs(p.c1 - c0) < EPS && Math.abs(p.b1 - foot[0]) < EPS && Math.abs(p.t1 - t0) < EPS && Math.abs((p.b1 - p.b0) / (p.c1 - p.c0) - (foot[1] - foot[0]) / (c1 - c0)) < 0.002 && Math.abs((p.t1 - p.t0) / (p.c1 - p.c0) - (t1 - t0) / (c1 - c0)) < 0.002);
+        if (last) { last.c1 = c1; last.b1 = foot[1]; last.t1 = t1; } else out.push({ c0, c1, b0: foot[0], b1: foot[1], t0, t1 });
+      };
+      for (const o of opens.filter((p) => p.c0 < m && p.c1 > m).sort((a, b) => a.bottom - b.bottom)) {
+        const head = (c: number) => o.top0 + ((o.top1 - o.top0) * (c - o.c0)) / (o.c1 - o.c0);
+        add(o.bottom, o.bottom); foot = [Math.max(foot[0], head(c0)), Math.max(foot[1], head(c1))];
+      }
+      add(top(c0), top(c1));
+    }
+  }
+  return out;
+}
+
 /** The height of the top of the wall at its two ends and wherever its slope changes or it steps. */
 export function runTops(h: House, r: Run): { c: number; z: number }[] {
   const out: { c: number; z: number }[] = [];
@@ -227,6 +255,10 @@ const EIGHTHS = ['', '1/8', '1/4', '3/8', '1/2', '5/8', '3/4', '7/8'];
 const whole = (n: number) => { const e = Math.round(n * 8); return { i: Math.floor(e / 8), f: EIGHTHS[e % 8] }; };
 /** Inches to the nearest eighth, such as 135 1/2". */
 export const eighths = (n: number): string => { const { i, f } = whole(Math.abs(n)); return `${i || !f ? i : ''}${i && f ? ' ' : ''}${f}"`; };
+/** How tall something is, or from its lowest to its highest when its top follows the roof, such as 84 to 96 1/8". */
+export const tallest = (heights: number[]): string => { const lo = Math.min(...heights), hi = Math.max(...heights); return hi - lo > 0.1 && eighths(lo) !== eighths(hi) ? `${eighths(lo).slice(0, -1)} to ${eighths(hi)}` : eighths(lo); };
+/** The size of a piece of wall, across and then up, such as 24 1/2" × 96". */
+export const pieceSize = (q: Piece): string => `${eighths(q.c1 - q.c0)} × ${tallest([q.t0 - q.b0, q.t1 - q.b1])}`;
 /** Feet and inches to the nearest eighth, such as 11' 3 1/2". */
 export const feet = (n: number): string => { const e = Math.round(Math.abs(n) * 8) / 8, ft = Math.floor(e / 12); return ft ? `${ft}' ${eighths(e - ft * 12)}` : eighths(e); };
 /** The lengths between spots, rounded so that they add up to the length from the first to the last, rounded the same way. */

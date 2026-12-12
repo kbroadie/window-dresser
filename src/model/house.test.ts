@@ -7,7 +7,7 @@ import { affected, categoriesFor, newThing, oneFloor, put, sameTarget, usedIn } 
 import { makeLookup } from './lookup';
 import { formatHsl, parseColor, toHsl, toInputColor } from './color';
 import { blockedBy, fitIssues, flipThing, measures, measuresIn, movedTo, moveWall, placeAt, placeOpening, placeWall, removeWall, rotFrom, turnThing, walkSolids, walkTo } from './place';
-import { ceilingAt, faces, facesOf, floorPieces, isFlat, middleOf, onHouseFloor, opensHow, outlineOf, roomAt, shapeArea, wallEnds, wallLine } from './structure';
+import { ceilingAt, faces, facesOf, floorPieces, isFlat, middleOf, onHouseFloor, opensHow, outlineOf, roomAt, shapeArea, wallBox, wallEnds, wallLine } from './structure';
 import { middle, roomOf, skylights, thingSize, thingSolid } from './things';
 import type { Project } from './types';
 
@@ -216,12 +216,20 @@ describe('the stripped house', () => {
     expect([...usedIn(p)]).toEqual([SLAB]);
   });
   it('keeps every wall, with the half wall cut down, and the ceilings and roof', () => {
-    expect(p.walls.map((w) => ({ ...w, h: 0 }))).toEqual(now.walls.map((w) => ({ ...w, h: 0 })));
+    const not = (q: Project) => q.walls.filter((w) => w.id !== 'bar' && w.id !== 'bar-end');
+    expect(not(p)).toEqual(not(now));
     expect(p.walls.filter((w, i) => w.h !== now.walls[i].h).map((w) => [w.id, w.h])).toEqual([['bar', 34.5], ['bar-end', 34.5]]);
+    expect(p.walls.map((w) => w.id)).toEqual(now.walls.map((w) => w.id));
     expect([p.low, p.roof, p.rooms.map((r) => r.shape)]).toEqual([now.low, now.roof, now.rooms.map((r) => r.shape)]);
   });
-  it('has nothing in it but the skylight, and nothing is in the way', () => {
-    expect(p.things.map((t) => t.category)).toEqual(['Skylight']);
+  it('carries the half wall on from the wall beside the range, level with it on both sides, and leaves the one at its end as thick as it was', () => {
+    const at = (id: string) => wallBox(p.walls.find((w) => w.id === id)!, p.walls), range = at('kitchen-family'), bar = at('bar'), end = p.walls.find((w) => w.id === 'bar-end')!;
+    expect([bar.x0, bar.x1]).toEqual([range.x0, range.x1]);
+    expect(bar.y0).toBeLessThanOrEqual(range.y1);
+    expect([end.t, at('bar-end').x1]).toEqual([4.25, range.x1]);
+  });
+  it('has nothing in it but the skylight and the two tubs, and nothing is in the way', () => {
+    expect(p.things.map((t) => t.category).sort()).toEqual(['Skylight', 'Tub', 'Tub']);
     expect(fitIssues(p, p.things, lookup)).toEqual([]);
     expect(fitIssues(now, now.things, lookup)).toEqual([]);
   });

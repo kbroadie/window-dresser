@@ -9,6 +9,10 @@ import { room, TONE } from './shade';
 export const CLEAR = 1;
 /** Things that are only there to be pointed at. What you see in their place is drawn all at once. */
 export const POINT = 2;
+/** What the house is seen with: things get smaller farther away, or in the isometric view they don't. */
+export type Eye = THREE.PerspectiveCamera | THREE.OrthographicCamera;
+/** In the isometric view, how many inches back the camera is from what it looks at. */
+export const BACK = 3000;
 
 const FLAT = 'varying vec2 vUv;\nvoid main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 const pass = (uniforms: Record<string, THREE.IUniform>, fragmentShader: string, defines: Record<string, string | number> = {}) =>
@@ -29,7 +33,7 @@ export class Lens {
   private small: THREE.WebGLRenderTarget;
   private facing = new THREE.MeshNormalMaterial();
   private hollow = new THREE.MeshBasicMaterial({ colorWrite: false });
-  private look = { tNormal: { value: null as THREE.Texture | null }, tDepth: { value: null as THREE.Texture | null }, uSize: { value: new THREE.Vector2() }, uLens: { value: new THREE.Vector4() } };
+  private look = { tNormal: { value: null as THREE.Texture | null }, tDepth: { value: null as THREE.Texture | null }, uSize: { value: new THREE.Vector2() }, uLens: { value: new THREE.Vector4() }, uFlat: room.uFlat };
   private find: FullScreenQuad;
   private soften: FullScreenQuad;
   private finish: FullScreenQuad;
@@ -49,17 +53,18 @@ export class Lens {
 
     // How much of the space above each spot is open, from the highest thing on either side of it in a few directions.
     this.find = pass(this.look, `#include <common>
-uniform sampler2D tNormal, tDepth; uniform vec2 uSize; uniform vec4 uLens;
+uniform sampler2D tNormal, tDepth; uniform vec2 uSize; uniform vec4 uLens; uniform float uFlat;
 varying vec2 vUv;
-float deep(vec2 uv) { return uLens.z * uLens.w / (uLens.w - textureLod(tDepth, uv, 0.0).r * (uLens.w - uLens.z)); }
-vec3 spot(vec2 uv) { float z = deep(uv); return vec3((uv * 2.0 - 1.0) * uLens.xy * z, -z); }
+// With nothing smaller for being farther away, depths are counted from what the camera looks at, which keeps them exact.
+float deep(vec2 uv) { if (uFlat > 0.0) return uLens.z + textureLod(tDepth, uv, 0.0).r * (uLens.w - uLens.z) - uFlat; return uLens.z * uLens.w / (uLens.w - textureLod(tDepth, uv, 0.0).r * (uLens.w - uLens.z)); }
+vec3 spot(vec2 uv) { float z = deep(uv); return vec3((uv * 2.0 - 1.0) * uLens.xy * (uFlat > 0.0 ? 1.0 : z), -z); }
 void main() {
-  vec3 p = spot(vUv), n = normalize(texture2D(tNormal, vUv).xyz * 2.0 - 1.0), v = normalize(-p);
-  float z = -p.z;
-  if (z > 1600.0) { gl_FragColor = vec4(1.0, z, 0.0, 1.0); return; }
-  p += n * z * 0.002;
+  vec3 p = spot(vUv), n = normalize(texture2D(tNormal, vUv).xyz * 2.0 - 1.0), v = uFlat > 0.0 ? vec3(0.0, 0.0, 1.0) : normalize(-p);
+  float z = -p.z, by = uFlat > 0.0 ? 1.0 : z;
+  if (z > 1600.0 || (uFlat > 0.0 && uLens.y > 700.0)) { gl_FragColor = vec4(1.0, z, 0.0, 1.0); return; }
+  p += n * by * (uFlat > 0.0 ? uLens.y / uSize.y : 0.002);
   // Up to this many inches away, and never more than a third of the picture.
-  float wide = min(RADIUS / (z * uLens.y * 2.0), 0.35), seen = 0.0;
+  float wide = min(RADIUS / (by * uLens.y * 2.0), 0.35), seen = 0.0;
   vec2 cell = mod(floor(gl_FragCoord.xy), 4.0);
   float turn = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))), jump = (mod(cell.x * 5.0 + cell.y * 3.0, 16.0) + 0.5) / 16.0;
   for (int s = 0; s < SLICES; s ++) {
@@ -80,7 +85,7 @@ void main() {
   }
   gl_FragColor = vec4(clamp(seen / float(SLICES), 0.03, 1.0), z, 0.0, 1.0);
 }`, { RADIUS: '26.0', SLICES: quick ? 2 : 3, STEPS: quick ? 4 : 6 });
-    this.soften = pass({ tAo: { value: null }, uBy: { value: new THREE.Vector2() } }, `uniform sampler2D tAo; uniform vec2 uBy; varying vec2 vUv;
+    this.soften = pass({ tAo: { value: null }, uBy: { value: new THREE.Vector2() }, uFlat: room.uFlat }, `uniform sampler2D tAo; uniform vec2 uBy; uniform float uFlat; varying vec2 vUv;
 void main() {
   vec2 mid = texture2D(tAo, vUv).rg, a = texture2D(tAo, vUv - uBy).rg, b = texture2D(tAo, vUv + uBy).rg;
   float sum = mid.r, all = 1.0;
@@ -89,7 +94,7 @@ void main() {
   for (int i = -3; i <= 3; i ++) {
     if (i == 0) continue;
     vec2 s = texture2D(tAo, vUv + uBy * float(i)).rg;
-    float w = exp(-float(i * i) / 7.0) * max(0.0, 1.0 - abs(s.g - mid.g - slope * float(i)) / (mid.g * 0.004 + 0.15));
+    float w = exp(-float(i * i) / 7.0) * max(0.0, 1.0 - abs(s.g - mid.g - slope * float(i)) / (uFlat > 0.0 ? 1.0 + abs(mid.g) * 0.001 : mid.g * 0.004 + 0.15));
     sum += s.r * w; all += w;
   }
   gl_FragColor = vec4(sum / all, mid.g, 0.0, 1.0);
@@ -134,7 +139,7 @@ void main() {
 
   private newest = 0;
   /** Get every material ready on the side, all at once, so the page never freezes for it. Gives back something to wait for if any of them are new. */
-  prepare(scene: THREE.Scene, camera: THREE.PerspectiveCamera): Promise<unknown> | undefined {
+  prepare(scene: THREE.Scene, camera: Eye): Promise<unknown> | undefined {
     const r = this.renderer;
     r.setRenderTarget(this.picture);
     camera.layers.enable(CLEAR);
@@ -145,12 +150,13 @@ void main() {
     return done;
   }
 
-  draw(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
+  draw(scene: THREE.Scene, camera: Eye) {
     const { renderer: r, near } = this;
     room.uAoSize.value.set(0, 0);
+    room.uFlat.value = camera instanceof THREE.OrthographicCamera ? BACK : 0;
     if (!this.even) {
-      const tall = Math.tan((camera.fov * Math.PI) / 360);
-      this.look.uLens.value.set(tall * camera.aspect, tall, camera.near, camera.far);
+      if (camera instanceof THREE.OrthographicCamera) this.look.uLens.value.set(camera.right, camera.top, camera.near, camera.far);
+      else { const tall = Math.tan((camera.fov * Math.PI) / 360); this.look.uLens.value.set(tall * camera.aspect, tall, camera.near, camera.far); }
       camera.layers.set(0);
       scene.overrideMaterial = this.facing;
       r.setRenderTarget(this.shape); r.render(scene, camera);

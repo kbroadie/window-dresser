@@ -9,6 +9,8 @@ export interface Look {
   color: string;
   /** Face material: a pattern reference or the same color. */
   face: string;
+  /** Which way it is made, for a kind that comes in more than one. */
+  form?: string;
 }
 
 const LINE = 'hsla(165, 25%, 14%, 0.6)';
@@ -22,7 +24,7 @@ const soft = { ...line, stroke: SOFT };
 const doors = (w: number, target: number) => Math.max(1, Math.round(w / target));
 
 export function frontView(shape: Shape, w: number, h: number, look: Look): ReactNode {
-  const { color, face } = look;
+  const { color, face, form } = look;
   switch (shape) {
     case 'vanity': {
       const leg = Math.min(7, h * 0.2), topH = 1.5, bodyH = h - leg - topH;
@@ -193,14 +195,33 @@ export function frontView(shape: Shape, w: number, h: number, look: Look): React
     case 'sink':
       return <rect width={w} height={h} rx={1.5} fill="none" {...soft} strokeDasharray="1.2 1" />;
     case 'fridge':
+      if (form === 'top-freezer') return (
+        <>
+          <rect width={w} height={h} rx={0.8} fill={color} {...line} />
+          <path d={`M${w * 0.05} ${h * 0.345}L${w * 0.13} ${h * 0.372}H${w * 0.87}L${w * 0.95} ${h * 0.345}Z`} fill={shade(color, -10)} {...soft} />
+          <path d={`M0 ${h * 0.345}H${w}`} {...line} strokeWidth={0.7} />
+          <rect x={w * 0.83} y={2.4} width={w * 0.11} height={0.8} fill={shade(color, -25)} />
+        </>
+      );
       return (
         <>
           <rect width={w} height={h} rx={0.8} fill={color} {...line} />
-          <path d={`M0 ${h * 0.66}H${w}M${w / 2} 0V${h * 0.66}`} fill="none" {...line} />
-          <path d={`M${w / 2 - 1.8} ${h * 0.2}v${h * 0.3}M${w / 2 + 1.8} ${h * 0.2}v${h * 0.3}M${w * 0.25} ${h * 0.7}h${w * 0.5}`} stroke={shade(color, -25)} strokeWidth={0.9} strokeLinecap="round" />
+          <rect y={h * 0.573} width={w} height={h * 0.027} fill="hsl(200, 6%, 20%)" />
+          <path d={`M${w / 2} 0V${h * 0.573}`} fill="none" {...line} strokeWidth={0.6} />
         </>
       );
     case 'range':
+      if (form === 'guard') return (
+        <>
+          <rect y={0.8} width={w} height={h - 0.8} fill={color} {...line} />
+          <rect width={w} height={1.8} fill="hsl(200, 6%, 14%)" />
+          {[0.16, 0.29, 0.5, 0.71, 0.84].map((k) => <circle key={k} cx={w * k} cy={3.7} r={1.25} fill={shade(color, 8)} {...line} strokeWidth={0.3} />)}
+          <rect y={8.6} width={w} height={h * 0.49} fill="hsl(200, 8%, 10%)" />
+          <rect x={w * 0.17} y={12} width={w * 0.66} height={h * 0.27} fill="hsl(200, 6%, 20%)" />
+          <path d={`M1 7h${w - 2}`} stroke={shade(color, 10)} strokeWidth={1.3} strokeLinecap="round" />
+          <path d={`M0 ${h - 6.2}H${w}`} {...line} strokeWidth={0.8} />
+        </>
+      );
       return (
         <>
           <rect y={0.8} width={w} height={h - 0.8} fill={color} {...line} />
@@ -220,6 +241,15 @@ export function frontView(shape: Shape, w: number, h: number, look: Look): React
       );
     case 'microwave':
     case 'dishwasher':
+      if (form === 'pocket') return (
+        <>
+          <rect x={0.3} y={0.3} width={w - 0.6} height={h - 2.6} fill={color} {...line} />
+          <rect x={1.2} y={h - 2.3} width={w - 2.4} height={2.1} fill="hsl(200, 6%, 14%)" />
+          <rect x={w * 0.06} y={2.2} width={w * 0.88} height={2.1} fill={shade(color, -18)} {...soft} />
+          <rect x={w * 0.28} y={2.2} width={w * 0.44} height={2.1} fill={shade(color, 8)} {...soft} /><rect x={w * 0.46} y={2.8} width={w * 0.08} height={0.8} fill="hsl(200, 6%, 14%)" />
+          <rect x={w * 0.44} y={h - 6.4} width={w * 0.12} height={1} fill="hsl(224, 52%, 27%)" />
+        </>
+      );
       return (
         <>
           <rect x={0.3} y={1.6} width={w - 0.6} height={h - 5.5} fill={color} {...line} />
@@ -228,6 +258,14 @@ export function frontView(shape: Shape, w: number, h: number, look: Look): React
       );
     case 'washer':
     case 'dryer':
+      if (form === 'stacked') return (
+        <>
+          <rect width={w} height={h} rx={0.6} fill={color} {...line} />
+          <rect x={2.5} y={2.5} width={w - 5} height={h * 0.3} rx={0.6} fill={shade(color, 3)} {...line} />
+          <path d={`M0 ${h * 0.37}H${w}M0 ${h * 0.44}H${w}M0 ${h * 0.54}H${w}`} {...line} />
+          {[0.18, 0.4, 0.64, 0.84].map((k) => <circle key={k} cx={w * k} cy={h * 0.405} r={1} fill={shade(color, -20)} {...soft} />)}
+        </>
+      );
       return (
         <>
           <rect width={w} height={h} rx={1} fill={color} {...line} />

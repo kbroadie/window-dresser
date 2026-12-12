@@ -38,7 +38,7 @@ export const PIECES: Piece[] = [
   { id: 'base-microwave', name: 'Microwave cabinet', shape: 'cabinetBase', form: 'microwave', fits: each([24, 27, 30], 24, [36]), special: true },
   { id: 'base-end', name: 'End shelf cabinet, open', shape: 'cabinetBase', form: 'open', fits: each([9, 12], 24, [36]), special: true },
   { id: 'base-shallow', name: 'Shallow cabinet, a cupboard on a toe kick', shape: 'cabinetBase', form: 'doorDrawer', fits: each(steps(9, 36), 12, [36]), special: true },
-  { id: 'base-blind', name: 'Blind corner cabinet', shape: 'cabinetBase', form: 'blind', fits: each([36, 39, 42, 45, 48], 24, [36]), corner: true },
+  { id: 'base-blind', name: 'Blind corner cabinet', shape: 'cabinetBase', form: 'blind', fits: each([33, 36, 39, 42, 45, 48], 24, [36]), corner: true },
   { id: 'base-susan', name: 'Lazy Susan corner cabinet', shape: 'cabinetBase', form: 'susan', fits: square([33, 36], 36), corner: true },
   // Cupboards, on the wall.
   { id: 'wall', name: 'Cupboard', shape: 'cabinetUpper', form: 'doors', fits: [...each(steps(9, 36), 12, [30, 36, 42]), ...each([30, 33, 36], 12, [12, 15, 18, 24])] },

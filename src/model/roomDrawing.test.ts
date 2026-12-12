@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { defaultProject } from '../data/defaultProject';
-import { eighths, feet, lengthsOf, nearestWalls, piecesAlong, planStrings, roomBox, roomRuns, runOpenings, runTops, tiersOf } from './roomDrawing';
+import { eighths, feet, lengthsOf, nearestWalls, piecesAlong, planStrings, roomBox, roomRuns, runOpenings, runProfile, runTops, tallest, tiersOf, wallPieces } from './roomDrawing';
 import { OUTSIDE } from './structure';
 
 const p = defaultProject('now'), bare = defaultProject(), rooms = p.rooms.filter((r) => r.shape.length && r.id !== OUTSIDE && !r.sky);
@@ -40,6 +40,26 @@ describe('the walls of a room', () => {
       expect(parts[0].a).toBeCloseTo(q.c0, 3); expect(parts[parts.length - 1].b).toBeCloseTo(q.c1, 3);
       parts.slice(1).forEach((s, i) => expect(s.a).toBeCloseTo(parts[i].b, 3));
     }
+  });
+});
+
+describe('the plain wall around doors and windows', () => {
+  const size = (b0: number, b1: number, t0: number, t1: number, w: number) => ((t0 - b0 + t1 - b1) / 2) * w;
+  it('is all of every wall that isn\'t a door or a window, with nothing counted twice', () => {
+    for (const h of [p, bare]) for (const r of h.rooms.filter((q) => q.shape.length)) for (const q of roomRuns(h, r)) {
+      const all = runProfile(h, q).reduce((s, n) => s + size(n.b, n.b, n.t0, n.t1, n.c1 - n.c0), 0), plain = wallPieces(h, q).reduce((s, n) => s + size(n.b0, n.b1, n.t0, n.t1, n.c1 - n.c0), 0);
+      // A doorway as tall as the ceiling is a gap in the wall, not a hole in it.
+      const whole = runProfile(h, q), open = runOpenings(h, q).filter((n) => whole.some((m) => m.c0 < (n.c0 + n.c1) / 2 && m.c1 > (n.c0 + n.c1) / 2)).reduce((s, n) => s + size(n.bottom, n.bottom, n.top0, n.top1, n.c1 - n.c0), 0);
+      expect(Math.abs(all - plain - open) / all, `${r.name} ${q.letter}`).toBeLessThan(0.002);
+    }
+  });
+  it('has the wall beside, over and under a window', () => {
+    const a = roomRuns(p, room('bedroom-2'))[0], [w] = runOpenings(p, a), over = wallPieces(p, a).filter((q) => q.c0 >= w.c0 - 0.1 && q.c1 <= w.c1 + 0.1);
+    expect(over.map((q) => [q.b0, q.c1 - q.c0])).toEqual([[0, w.o.w], [w.top0, w.o.w]]);
+    expect(over[0].t0).toBe(w.bottom);
+  });
+  it('says a height once when it is level, and both when it follows the roof', () => {
+    expect([tallest([84, 84.05]), tallest([100.5, 96.125])]).toEqual(['84"', '96 1/8 to 100 1/2"']);
   });
 });
 

@@ -2,11 +2,12 @@ import * as THREE from 'three';
 import { lightness, shade } from '../model/color';
 import { shapeOf, tierGap } from '../model/things';
 import { boxesIn } from '../model/stock';
-import { formOf } from '../model/pieces';
+import { formOf, pieceById } from '../model/pieces';
 
 /** A box narrower than any cabinet, in a project from before fillers were taken out, is drawn as a plain panel. */
 const FILLER = 6;
 import type { Lookup, Option, Shape, Textures, Thing } from '../model/types';
+import { frenchDoors, frontDishwasher, gasRange, stackedLaundry, topFreezer } from './appliances';
 import { Kit, type Hole } from './kit';
 import { CLEAR } from './lens';
 import type { Files } from './files';
@@ -40,7 +41,7 @@ const PORCELAIN = 'hsl(45, 18%, 95%)', CHROME = 'hsl(205, 5%, 78%)', STEEL = 'hs
 
 /** What is there today, by shape. */
 const TODAY: Partial<Record<Shape, string>> = {
-  vanity: 'hsl(19, 36%, 34%)', cabinetBase: 'hsl(40, 16%, 88%)', cabinetUpper: 'hsl(40, 16%, 88%)', cabinetTall: 'hsl(40, 16%, 88%)', ledge: 'hsl(38, 18%, 84%)', fridge: 'hsl(45, 8%, 92%)', range: 'hsl(45, 8%, 92%)', hood: 'hsl(45, 8%, 92%)', microwave: 'hsl(45, 12%, 92%)', dishwasher: 'hsl(215, 6%, 12%)',
+  vanity: 'hsl(19, 36%, 34%)', cabinetBase: 'hsl(40, 16%, 88%)', cabinetUpper: 'hsl(40, 16%, 88%)', cabinetTall: 'hsl(40, 16%, 88%)', ledge: 'hsl(38, 18%, 84%)', fridge: 'hsl(45, 8%, 92%)', range: 'hsl(45, 8%, 92%)', hood: 'hsl(45, 8%, 92%)', microwave: 'hsl(45, 12%, 92%)', dishwasher: 'hsl(210, 4%, 76%)',
   faucet: CHROME, trim: CHROME, mirror: CHROME, sconce: CHROME, sink: PORCELAIN, ceilingFan: 'hsl(40, 12%, 90%)', ceilingLight: 'hsl(45, 12%, 94%)', surround: 'hsl(40, 14%, 90%)', towelBar: CHROME, paperHolder: CHROME, vent: 'hsl(48, 16%, 74%)', cooler: 'hsl(43, 24%, 75%)', heatLamp: 'hsl(45, 16%, 91%)', switch: 'hsl(45, 14%, 91%)', outlet: 'hsl(45, 14%, 91%)',
 };
 const METAL = new Set<Shape>(['faucet', 'trim', 'sconce', 'towelBar', 'paperHolder', 'floorLamp', 'ceilingLight']);
@@ -123,7 +124,7 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
   const white = mats.flat(shape === 'toilet' || shape === 'tub' ? color : PORCELAIN, 0.14, 0, both), chrome = flat(CHROME, 0.16, 1), steel = flat(STEEL, 0.34, 0.9), dark = flat(DARK, 0.35), brass = flat(BRASS, 0.26, 0.95), black = flat(DARK, 0.08);
   const face = option && (option.gen || option.textureId || option.look?.maps) ? mats.product(option, textures, {}, undefined, 'plain') : METAL.has(shape) ? flat(color, 0.24, 0.95) : flat(color, 0.5);
   const body = flat(color, 0.5), deeper = flat(shade(color, -9), 0.6), legs = flat(option?.gen?.kind === 'wood' ? shade(color, -6) : 'hsl(24, 34%, 28%)', 0.5);
-  const brushed = !!option && /brushed/i.test(option.name), metal = (c = color) => (brushed ? mats.brushed(c) : flat(c, 0.3, 0.75));
+  const brushed = !option ? shape === 'dishwasher' : /brushed|stainless/i.test(option.name), metal = (c = color) => (brushed ? mats.brushed(c) : flat(c, 0.3, 0.75));
   const counter = top ? mats.product(top, textures) : undefined;
   /** An appliance handle: a steel bar from one point on the front to another, on a post at each end. */
   const bar = (x0: number, y0: number, x1: number, y1: number) => {
@@ -140,6 +141,8 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
     return k.box(m, W - r * 2 + 0.2, H - r * 2 + 0.2, 0.4, x, y0 + r - 0.1, z + 0.2).box(m, r, H, 0.75, x - W / 2 + r / 2, y0, z + 0.37).box(m, r, H, 0.75, x + W / 2 - r / 2, y0, z + 0.37)
       .box(m, W - r * 2, r, 0.75, x, y0, z + 0.37).box(m, W - r * 2, r, 0.75, x, y0 + H - r, z + 0.37);
   };
+  /** One of the pieces a home center sells, at its real depth. */
+  const catalog = !!pieceById(t.piece);
   const knobs = !option && shape.startsWith('cabinet'), cream = flat('hsl(42, 30%, 85%)', 0.35);
   // Slab doors open with a push or from the gap above, so they have nothing to hold.
   const slab = option?.form === 'slab', pull = (x: number, y: number, z: number, tall = true) => (slab ? k : held(x, y, z, tall));
@@ -361,17 +364,18 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
     }
     case 'cabinetBase': {
       // The boxes sit back an inch from the front of the counter, and reach the wall unless they are shallower than it.
-      const kick = 4, slab = 1.5, ch = h - kick - slab, cd = d - 1, deep = Math.min(t.deep ?? cd, cd), z0 = cd - deep, kind = formOf(t, shape);
+      // A cabinet from the catalog is a 24 in. box: its doors stand out past that, and the counter hangs over them to 25 1/2. The counters here now are 24 in. all told.
+      const kick = 4, slab = 1.5, ch = h - kick - slab, past = catalog ? 1.5 : 0, cd = catalog ? d + 0.8 : d - 1, deep = Math.min(t.deep !== undefined ? t.deep + (catalog ? 0.8 : 0) : cd, cd), z0 = cd - deep, kind = formOf(t, shape);
       const drawer = Math.min(6.5, ch * 0.25), ends = [-w / 2, ...bays.flat(), w / 2], boxes = boxesOf(t, w), m = counter ?? flat('hsl(38, 18%, 84%)', 0.35);
       if (kind === 'susan') {
         // An L into the corner, 24 in. deep along each wall, with two doors hinged together across the inside corner and a turntable behind them.
-        const s = t.flip ? -1 : 1, a = 24, X = (x: number) => s * x;
-        k.box(dark, w, kick, a - 3, 0, 0, (a - 3) / 2).box(dark, a - 3, kick, d, X(w / 2 - (a - 3) / 2), 0, d / 2);
+        const s = t.flip ? -1 : 1, a = catalog ? 24.8 : 24, lip = a + (catalog ? 0.7 : 1), X = (x: number) => s * x;
+        k.box(dark, w, kick, a - 3.8, 0, 0, (a - 3.8) / 2).box(dark, a - 3.8, kick, d, X(w / 2 - (a - 3.8) / 2), 0, d / 2);
         k.box(body, w, ch, a - 0.8, 0, kick, (a - 0.8) / 2).box(body, a - 0.8, ch, d - a + 0.8, X(w / 2 - (a - 0.8) / 2), kick, a - 0.8 + (d - a + 0.8) / 2);
         front(X(-a / 2), kick + 0.2, w - a, ch - 0.2, a - 0.8);
         k.box(face, 0.75, ch - 0.5, d - a - 0.3, X(w / 2 - a + 0.8 - 0.37), kick + 0.35, a + (d - a) / 2);
         pull(X(-a / 2 - (w - a) / 2 + 1.8), h - slab - 4, a - 0.8);
-        const top = new THREE.Shape([[-w / 2, 0], [w / 2, 0], [w / 2, d], [w / 2 - a - 1, d], [w / 2 - a - 1, a + 1], [-w / 2, a + 1]].map(([p, q]) => new THREE.Vector2(X(p), q)));
+        const top = new THREE.Shape([[-w / 2, 0], [w / 2, 0], [w / 2, d], [w / 2 - lip, d], [w / 2 - lip, lip], [-w / 2, lip]].map(([p, q]) => new THREE.Vector2(X(p), q)));
         k.add(m, new THREE.ExtrudeGeometry(top, { depth: slab, bevelEnabled: false }).rotateX(Math.PI / 2).translate(0, h, 0));
         if (!t.through) k.box(m, w, 3.5, 0.75, 0, h, 0.375).box(m, 0.75, 3.5, d - 0.75, X(w / 2 - 0.375), h, 0.75 + (d - 0.75) / 2);
         break;
@@ -379,7 +383,7 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
       for (let i = 0; i < ends.length; i += 2) {
         const [a, b] = [ends[i], ends[i + 1]];
         if (b - a < 1) continue;
-        k.box(dark, b - a, kick, deep - 3, (a + b) / 2, 0, z0 + (deep - 3) / 2);
+        k.box(dark, b - a, kick, deep - 3.8, (a + b) / 2, 0, z0 + (deep - 3.8) / 2);
         carcass(b - a, ch, deep - 0.8, kick, z0, body, (a + b) / 2);
         // Nothing opens behind the cabinets around the corner. A filler is one plain panel.
         const blind = kind === 'blind';
@@ -416,7 +420,7 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
           }
         }
       }
-      k.slab(m, w, slab, d, 0, h - slab, d / 2, 0, holes);
+      k.slab(m, w, slab, d + past, 0, h - slab, (d + past) / 2, 0, holes);
       if (!t.through) k.box(m, w, 3.5, 0.75, 0, h, 0.375);
       break;
     }
@@ -455,7 +459,7 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
         k.add(face, at(new THREE.BoxGeometry(len - 1, h - 0.3, 0.75).translate(0, h / 2, 0.38))).add(knobs ? cream : brass, at(new THREE.SphereGeometry(0.75, 16, 12).translate(s * (len / 2 - 2.4), 4, 1.5)));
         break;
       }
-      const z = d - 0.8, lo = h > 16 ? 4 : h / 2, shelves = (x: number, bw: number) => { for (let y = 0.75 + (h - 1.5) / Math.max(1, Math.round(h / 13)); y < h - 2; y += (h - 1.5) / Math.max(1, Math.round(h / 13))) k.box(body, bw - 1.5, 0.75, 0.4, x, y, z + 0.3); };
+      const z = catalog ? d : d - 0.8, lo = h > 16 ? 4 : h / 2, shelves = (x: number, bw: number) => { for (let y = 0.75 + (h - 1.5) / Math.max(1, Math.round(h / 13)); y < h - 2; y += (h - 1.5) / Math.max(1, Math.round(h / 13))) k.box(body, bw - 1.5, 0.75, 0.4, x, y, z + 0.3); };
       k.box(body, w, h, z, 0, 0, z / 2);
       for (const o of boxesOf(t, w)) {
         const mid = (o.a + o.b) / 2, side = (c: { i: number; n: number; w: number }) => (c.n === 1 || c.i % 2 === 0 ? 1 : -1) * (c.w / 2 - 1.8);
@@ -496,10 +500,11 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
       break;
     }
     case 'cabinetTall': {
-      k.box(dark, w, 4, d - 4, 0, 0, (d - 4) / 2).box(body, w, h - 4, d - 0.8, 0, 4, (d - 0.8) / 2);
+      const z = catalog ? d : d - 0.8;
+      k.box(dark, w, 4, z - 3, 0, 0, (z - 3) / 2).box(body, w, h - 4, z, 0, 4, z / 2);
       if (formOf(t, shape) === 'oven') {
         // Two drawers, a wall oven at a height to reach into, and doors over it.
-        const z = d - 0.8, o0 = 31, o1 = o0 + 29, ow = w - 3;
+        const o0 = 31, o1 = o0 + 29, ow = w - 3;
         front(0, 4, w, 13.5, z); front(0, 17.5, w, o0 - 18, z); pull(0, 15, z, false); pull(0, o0 - 3, z, false);
         k.box(dark, w - 1.5, o1 - o0 + 1, 0.2, 0, o0 - 0.5, z - 0.1);
         k.box(steel, ow, o1 - o0, 1.4, 0, o0, z + 0.2).box(black, ow - 6, 14, 0.1, 0, o0 + 5, z + 0.92).box(black, ow - 2, 3, 0.1, 0, o1 - 4, z + 0.92);
@@ -507,7 +512,7 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
         for (const c of across(w, 20)) { front(c.x, o1 + 0.5, c.w, h - o1 - 0.5, z); pull(c.x + (c.n === 1 || c.i % 2 === 0 ? 1 : -1) * (c.w / 2 - 1.8), o1 + 4, z); }
         break;
       }
-      for (const c of across(w, 20)) { front(c.x, 4, c.w, (h - 4) * 0.62, d - 0.8); front(c.x, 4 + (h - 4) * 0.62, c.w, (h - 4) * 0.38, d - 0.8); for (const y of [0.48, 0.74]) pull(c.x + (c.n === 1 || c.i % 2 === 0 ? 1 : -1) * (c.w / 2 - 1.8), h * y, d - 0.8); }
+      for (const c of across(w, 20)) { front(c.x, 4, c.w, (h - 4) * 0.62, z); front(c.x, 4 + (h - 4) * 0.62, c.w, (h - 4) * 0.38, z); for (const y of [0.48, 0.74]) pull(c.x + (c.n === 1 || c.i % 2 === 0 ? 1 : -1) * (c.w / 2 - 1.8), h * y, z); }
       break;
     }
     case 'sink': {
@@ -526,13 +531,12 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
       break;
     }
     case 'fridge': {
-      // One plain block with flush doors, a fine line where they meet, and a long bar on each door.
-      const split = h * 0.64, m = option ? (/steel|silver|gray/i.test(option.name + option.swatch) || lightness(color) < 80 && lightness(color) > 55 ? metal() : flat(color, 0.35)) : flat(color, 0.4);
-      k.box(dark, w - 2, 3, d - 4, 0, 0, (d - 4) / 2).soft(m, w, h - 3, d, 0, 3, d / 2, 0.5).box(dark, w - 0.6, 0.3, 0.1, 0, split, d + 0.01);
-      bar(-w / 2 + 2.5, split + 3, -w / 2 + 2.5, Math.min(h - 3, split + 16)); bar(-w / 2 + 2.5, split - 3, -w / 2 + 2.5, Math.max(8, split - 26));
+      const steel = option ? /steel|silver|gray/i.test(option.name + option.swatch) || (lightness(color) < 80 && lightness(color) > 55) : false;
+      (option?.form === 'french' ? frenchDoors : topFreezer)({ k, mats, w, d, h, color, steel });
       break;
     }
     case 'range': {
+      if (option?.form === 'guard') { gasRange({ k, mats, w, d, h, color, steel: brushed }); break; }
       // A slide-in range, no deeper than the counter beside it. Two cast iron grates stand on feet over the burners, from end to end,
       // with fingers that reach in over each burner for a pot to sit on. A black cooktop can go over the steel oven.
       const m = option && lightness(color) < 80 ? metal() : flat(color, 0.35), gas = !option || /\bgas\b/i.test(option.name), iron = flat('hsl(215, 4%, 14%)', 0.6);
@@ -593,12 +597,14 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
     }
     case 'dishwasher': {
       // A flush door with the controls along its top edge, out of sight, and a bar to pull it open.
-      const m = option && lightness(color) < 80 ? metal() : flat(color, 0.35);
+      const m = (!option || lightness(color) < 80) ? metal() : flat(color, 0.35);
+      if (!option || option.form === 'pocket') { frontDishwasher({ k, mats, w, d, h, color, steel: lightness(color) < 80 }); break; }
       k.box(dark, w - 1, 4, d - 3, 0, 0, (d - 3) / 2).box(m, w, h - 4, d, 0, 4, d / 2).box(dark, w - 0.6, 0.25, 0.1, 0, h - 4.5, d + 0.01);
       bar(-w / 2 + 3, h - 7, w / 2 - 3, h - 7);
       break;
     }
     case 'washer': case 'dryer': {
+      if (option?.form === 'stacked') { stackedLaundry({ k, mats, w, d, h, color, steel: false }); break; }
       const m = flat(color, 0.3), y = h * 0.46, r = w * 0.31;
       k.soft(m, w, h - 0.5, d - 0.6, 0, 0.5, (d - 0.6) / 2, 0.8).box(dark, w - 2, h * 0.11, 0.3, 0, h * 0.85, d - 0.55);
       const ring = (m2: THREE.Material, r1: number, r2: number, z: number, deep: number) => k.add(m2, new THREE.CylinderGeometry(r1, r2, deep, 40).rotateX(Math.PI / 2).translate(0, y, z));

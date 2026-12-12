@@ -18,6 +18,7 @@ import sixteenth from '../data/house-16.json';
 import seventeenth from '../data/house-17.json';
 import eighteenth from '../data/house-18.json';
 import nineteenth from '../data/house-19.json';
+import twentieth from '../data/house-20.json';
 import { rotFrom } from '../model/place';
 import { faces, isFlat, wallSpan } from '../model/structure';
 import { remap } from '../model/remap';
@@ -30,7 +31,7 @@ import { asJson, diff, patch, same } from './change';
  */
 
 /** The starting house as it was. */
-export const houseAt = (plan: number): House => (plan >= PLAN ? defaultHouse() : (structuredClone([first, second, third, fourth, fifth, sixth, seventh, eighth, ninth, tenth, eleventh, twelfth, thirteenth, fourteenth, fifteenth, sixteenth, seventeenth, eighteenth, nineteenth][plan - 1] ?? first) as unknown as House));
+export const houseAt = (plan: number): House => (plan >= PLAN ? defaultHouse() : (structuredClone([first, second, third, fourth, fifth, sixth, seventh, eighth, ninth, tenth, eleventh, twelfth, thirteenth, fourteenth, fifteenth, sixteenth, seventeenth, eighteenth, nineteenth, twentieth][plan - 1] ?? first) as unknown as House));
 /** Which measurements something saved started from. The first ones weren't marked. */
 export const planOf = (plan: unknown) => (typeof plan === 'number' ? plan : 1);
 
@@ -61,7 +62,8 @@ const moved = (h: House, was: House, now: House) => {
 const anyWall = (h: House, was: House) =>
   !same(h.walls, was.walls) || !same(h.low, was.low) || !same(h.roof, was.roof) || h.rooms.some((r) => { const b = was.rooms.find((x) => x.id === r.id); return b ? !same(b.shape, r.shape) : r.shape.length > 0; });
 
-function thingsIn(list: Thing[], then: House, now: House): Thing[] {
+/** Things kept against the walls they stood against, where those have moved. */
+export function thingsIn(list: Thing[], then: House, now: House): Thing[] {
   const was = now.things.some((t) => t.id === 'primary-cabinet') ? { ...then, things: then.things.flatMap((t) => (!t.optionId ? [t] : list.some((x) => x.id === t.id && x.optionId) ? [] : [{ ...t, optionId: null }])) } : then;
   const before = faces(was), after = faces(now), moved = remap(was, now);
   /** Whatever had its back to a wall still does, and everything keeps its place between the walls around it. */

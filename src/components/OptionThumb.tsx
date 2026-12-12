@@ -31,7 +31,7 @@ export const OptionThumb = memo(function OptionThumb({ option }: { option: Optio
       <svg className="thumb" viewBox={`${(w - W) / 2} ${(h - H) / 2} ${W} ${H}`} aria-hidden="true">
         <defs>{defs}</defs>
         <rect x={(w - W) / 2} y={(h - H) / 2} width={W} height={H} fill="var(--thumb)" />
-        {frontView(def.shape, w, h, { color: option.swatch, face: fill })}
+        {frontView(def.shape, w, h, { color: option.swatch, face: fill, form: option.form })}
       </svg>
     );
   }

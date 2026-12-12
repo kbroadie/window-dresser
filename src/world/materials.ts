@@ -191,9 +191,9 @@ export class Materials {
   brushed(color: string, double = false) {
     const key = JSON.stringify(['brushed', color, double]), had = this.cache.get(key);
     if (had) return had;
-    const map = streaks(0.8), rough = streaks(0.55);
+    const map = streaks(0.9), rough = streaks(0.75);
     map.colorSpace = THREE.SRGBColorSpace;
-    return this.make(key, 'plain', { color, map, roughnessMap: rough, roughness: 0.5, metalness: 0.85, ...(double ? { side: THREE.DoubleSide } : {}) });
+    return this.make(key, 'plain', { color, map, roughnessMap: rough, roughness: 0.46, metalness: 0.62, ...(double ? { side: THREE.DoubleSide } : {}) });
   }
 
   /** Clear glass: `dark` is how much light it stops. */
@@ -309,7 +309,7 @@ function normalsOf(height: HTMLCanvasElement, dx: number, dy: number, depth: num
 
 /** Fine lines across, each a slightly different gray, at least `floor` of white, for brushed metal. */
 function streaks(floor: number): THREE.CanvasTexture {
-  const n = 192, canvas = document.createElement('canvas');
+  const n = 1024, canvas = document.createElement('canvas');
   canvas.width = 8; canvas.height = n;
   const ctx = canvas.getContext('2d')!;
   let a = 7;
@@ -317,6 +317,7 @@ function streaks(floor: number): THREE.CanvasTexture {
   for (let y = 0; y < n; y++) { const g = Math.round(255 * (floor + (1 - floor) * (rnd() * 0.7 + rnd() * 0.3))); ctx.fillStyle = `rgb(${g}, ${g}, ${g})`; ctx.fillRect(0, y, 8, 1); }
   const t = new THREE.CanvasTexture(canvas);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.repeat.set(1, 1);
+  // Five inches of it, so it doesn't show where it starts over.
+  t.repeat.set(0.2, 0.2); t.anisotropy = 8;
   return t;
 }

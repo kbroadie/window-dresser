@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { hasTrim, OUTER, ROOFS, TRIM } from '../data/house';
+import { carve, isCut, isLow, split, STUB, type Cuts } from '../model/cutaway';
 import { coverFor } from '../model/lookup';
-import { ceilingCells, faces, floorPieces, floorsOf, isFlat, joined, opensHow, openingTop, outlineOf, OUTSIDE, roofAt, slabSides, wallBox, wallEnds, wallLine, type Box, type Face, type Slab } from '../model/structure';
+import { ceilingCells, faces, floorPieces, roomCorner, floorsOf, isFlat, joined, opensHow, openingTop, outlineOf, OUTSIDE, roofAt, slabSides, wallBox, wallEnds, wallLine, type Box, type Face, type Slab } from '../model/structure';
 import { skylights } from '../model/things';
 import type { Area, House, Lookup, Opening, Option, Project, Room, Target, Textures, Wall } from '../model/types';
 import { areaCover, piecesOf } from '../model/wallArea';
@@ -35,8 +36,8 @@ const CURB = 10;
 const BLOCK_TOP = 82, SET_BACK = 3;
 
 
-/** Half walls, like the one under a bar, are short enough to see over. */
-const isLow = (w: Wall) => !!w.h && w.h < 60;
+/** A wall cut all the way along has no end, which JSON can't say. */
+const forever = (_: string, v: unknown) => (v === Infinity ? 'on' : v === -Infinity ? 'back' : v);
 
 export class HouseView {
   readonly group = new THREE.Group();
@@ -61,6 +62,8 @@ export class HouseView {
   private endMesh: { mesh: THREE.Mesh; wall: Wall; side: '-' | '+'; room: string }[] = [];
   private was?: House;
   private textures?: Textures;
+  /** The walls that are cut down to see over, for the isometric view. */
+  private cuts: Cuts = {};
   /** Skylights, which go through the ceiling and the roof. */
   lights: Box[] = [];
 
@@ -75,6 +78,7 @@ export class HouseView {
     if (built || optionsChanged || textures !== this.textures) this.hang(p, lookup, textures);
     if (finished) this.finish(p, lookup, textures);
     this.was = { walls: p.walls, openings: p.openings, rooms: p.rooms, low: p.low, roof: p.roof, things: p.things };
+    if (finished) this.hide();
     this.textures = textures;
     return finished || was?.things !== p.things;
   }
@@ -89,6 +93,8 @@ export class HouseView {
 
   /** Show or hide the finished surfaces, doors and windows, leaving the yard. */
   dress(on: boolean) { for (const g of [this.shell, this.caps, this.doors, this.boards]) g.visible = on; }
+
+  get slabs() { return this.floors.map((f) => f.mesh); }
 
   mesh(t: Target): THREE.Mesh | undefined {
     return t.kind === 'wall' ? this.wallMesh.get(`${t.room}|${t.face}`) : t.kind === 'floor' ? this.floorMesh.get(t.room) : t.kind === 'ceiling' ? this.ceilingMesh.get(t.room) : undefined;
@@ -114,28 +120,34 @@ export class HouseView {
       into.add(m);
       return m;
     };
-    const boxes = h.walls.map((w) => wallBox(w, h.walls));
     for (const f of faces(h)) {
       const key = `${f.room}|${f.id}`;
-      this.wallMesh.set(key, put(this.face(f), this.shell, { kind: 'wall', room: f.room, face: f.id }));
+      const m = put(this.face(f), this.shell, { kind: 'wall', room: f.room, face: f.id });
+      m.userData.wall = f.wall;
+      this.wallMesh.set(key, m);
     }
     // Where the framing is set back over the block, the end of the wall only shows below it.
     for (const e of wallEnds(h).map((q) => (q.wall.id === 'front-block' && q.room === OUTSIDE && q.n0 >= wallLine(q.wall) + q.wall.t / 2 - SET_BACK - 0.01 ? { ...q, t0: BLOCK_TOP, t1: BLOCK_TOP } : q))) {
       const flat = isFlat(e.wall), right = flat ? -e.dir : e.dir, pos: number[] = [], uv: number[] = [];
       const p: [number, number, number][] = ([[e.n0, e.bottom], [e.n1, e.bottom], [e.n1, e.t1], [e.n0, e.t0]] as const).map(([n, y]) => (flat ? [e.at, y, n] : [n, y, e.at])), t: [number, number][] = [[e.n0 * right, e.bottom], [e.n1 * right, e.bottom], [e.n1 * right, e.t1], [e.n0 * right, e.t0]];
       if (right > 0) quad(pos, uv, p, t); else quad(pos, uv, [p[0], p[3], p[2], p[1]], [t[0], t[3], t[2], t[1]]);
-      this.endMesh.push({ mesh: put(geometry(pos, uv), this.shell, { kind: 'wall', room: e.room, face: e.wall.id + e.side }), wall: e.wall, side: e.side, room: e.room });
+      const m = put(geometry(pos, uv), this.shell, { kind: 'wall', room: e.room, face: e.wall.id + e.side });
+      m.userData.wall = e.wall;
+      this.endMesh.push({ mesh: m, wall: e.wall, side: e.side, room: e.room });
     }
 
     this.floors = floorsOf(h.rooms).map(({ rooms }) => {
-      const pos: number[] = [], uv: number[] = [], all: Box[] = [], parts = rooms.map((r) => {
+      const pos: number[] = [], uv: number[] = [], corner: number[] = [], all: Box[] = [], parts = rooms.map((r) => {
         // Laid up to each wall face and through each doorway to its threshold, rather than running under the walls.
         const boxes = floorPieces(h, r), from = pos.length / 3;
         for (const c of boxes) quad(pos, uv, [[c.x0, 0, c.y0], [c.x0, 0, c.y1], [c.x1, 0, c.y1], [c.x1, 0, c.y0]], [[c.x0, -c.y0], [c.x0, -c.y1], [c.x1, -c.y1], [c.x1, -c.y0]]);
         all.push(...boxes);
+        const at = roomCorner(h, r);
+        for (let i = from; i < pos.length / 3; i++) corner.push(...at);
         return { room: r.id, from, count: pos.length / 3 - from };
       });
       const g = geometry(pos, uv);
+      g.setAttribute('corner', new THREE.Float32BufferAttribute(corner, 2));
       parts.forEach((q, i) => g.addGroup(q.from, q.count, i));
       const mesh = put(g, this.shell, { kind: 'floor', room: rooms[0].id }, true);
       for (const r of rooms) this.floorMesh.set(r.id, mesh);
@@ -144,16 +156,79 @@ export class HouseView {
     });
     for (const r of h.rooms) if (r.shape.length && !r.sky) this.ceilingMesh.set(r.id, put(this.ceiling(h, r), this.lid, { kind: 'ceiling', room: r.id }));
 
-    // The tops of the walls, for looking down on the plan.
-    const tops = [[], []] as number[][], flats = [[], []] as number[][];
-    h.walls.forEach((w, i) => {
-      const pos: number[] = isLow(w) ? [] : tops[0], uv: number[] = isLow(w) ? [] : flats[0];
-      const b = boxes[i], cuts = [b.x0, ...(w.h === undefined && b.x0 < h.roof.x && b.x1 > h.roof.x ? [h.roof.x] : []), b.x1];
-      for (let j = 0; j + 1 < cuts.length; j++) { const [x0, x1] = [cuts[j], cuts[j + 1]], y = (x: number) => (w.h ?? roofAt(h.roof, x)) + 0.02; quad(pos, uv, [[x0, y(x0), b.y0], [x0, y(x0), b.y1], [x1, y(x1), b.y1], [x1, y(x1), b.y0]], [[0, 0], [0, 1], [1, 1], [1, 0]]); }
-      if (isLow(w)) { const cap = new THREE.Mesh(geometry(pos, uv), this.mats.flat('hsl(42, 16%, 88%)', 0.9)); cap.receiveShadow = true; this.caps.add(cap); }
-    });
-    tops.forEach((pos, i) => { if (!pos.length) return; const cap = new THREE.Mesh(geometry(pos, flats[i]), this.mats.flat(i ? 'hsl(42, 16%, 88%)' : 'hsl(168, 10%, 24%)', 0.9)); cap.receiveShadow = true; this.caps.add(cap); });
+    this.crown(h);
     this.roof(h);
+  }
+
+  /** The tops of the walls, for looking down on the plan, and what shows of the inside of one where the wall beside it is cut away. */
+  private crown(h: House) {
+    this.caps.children.slice().forEach(discard); this.caps.clear();
+    const pos: number[] = [], uv: number[] = [], low: number[] = [], lowUv: number[] = [], whole: [number, number][] = [[0, 0], [0, 1], [1, 1], [1, 0]], { cuts } = this, boxes = h.walls.map((w) => wallBox(w, h.walls));
+    const top = (w: Wall, x: number) => w.h ?? roofAt(h.roof, x);
+    h.walls.forEach((w, i) => {
+      const b = boxes[i], flat = isFlat(w), [lo, hi, n0, n1] = flat ? [b.x0, b.x1, b.y0, b.y1] : [b.y0, b.y1, b.x0, b.x1], [to, at] = isLow(w) ? [low, lowUv] : [pos, uv];
+      const spot = (c: number, n: number, y: number): [number, number, number] => (flat ? [c, y, n] : [n, y, c]), ridge = flat && w.h === undefined && lo < h.roof.x && hi > h.roof.x ? [h.roof.x] : [];
+      const lid = (a: number, z: number, y: (x: number) => number) => {
+        const x0 = flat ? a : n0, x1 = flat ? z : n1, [y0, y1] = flat ? [n0, n1] : [a, z];
+        quad(to, at, [[x0, y(x0), y0], [x0, y(x0), y1], [x1, y(x1), y1], [x1, y(x1), y0]], whole);
+      };
+      /** An upright piece, from how high to the top of the wall. */
+      const side = (c0: number, m0: number, c1: number, m1: number, from: number, upTo = Infinity) => {
+        const y = (c: number, n: number) => Math.min(upTo, top(w, flat ? c : n));
+        if (y(c0, m0) > from + 0.01) quad(pos, uv, [spot(c0, m0, from), spot(c1, m1, from), spot(c1, m1, y(c1, m1)), spot(c0, m0, y(c0, m0))], whole);
+      };
+      for (const q of split(cuts, w.id, lo, hi)) {
+        if (!q.cut) {
+          const ends = [q.a, ...ridge.filter((x) => x > q.a && x < q.b), q.b];
+          for (let j = 0; j + 1 < ends.length; j++) lid(ends[j], ends[j + 1], (x) => top(w, x) + 0.02);
+          if (isLow(w)) continue;
+          // Just inside the wall, so it only shows where nothing covers it.
+          const a = q.a + 0.06, z = q.b - 0.06;
+          if (Object.keys(cuts).length) { side(a, n0, a, n1, STUB); side(z, n0, z, n1, STUB); }
+          h.walls.forEach((o, j) => {
+            if (o === w || isFlat(o) === flat || !cuts[o.id]) return;
+            const c = boxes[j], [o0, o1, r0, r1] = flat ? [c.x0, c.x1, c.y0, c.y1] : [c.y0, c.y1, c.x0, c.x1], from = Math.max(a, o0), to = Math.min(z, o1);
+            if (to - from < 0.5) return;
+            for (const [n, past, by] of [[n0 + 0.06, r0 < n0 - 1 && r1 > n0 - 1, n0 - 2], [n1 - 0.06, r1 > n1 + 1 && r0 < n1 + 1, n1 + 2]] as const) if (past && isCut(cuts, o.id, by)) side(from, n, to, n, STUB);
+          });
+          continue;
+        }
+        // A cut wall has gaps in it where you walk through.
+        const ways = h.openings.filter((o) => o.wall === w.id && o.sill < STUB && o.at < q.b && o.at + o.w > q.a).sort((a, b) => a.at - b.at);
+        let from = q.a;
+        for (const o of [...ways, undefined]) {
+          const to = o ? Math.min(q.b, o.at) : q.b;
+          if (to > from) lid(from, to, () => STUB + 0.02);
+          if (!o) break;
+          side(o.at, n0, o.at, n1, 0, STUB); side(o.at + o.w, n0, o.at + o.w, n1, 0, STUB);
+          from = o.at + o.w;
+        }
+      }
+    });
+    for (const [p, t, color] of [[pos, uv, 'hsl(168, 10%, 24%)'], [low, lowUv, 'hsl(42, 16%, 88%)']] as const) {
+      if (!p.length) continue;
+      const cap = new THREE.Mesh(geometry(p, t), this.mats.flat(color, 0.9, 0, { side: THREE.DoubleSide }));
+      cap.receiveShadow = true; this.caps.add(cap);
+    }
+  }
+
+  /** Cut some of the walls down to see over them, with what hangs in them. The whole wall is still there to light the rooms by. */
+  cut(h: House, cuts: Cuts) {
+    if (JSON.stringify(cuts, forever) === JSON.stringify(this.cuts, forever)) return false;
+    this.cuts = cuts;
+    this.crown(h); this.join(); this.hide();
+    return true;
+  }
+
+  /** True for a spot on a wall that is cut away. */
+  cutAt(wall: Wall, x: number, y: number, up: number) { return up > STUB && isCut(this.cuts, wall.id, isFlat(wall) ? x : y); }
+
+  /** Doors, windows and finishes on part of a wall go with it. */
+  private hide() {
+    const gone = new Set(this.was?.openings.filter((o) => isCut(this.cuts, o.wall, o.at + o.w / 2)).map((o) => o.id));
+    for (const c of this.doors.children) c.visible = !gone.has((c.userData.target as { id: string }).id);
+    if (this.bare) for (const l of this.leaves) if (l.door) l.node.visible = false;
+    for (const m of this.wallMesh.values()) for (const c of m.children) if (c.userData.area) { const g = (c as THREE.Mesh).geometry; g.computeBoundingBox(); const at = g.boundingBox!.getCenter(new THREE.Vector3()); c.visible = !this.cutAt(m.userData.wall as Wall, at.x, at.z, at.y); }
   }
 
   /** Put everything with the same finish into one mesh, so the graphics card is asked once for each finish and not once for each wall. */
@@ -167,10 +242,16 @@ export class HouseView {
           if (!count) continue;
           const material = Array.isArray(m.material) ? m.material[materialIndex ?? 0] : m.material, to = by.get(material) ?? { position: [], normal: [], uv: [] };
           by.set(material, to);
+          const wall = m.userData.wall as Wall | undefined;
+          if (wall && this.cuts[wall.id]) {
+            const { position: p, normal: n, uv: t } = g.attributes, corner = (i: number) => [p.getX(i), p.getY(i), p.getZ(i), n.getX(i), n.getY(i), n.getZ(i), t.getX(i), t.getY(i)];
+            for (let i = start; i + 2 < start + count; i += 3) for (const c of carve(this.cuts, wall, [corner(i), corner(i + 1), corner(i + 2)]).flat()) { to.position.push(c[0], c[1], c[2]); to.normal.push(c[3], c[4], c[5]); to.uv.push(c[6], c[7]); }
+            continue;
+          }
           for (const k of ['position', 'normal', 'uv'] as const) { const a = g.attributes[k]; for (const v of a.array.subarray(start * a.itemSize, (start + count) * a.itemSize)) to[k].push(v); }
         }
       }
-      return [...by].map(([material, to]) => {
+      return [...by].filter(([, to]) => to.position.length).map(([material, to]) => {
         const g = new THREE.BufferGeometry();
         for (const k of ['position', 'normal', 'uv'] as const) g.setAttribute(k, new THREE.Float32BufferAttribute(to[k], k === 'uv' ? 2 : 3));
         const mesh = new THREE.Mesh(g, material);
@@ -326,7 +407,7 @@ export class HouseView {
   }
 
   /** Take every door off, or hang them all again. Windows and sliding glass stay. */
-  unhang(off: boolean) { this.bare = off; for (const l of this.leaves) if (l.door) l.node.visible = !off; }
+  unhang(off: boolean) { this.bare = off; for (const l of this.leaves) if (l.door) l.node.visible = !off; this.hide(); }
   private gone(l: Leaf) { return this.bare && !!l.door; }
 
   private doorway(h: House, o: Opening, w: Wall, lookup: Lookup, textures: Textures) {
@@ -560,9 +641,13 @@ export class HouseView {
     flat(NOW_GRAVEL, -190, 330, 355, 780, -2.4); flat(NOW_GRAVEL, 330, 692, 385, 780, -2.4); flat(NOW_GRAVEL, -190, 4, 40, 355, -2.4);
     // Walks, the drive, the garage floor and a strip behind the house.
     for (const [x0, x1, z0, z1, y] of [[278, 692, 385, 417, -0.6], [278, 340, 355, 385, -0.6], [279, 339, 417, 780, -0.8], [692, 942, 360, 780, -0.8], [0, 700, -41, 1, -0.6], [694, 940, 24, 360, -0.5]] as const) flat(NOW_FLOOR.concrete, x0, x1, z0, z1, y);
-    // The edge of the slab, under the walls.
-    const k = new Kit(), slab = mats.flat('hsl(36, 7%, 74%)', 0.9);
-    for (const [x0, x1, z0, z1] of [[0.3, 553.7, 0.3, 354.9], [-16.7, 118.7, 345, 356.2], [331.3, 701, 345, 357.9]] as const) k.box(slab, x1 - x0, 4, z1 - z0, (x0 + x1) / 2, -4.06, (z0 + z1) / 2);
+    // The edge of the slab, under the walls. Only its sides: a top just under the floors would show through them from far off.
+    const k = new Kit(), pos: number[] = [], uv: number[] = [];
+    for (const loop of outlineOf([[0.3, 553.7, 0.3, 354.9], [-16.7, 118.7, 345, 356.2], [331.3, 701, 345, 357.9]].map(([x0, x1, y0, y1]) => ({ x0, x1, y0, y1 })))) loop.forEach(([x0, z0], i) => {
+      const [x1, z1] = loop[(i + 1) % loop.length];
+      quad(pos, uv, [[x0, -4, z0], [x1, -4, z1], [x1, 0, z1], [x0, 0, z0]], [[0, 0], [1, 0], [1, 1], [0, 1]]);
+    });
+    k.add(mats.flat('hsl(36, 7%, 74%)', 0.9), geometry(pos, uv));
     // A compressor, so the outside doesn't look unfinished.
     const box = mats.flat('hsl(42, 10%, 82%)', 0.6), dark = mats.flat('hsl(210, 4%, 34%)', 0.7);
     k.box(box, 38, 30, 34, 593, -0.5, -31).box(dark, 34, 0.4, 30, 593, 29.6, -31);

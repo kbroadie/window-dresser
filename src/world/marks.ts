@@ -72,7 +72,7 @@ export class Marks {
       // The ninth is the shape itself, which keeps the line off it.
       this.rings.set(key, all = [...AROUND, [0, 0]].map(([x, y], i) => new THREE.ShaderMaterial({
         uniforms: { opacity: { value: i === 8 ? fill : 1 }, color: { value: new THREE.Color(color) }, by: { value: new THREE.Vector2(x * width, y * width) }, size: this.size, pull: { value: inWall ? 7 : 0 } },
-        vertexShader: 'uniform vec2 by; uniform vec2 size; uniform float pull; void main() { vec4 p = modelViewMatrix * vec4(position, 1.0); p.xyz *= 1.0 - min(0.9, pull / length(p.xyz)); gl_Position = projectionMatrix * p; gl_Position.xy += (by * 2.0 / size) * gl_Position.w; }',
+        vertexShader: 'uniform vec2 by; uniform vec2 size; uniform float pull; void main() { vec4 p = modelViewMatrix * vec4(position, 1.0); if (projectionMatrix[3][3] == 1.0) p.z += pull; else p.xyz *= 1.0 - min(0.9, pull / length(p.xyz)); gl_Position = projectionMatrix * p; gl_Position.xy += (by * 2.0 / size) * gl_Position.w; }',
         fragmentShader: 'uniform vec3 color; uniform float opacity; void main() { gl_FragColor = vec4(color, opacity); \n#include <colorspace_fragment>\n }',
         transparent: true, depthWrite: false, colorWrite: i !== 8 || fill > 0, side: THREE.DoubleSide, toneMapped: false, stencilWrite: true, stencilRef: 1, ...(i === 8 ? { stencilZPass: THREE.ReplaceStencilOp } : { stencilFunc: THREE.NotEqualStencilFunc }),
       })));

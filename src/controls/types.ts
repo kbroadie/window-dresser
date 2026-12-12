@@ -1,7 +1,7 @@
 import type * as THREE from 'three';
 
-/** How the camera gets around: free around a point, on foot at eye height, or straight down on the plan. */
-export type CameraMode = 'ORBIT' | 'WALK' | 'TOPDOWN';
+/** How the camera gets around: free around a point, on foot at eye height, or looking down on the plan from a corner, with nothing smaller for being farther away. */
+export type CameraMode = 'ORBIT' | 'WALK' | 'ISO';
 
 /** What the camera is doing now. It only ever does one of these. */
 export type CameraState = 'IDLE' | 'FLY' | 'ORBIT' | 'PAN' | 'TRANSITION' | 'TOUCH';
@@ -48,10 +48,10 @@ export interface RoomCameraConfig {
   transitionSeconds?: number;
   /** The way you turn to face north, in radians around the Y axis. Default: 0, which is -Z. */
   northYaw?: number;
-  /** Degrees the view from above takes in. Narrow looks more like a drawing. Default: 35 */
-  topDownFov?: number;
-  /** How far up the view from above starts, in the scene's units. Default: far enough to see all of the bounds, or 12 meters. */
-  topDownHeight?: (over: THREE.Vector3, yaw: number) => number;
+  /** What the isometric view starts on: the middle of it on the floor, and half of how much shows from top to bottom, in the scene's units. Default: the bounds, or 6 meters each way. */
+  isoFrame?: (yaw: number, pitch: number) => { center: THREE.Vector3; half: number };
+  /** The least and most of that half, in the scene's units. Default: half a meter and 25 */
+  isoHalf?: [number, number];
   /** What F frames: what is picked, or a place to look from. Null is the bounds. */
   frameTarget?: () => THREE.Object3D | THREE.Box3 | CameraPose | null;
   /** Moves a spot you are about to stand on clear of anything in the way. */

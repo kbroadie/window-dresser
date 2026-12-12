@@ -19,6 +19,8 @@ const sample = (category: string, name: string, swatch: string, more: Partial<Op
 });
 
 const gen = (kind: GenTexture['kind'], widthIn: number, featureIn: number, ...colors: string[]): GenTexture => ({ kind, colors, widthIn, featureIn, seed: 3 });
+/** A real model, at its real width, depth and height, deep to the face of its doors. */
+const appliance = (category: string, name: string, brand: string, model: string, swatch: string, w: number, d: number, h: number, form: string) => sample(category, name, swatch, { brand, model, sizeIn: { w, h }, depthIn: d, form });
 const sized = (category: string, name: string, swatch: string, w: number, d: number, h: number, more: Partial<Option> = {}) => sample(category, name, swatch, { sizeIn: { w, h }, depthIn: d, ...more });
 
 const WALNUT = 'hsl(24, 38%, 30%)', TEAK = 'hsl(27, 48%, 43%)', OAK = 'hsl(35, 45%, 64%)', WHITE = 'hsl(45, 20%, 94%)', BLACK = 'hsl(220, 6%, 15%)', STEEL = 'hsl(205, 5%, 72%)', BRUSHED = 'hsl(210, 4%, 76%)', BRASS = 'hsl(41, 52%, 56%)';
@@ -74,11 +76,14 @@ export const SAMPLES: Option[] = [
   top('White laminate', 'hsl(45, 10%, 93%)'),
   sized('Cupboards', 'Walnut cupboards', WALNUT, 36, 12, 30, walnut), sized('Cupboards', 'Sage cupboards', 'hsl(108, 13%, 56%)', 36, 12, 30), sized('Cupboards', 'White cupboards', WHITE, 36, 12, 30),
   sized('Tall cabinet', 'Walnut tall cabinet', WALNUT, 24, 24, 84, walnut), sized('Tall cabinet', 'Sage tall cabinet', 'hsl(108, 13%, 56%)', 24, 24, 84), sized('Tall cabinet', 'White tall cabinet', WHITE, 24, 24, 84),
-  sized('Refrigerator', 'Steel fridge', STEEL, 33, 30, 67), sized('Refrigerator', 'Mint fridge', 'hsl(160, 30%, 74%)', 30, 29, 66), sized('Range', 'Steel range', STEEL, 30, 26, 36), sized('Range', 'White range', WHITE, 30, 26, 36), sized('Range hood', 'Steel hood', STEEL, 30, 20, 30),
-  sized('Range', 'Steel gas range', STEEL, 30, 27, 36), sized('Kitchen sink', 'Steel single-bowl sink', STEEL, 33, 21, 9, { form: 'single' }),
-  sized('Dishwasher', 'Steel dishwasher', STEEL, 24, 24, 34),
-  sized('Refrigerator', 'Brushed stainless fridge', BRUSHED, 33, 30, 67), sized('Range', 'Brushed stainless gas range', BRUSHED, 30, 27, 36), sized('Range', 'Brushed stainless gas range, black cooktop', BRUSHED, 30, 27, 36), sized('Dishwasher', 'Brushed stainless dishwasher', BRUSHED, 24, 24, 34),
-  sized('Range hood', 'Brushed stainless hood under a cabinet', BRUSHED, 30, 20, 6), sized('Kitchen sink', 'Brushed stainless single-bowl sink', BRUSHED, 33, 21, 9, { form: 'single' }), sized('Kitchen sink', 'Steel sink', STEEL, 30, 21, 9), sized('Kitchen sink', 'White sink', WHITE, 30, 21, 9), sized('Washer', 'White washer', WHITE, 27, 30, 39), sized('Dryer', 'White dryer', WHITE, 27, 30, 39),
+  // The only appliances here are the two that are staying and the three being considered, at the sizes on their makers' sheets. Anything else is added as a product of your own.
+  appliance('Refrigerator', 'Frigidaire top freezer fridge, white, here now', 'Frigidaire', 'FFHT2045VW', 'hsl(45, 8%, 95%)', 30, 32, 66.375, 'top-freezer'),
+  appliance('Refrigerator', 'Samsung French door fridge, stainless', 'Samsung', 'RF18A5101SR', BRUSHED, 32.125, 28.125, 70, 'french'),
+  // To the cooktop at its lowest. Its back guard goes up to 46 5/16 in.
+  appliance('Range', 'Samsung gas range, stainless', 'Samsung', 'NX60A6511SS', BRUSHED, 29.9375, 26.4375, 36.125, 'guard'),
+  appliance('Dishwasher', 'Maytag dishwasher, stainless, here now', 'Maytag', 'MDB4949SKZ', BRUSHED, 23.875, 24.5, 33.625, 'pocket'),
+  appliance('Washer', 'GE stacked washer and dryer, white', 'GE', 'GUD24ESSMWW', WHITE, 23.75, 27.375, 74.875, 'stacked'),
+  sized('Kitchen sink', 'Steel single-bowl sink', STEEL, 33, 21, 9, { form: 'single' }), sized('Kitchen sink', 'Brushed stainless single-bowl sink', BRUSHED, 33, 21, 9, { form: 'single' }), sized('Kitchen sink', 'Steel sink', STEEL, 30, 21, 9), sized('Kitchen sink', 'White sink', WHITE, 30, 21, 9),
 
   sample('Interior door', 'White door', 'hsl(45, 16%, 95%)'), sample('Interior door', 'Walnut door', WALNUT, walnut), sample('Interior door', 'Teal door', 'hsl(184, 38%, 34%)'), sample('Interior door', 'Orange door', 'hsl(18, 66%, 50%)'), sample('Interior door', 'Yellow door', 'hsl(44, 76%, 56%)'),
   sample('Closet door', 'White closet door', 'hsl(45, 16%, 95%)'), sample('Closet door', 'Walnut closet door', WALNUT, walnut), sample('Closet door', 'Cane closet door', OAK, { gen: gen('cane', 4, 1, 'hsl(36, 52%, 68%)', 'hsl(33, 42%, 46%)') }),

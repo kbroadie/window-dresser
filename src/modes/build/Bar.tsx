@@ -6,6 +6,7 @@ import { affected, categoriesFor, chosenOn, cover, coverOf, type Scope } from '.
 import { makeLookup } from '../../model/lookup';
 import { categoryDef, RAISED_BAR, WALL_AREA, type CategoryGroup } from '../../model/categories';
 import { canFlip, canTurn, nameOf, OPENING_NAMES } from '../../model/place';
+import { isOrdered } from '../../model/stock';
 import { cellsArea, facesOf, floorCells, floorName, floorsOf, formatIn, shapeArea, shapeBox } from '../../model/structure';
 import { thingSize } from '../../model/things';
 import type { Cover, Layout, Option, Project, Room, Target } from '../../model/types';
@@ -73,7 +74,7 @@ function MenuRow() {
 function describe(p: Project, t: Target): { name: string; note?: string } {
   const lookup = makeLookup(p.catalog), room = 'room' in t ? p.rooms.find((r) => r.id === t.room) : undefined;
   switch (t.kind) {
-    case 'thing': { const x = p.things.find((q) => q.id === t.id); if (!x) return { name: '' }; const z = thingSize(x, lookup(x.optionId)); return { name: nameOf(x, lookup), note: `${formatIn(z.w)} wide, ${formatIn(z.d)} deep, ${formatIn(z.h)} ${x.category === 'Skylight' ? 'up to the dome' : 'high'}` }; }
+    case 'thing': { const x = p.things.find((q) => q.id === t.id); if (!x) return { name: '' }; const z = thingSize(x, lookup(x.optionId)); return { name: nameOf(x, lookup), note: `${formatIn(z.w)} wide, ${formatIn(z.d)} deep, ${formatIn(z.h)} ${x.category === 'Skylight' ? 'up to the dome' : 'high'}${isOrdered(x, z) ? ', usually ordered' : ''}` }; }
     case 'opening': { const o = p.openings.find((q) => q.id === t.id); return o ? { name: lookup(o.optionId)?.name ?? OPENING_NAMES[o.kind], note: `${formatIn(o.w)} wide, ${formatIn(o.h)} high` } : { name: '' }; }
     default: { const c = room && coverOf(room, t), at = t.kind === 'wall' ? 'Wall' : t.kind === 'floor' ? (room ? floorName(room) : 'Floor') : 'Ceiling'; return { name: lookup(c?.optionId)?.name ?? `${at} as it is now`, note: room ? `${at}, ${planeSize(p, t, room)}` : at }; }
   }

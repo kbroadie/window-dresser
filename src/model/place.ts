@@ -1,7 +1,7 @@
 import { categoryDef, RAISED_BAR, WALL_AREA } from './categories';
 import { ceilingAt, faces, isFlat, isWay, openingTop, roomAt, wallBox, wallLine, wallSolids, wallSpan, type Face, type Solid } from './structure';
 import { alongOf, backFrom, boxCorners, corners, elevOf, family, into, middle, mountOf, reachOf, shapeOf, thingSize, thingSolid } from './things';
-import type { House, Lookup, Opening, OpeningKind, Shape, Thing, Wall } from './types';
+import type { House, Lookup, Opening, OpeningKind, Shape, Target, Thing, Wall } from './types';
 
 /** Where things go when you point somewhere. Everything is in inches, so any view can use it. */
 
@@ -93,6 +93,18 @@ function settle(me: Solid, others: Solid[], axis: 'x' | 'y', centered = false): 
   if (Number.isFinite(lo) && (a - lo <= hi - b || !Number.isFinite(hi))) return lo + Math.round((a - lo) / STEP) * STEP - a;
   if (Number.isFinite(hi)) return hi - Math.round((hi - b) / STEP) * STEP - b;
   return 0;
+}
+
+/** Where the whole inches something moves in are counted from: the nearer wall or neighbor each way, or its own edge with nothing to count from. */
+export function snapsFrom(h: House, t: Thing, lookup: Lookup): { x: number; y: number } {
+  const me = thingSolid(h, t, lookup), others = around(h, t, lookup), from = (axis: 'x' | 'y', a: number, b: number) => { const [lo, hi] = between(me, others, axis), near = a - lo <= hi - b ? lo : hi; return Number.isFinite(near) ? near : a; };
+  return { x: from('x', me.x0, me.x1), y: from('y', me.y0, me.y1) };
+}
+
+/** The wall something is hung on. */
+export function hungOn(h: House, t: Thing): Target | undefined {
+  const near = mountOf(t) === 'wall' ? nearFace(h, t.x, t.y, 1) : undefined;
+  return near && { kind: 'wall', room: near.face.room, face: near.face.id };
 }
 
 /** The closest wall surface to a point, within a distance. */

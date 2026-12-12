@@ -1,6 +1,9 @@
 import { openingRooms } from '../model/apply';
+import { makeLookup } from '../model/lookup';
+import { blockedBy } from '../model/place';
 import { onHouseFloor } from '../model/structure';
-import type { House, HouseKind, Opening, Option, Project } from '../model/types';
+import { thingsIn } from '../io/carry';
+import type { House, HouseKind, Opening, Option, Project, Wall } from '../model/types';
 import { defaultHouse, PLAN } from './house';
 import { PHOTO_TILES, sampleId } from './samples';
 import seed from './seed.json';
@@ -20,25 +23,53 @@ export const startingCatalog = (): Option[] => structuredClone([...SEED_OPTIONS,
 /** The slab under the carpet and tile, patched and sealed. */
 export const SLAB = sampleId('Floor', 'Sealed concrete slab');
 
-/** The half wall under the old raised bar, cut down to carry a counter. */
+/** The half walls under the old raised bar, cut down to carry a counter. */
 const HALF_WALL = 34.5;
+/**
+ * The one that carries on from the wall beside the range is built out as thick as that wall, so they are level on both sides.
+ * The one at its end keeps its own thickness, and reaches the middle of the thicker one.
+ */
+const pony = (w: Wall, beside?: Wall): Wall => {
+  if (w.id !== 'bar' && w.id !== 'bar-end') return w;
+  const low = { ...w, h: HALF_WALL };
+  if (!beside) return low;
+  const x = beside.a[0];
+  return w.id === 'bar' ? { ...low, a: [x, w.a[1]], b: [x, w.b[1]], t: beside.t } : { ...low, b: [x, w.b[1]] };
+};
+const besideBar = (walls: Wall[]) => walls.find((w) => w.id === 'kitchen-family');
 
 /**
- * The house stripped down to its slab and walls, for whoever designs what comes next. Every cabinet, appliance, fixture, light, switch and outlet is out,
+ * The house stripped down to its slab and walls, for whoever designs what comes next. Both tubs are staying, and every other fixture, cabinet, appliance, light, switch and outlet is out,
  * the carpet and tile are up and the doors inside are off, leaving their openings. The walls, windows, skylight, outside doors, ceilings and roof stay.
  * The patio and laundry keep their bare concrete. The drawings say which wall each of the old appliances stood on.
  */
 export const strip = (h: House): House => ({
   ...h,
-  walls: h.walls.map((w) => (w.id === 'bar' || w.id === 'bar-end' ? { ...w, h: HALF_WALL } : w)),
+  walls: h.walls.map((w) => pony(w, besideBar(h.walls))),
   openings: h.openings.map((o): Opening => ((o.kind === 'door' || o.kind === 'closet') && insideDoor(h, o) ? { id: o.id, wall: o.wall, kind: 'cased', at: o.at, w: o.w, h: o.h, sill: o.sill } : o)),
   rooms: h.rooms.map((r) => (onHouseFloor(r) ? { ...r, cover: { floor: { optionId: SLAB } } } : r)),
-  things: h.things.filter((t) => t.category === 'Skylight'),
+  things: h.things.filter((t) => t.category === 'Skylight' || t.category === 'Tub'),
 });
 const insideDoor = (h: House, o: Opening) => openingRooms(h, o).every((id) => { const r = h.rooms.find((x) => x.id === id); return !!r && onHouseFloor(r); });
 
+/** A stripped house saved before its half wall was as thick as the wall it carries on from. Whatever stood against the old one moves out with it. */
+export function squared(h: House): House {
+  const measured = defaultHouse().walls, like = (a: Wall, b?: Wall) => !!b && a.t === b.t && [0, 1].every((i) => a.a[i] === b.a[i] && a.b[i] === b.b[i]), bar = h.walls.find((w) => w.id === 'bar');
+  if (bar?.h !== HALF_WALL || !like(bar, measured.find((w) => w.id === 'bar'))) return h;
+  const walls = h.walls.map((w) => (w.h === HALF_WALL && like(w, measured.find((m) => m.id === w.id)) ? pony(w, besideBar(h.walls)) : w));
+  return { ...h, walls, things: thingsIn(h.things, { ...h, things: [] }, { ...h, walls, things: [] }) };
+}
+
 /** Either house the way it starts: stripped, or as it is now. */
 export const houseFor = (kind: HouseKind): House => (kind === 'stripped' ? strip(defaultHouse()) : defaultHouse());
+
+/** A stripped house saved while its tubs were still out gets them back, unless something stands there now. */
+export function withTubs(h: House): House {
+  if (h.walls.find((w) => w.id === 'bar')?.h !== HALF_WALL) return h;
+  const lookup = makeLookup([]), tubs = defaultHouse().things.filter((t) => t.category === 'Tub' && !h.things.some((x) => x.id === t.id || x.category === 'Tub' && Math.hypot(x.x - t.x, x.y - t.y) < 40));
+  const all = { ...h, things: [...h.things, ...tubs] };
+  return { ...h, things: [...h.things, ...tubs.filter((t) => !blockedBy(all, t, lookup))] };
+}
 
 /** A house as it starts, with your products, and your notes on each room. */
 export function startOver(p: Project, kind: HouseKind): Project {

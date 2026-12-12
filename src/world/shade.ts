@@ -115,6 +115,8 @@ export const room = {
   /** 1 to light everything the same. */
   uEven: { value: 0 },
   uAo: { value: blank() }, uAoSize: { value: new THREE.Vector2() }, uScreen: { value: new THREE.Vector2(1, 1) },
+  /** In the isometric view, how far back the camera is, and otherwise 0. */
+  uFlat: { value: 0 },
   /** How many inches the sun's shadow map covers across, up and deep. */
   uSunSpan: { value: new THREE.Vector3(1, 1, 1) },
   /** What white looks like through the camera, against the light where you are. */
@@ -125,7 +127,7 @@ const PARS = `
 uniform sampler2D uField, uInside, uAo;
 uniform vec4 uFieldBox, uInsideBox;
 uniform vec3 uSkyE, uGroundE, uSkyTop, uSkyLow, uWhite;
-uniform float uOpen, uEven;
+uniform float uOpen, uEven, uFlat;
 uniform vec2 uAoSize, uScreen;
 uniform sampler3D uStored;
 uniform vec4 uStoredAt[${STORED}], uStoredMany[${STORED}], uStoredWays[${WAYS}];
@@ -242,13 +244,13 @@ float openness() {
   if (uAoSize.x < 2.0) return 1.0;
   vec2 p = gl_FragCoord.xy / uScreen * uAoSize - 0.5, f = fract(p);
   ivec2 i = ivec2(floor(p)), most = ivec2(uAoSize) - 1;
-  float z = vViewPosition.z, sum = 0.0, all = 0.0;
+  float z = vViewPosition.z - uFlat, sum = 0.0, all = 0.0;
   // How deep this same surface would be at each spot that was looked at.
   vec2 slope = vec2(dFdx(z), dFdy(z)), px = uScreen / uAoSize;
   for (int k = 0; k < 4; k ++) {
     ivec2 o = ivec2(k & 1, k >> 1);
     vec2 s = texelFetch(uAo, clamp(i + o, ivec2(0), most), 0).rg, w = mix(1.0 - f, f, vec2(o));
-    float much = (w.x * w.y + 0.001) * max(0.0, 1.0 - abs(s.g - z - dot(slope, (vec2(i + o) + 0.5) * px - gl_FragCoord.xy)) / (z * 0.006 + 0.2));
+    float much = (w.x * w.y + 0.001) * max(0.0, 1.0 - abs(s.g - z - dot(slope, (vec2(i + o) + 0.5) * px - gl_FragCoord.xy)) / (uFlat > 0.0 ? 1.2 + abs(z) * 0.002 : z * 0.006 + 0.2));
     sum += s.r * much; all += much;
   }
   return all < 0.0005 ? 1.0 : sum / all;

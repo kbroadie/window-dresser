@@ -15,30 +15,24 @@ const corners = (list: Fit[], kind: string): Fit[] => list.map((f) => ({ ...f, k
 
 /**
  * The sizes each kind of cabinet and appliance is really sold in, as whole sets of width, depth and height, never one alone,
- * so a size here can always be bought. Cabinets are what a home center keeps on the shelf. Appliances are the usual sizes
- * a store lists them by, to the nearest inch, deep to the face of the door without its handle: a model can be up to about
- * half an inch off, so check its own sheet before ordering.
+ * so a size here can always be bought. Cabinets are what a home center sells, off the shelf or by special order. A fridge, a range,
+ * a dishwasher, a washer and a dryer are one model each, so their sizes are the ones in this house and the ones being considered for it.
  */
 export const STOCK: Partial<Record<Shape, Fit[]>> = {
   // Floor cabinets are 34 1/2 in. boxes, 24 in. deep, under a 1 1/2 in. counter. A 12 in. deep one is a 30 in. wall cabinet on a 4 1/2 in. toe kick.
-  // A blind corner cabinet runs into the corner, with its door on the open end, and comes 36 to 48 in. wide.
-  cabinetBase: [...grid(steps(9, 36), 24, [36]), ...grid(steps(9, 36), 12, [36], 'Cupboard, 30 in. tall, on a toe kick'), ...corners(grid([36, 39, 42, 45, 48], 24, [36]), 'Blind corner cabinet')],
+  // A blind corner cabinet runs into the corner, with its door on the open end, and comes 33 to 48 in. wide.
+  cabinetBase: [...grid(steps(9, 36), 24, [36]), ...grid(steps(9, 36), 12, [36], 'Cupboard, 30 in. tall, on a toe kick'), ...corners(grid([33, 36, 39, 42, 45, 48], 24, [36]), 'Blind corner cabinet')],
   // Wall cabinets 30, 36 and 42 in. tall come in every width. The short ones go over a fridge or a hood, 30 to 36 in. wide, 12 in. deep or 24 over a fridge.
   // A corner cupboard is 24 in. along each wall, with its door across the corner. A blind corner cupboard is an ordinary size.
   cabinetUpper: [...grid(steps(9, 36), 12, [30, 36, 42]), ...grid([30, 33, 36], 12, [12, 15, 18, 24]), ...grid([30, 33, 36], 24, [12, 15, 18, 24], 'Over a fridge'), ...corners(grid([24], 24, [30, 36, 42]), 'Corner cupboard')],
   // Pantries are 24 in. deep, or 12 in. as a utility cabinet.
   cabinetTall: [...grid([18, 24, 30], 24, [84, 90, 96]), ...grid([18, 24], 12, [84, 90, 96], 'Utility')],
-  // The house's own fridge is a 33 in. top freezer, 30 in. deep and 67 in. tall.
-  fridge: [
-    ...sizes('Top freezer', [24, 25, 60], [28, 28, 62], [30, 29, 66], [33, 30, 67]),
-    ...sizes('Bottom freezer', [30, 31, 67], [33, 32, 70]),
-    ...sizes('French door', [36, 33, 70]),
-    ...sizes('French door, counter depth', [36, 27, 70]),
-  ],
+  // The top freezer is the one in the house now.
+  fridge: [...sizes('Top freezer', [30, 32, 66.375]), ...sizes('French door, counter depth', [32.125, 28.125, 70])],
   // To the cooktop, which sits level with the counter. A freestanding range has a back guard over that.
-  range: [...sizes('Compact', [20, 25, 36], [24, 25, 36]), ...sizes('Electric', [30, 26, 36]), ...sizes('Gas', [30, 27, 36]), ...sizes('Pro', [36, 27, 36], [48, 27, 36])],
+  range: [...sizes('Here now', [30, 27, 36]), ...sizes('Gas', [29.9375, 26.4375, 36.125])],
   hood: [...sizes('Under a cabinet', [24, 20, 6], [30, 20, 6], [36, 20, 6]), ...sizes('On the wall, with a chimney', [30, 20, 30], [36, 20, 30])],
-  dishwasher: [...sizes('Compact', [18, 24, 34]), ...sizes('Standard', [24, 24, 34])],
+  dishwasher: sizes('Here now', [23.875, 24.5, 33.625]),
   // A kitchen sink is as big as its rim, and as deep as its bowl.
   sink: [...sizes('Single bowl', [25, 22, 9], [30, 21, 9], [33, 21, 9], [33, 22, 9], [36, 21, 10]), ...sizes('Double bowl', [33, 22, 9], [36, 22, 10])],
   // Out from the wall and up from the counter: a bath faucet, and a kitchen one.
@@ -48,8 +42,8 @@ export const STOCK: Partial<Record<Shape, Fit[]>> = {
   tub: [...sizes('Alcove', [54, 30, 15], [60, 30, 15], [60, 30, 17], [60, 32, 20], [60, 36, 20], [66, 32, 20], [72, 36, 22])],
   // To the top of the counter on it, in the widths and depths they come in. The 28 and 29 in. ones are for the two baths here.
   vanity: grid([18, 24, 30, 36, 48, 60, 72], 18, [34]).concat(grid([24, 28, 29, 30, 36, 48, 60, 72], 19, [34]), grid([24, 30, 36, 48, 60, 72], 21, [34, 36]), grid([30, 36, 48, 60, 72], 22, [34, 36])),
-  washer: [...sizes('Front load', [27, 30, 39], [27, 32, 39], [27, 34, 39]), ...sizes('Top load', [27, 28, 42], [28, 28, 44]), ...sizes('Compact', [24, 24, 34])],
-  dryer: [...sizes('Front load', [27, 30, 39], [27, 32, 39], [27, 34, 39]), ...sizes('Electric, top load set', [27, 28, 42], [28, 28, 44]), ...sizes('Compact', [24, 24, 34])],
+  washer: [...sizes('Here now', [27, 30, 39]), ...sizes('Stacked with its dryer', [23.75, 27.375, 74.875])],
+  dryer: sizes('Here now', [27, 30, 39]),
 };
 
 /**
@@ -75,6 +69,11 @@ export function fitsOf(t: Pick<Thing, 'category'> & { corner?: boolean; piece?: 
 export const isStocked = (t: Pick<Thing, 'category'>) => !!fitsOf(t) || !!cutOf(t);
 const CABINETS = new Set<Shape>(['cabinetBase', 'cabinetUpper', 'cabinetTall']);
 export const isCabinet = (t: Pick<Thing, 'category'>) => CABINETS.has(shapeOf(t));
+
+/** The widths a home center usually has on the shelf. The ones between them are usually ordered, and so is a wall cabinet 42 in. tall. */
+const ON_SHELF = new Set([12, 15, 18, 24, 30, 36]);
+/** Whether a cabinet, or any box of a run of them, is a size that usually has to be ordered. Corner ones vary by line, so nothing is said of them. */
+export const isOrdered = (t: Thing, size: Size) => isCabinet(t) && !t.corner && (boxesIn(t, size.w).some((w) => !ON_SHELF.has(w)) || (shapeOf(t) === 'cabinetUpper' && size.h > 36)) && isReal(t, size);
 
 /** The boxes a run is made of, as drawn: its own list when that adds up to its width, or else one box. */
 export const boxesIn = (t: Thing, w: number) => (t.boxes && Math.abs(t.boxes.reduce((a, b) => a + b, 0) - w) < 0.5 ? t.boxes : [w]);
@@ -136,15 +135,15 @@ export function toStock(t: Thing, size: Size): Thing {
 export type Grip = 'left' | 'right' | 'down' | 'up' | 'out';
 
 /**
- * Which handles it has. Most have their ends. A wall cabinet and a hood have their bottom, so their top stays where it is, and a pantry,
- * a fridge, a range, a vanity and a washer their top. Most have a front. Floor cabinets come only 34 1/2 in. tall and 24 in. deep,
- * a toilet only by how far out and how tall, and a faucet isn't pulled at all.
+ * Which handles it has. Most have their ends. A wall cabinet and a hood have their bottom, so their top stays where it is, and a pantry
+ * and a vanity their top. Most have a front. Floor cabinets come only 34 1/2 in. tall and 24 in. deep, a toilet only by how far out and
+ * how tall, and a faucet isn't pulled at all. Neither is an appliance, which is the size its model is.
  */
 export function gripsOf(t: Thing): Grip[] {
   const shape = shapeOf(t);
-  if (shape === 'cabinetBase' || shape === 'dishwasher') return ['left', 'right'];
+  if (shape === 'cabinetBase') return ['left', 'right'];
   if (shape === 'cabinetUpper' || shape === 'hood') return ['left', 'right', 'down', 'out'];
-  if (shape === 'cabinetTall' || shape === 'fridge' || shape === 'range' || shape === 'vanity' || shape === 'washer' || shape === 'dryer') return ['left', 'right', 'up', 'out'];
+  if (shape === 'cabinetTall' || shape === 'vanity') return ['left', 'right', 'up', 'out'];
   if (shape === 'sink' || shape === 'tub') return ['left', 'right', 'out'];
   if (shape === 'toilet') return ['up', 'out'];
   if (cutOf(t)) return ['left', 'right', 'out'];

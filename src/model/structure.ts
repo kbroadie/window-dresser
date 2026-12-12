@@ -229,6 +229,13 @@ export function floorCells(h: House, room: Room): Box[] {
   return out;
 }
 
+/** The corner of a room its inches are counted from, at the faces of its walls. */
+export function roomCorner(h: House, room: Room): [number, number] {
+  const at = (flat: boolean, or: number) => facesOf(h, room.id).filter((f) => f.side === '+' && isFlat(f.wall) === flat).sort((a, b) => a.at - b.at)[0]?.at ?? or;
+  const b = shapeBox(room.shape);
+  return [at(false, b.x0), at(true, b.y0)];
+}
+
 /**
  * The floor as it is laid: up to the face of each wall, and through each doorway to the middle of the wall, where a
  * threshold would sit. An outside door gives its whole width of wall to the room inside.

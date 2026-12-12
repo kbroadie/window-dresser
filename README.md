@@ -6,7 +6,7 @@ Walk through the house in 3D, change its finishes, and add furniture and fixture
 
 There are two houses, and **Options** switches between them:
 
-- **Stripped** is the house down to its slab and walls, ready to be designed. The cabinets, appliances, fixtures, lights, flooring and inside doors are out, and every floor is bare concrete. The outside doors, the windows, the hall bath's skylight and the half walls stay. The app starts here.
+- **Stripped** is the house down to its slab and walls, ready to be designed. The cabinets, appliances, fixtures, lights, flooring and inside doors are out, and every floor is bare concrete. The outside doors, the windows, the hall bath's skylight, both bathtubs and the half walls stay. The half wall beside the kitchen's full-height wall is as thick as that wall and flush with it. The app starts here.
 - **As it is** is the house the way it is today.
 
 Each keeps its own changes and its own undo. Your products, measurements and room notes are the same in both.
@@ -68,7 +68,7 @@ For a fork, turn it on once under **Settings > Pages > Source > GitHub Actions**
 | Go to what you point at | | | Double-tap it |
 | Frame what is picked, or the room | F | | |
 | On foot at eye height, or off | G | Click the left stick | Options |
-| From above with the roof off, or back | T | Click the right stick | Options |
+| From a corner above with the roof off, or back | T | Click the right stick | Options |
 | Face north, east, south or west | 1 to 4, when you aren't editing | | |
 | Sizes of what is picked or under the mouse | Hold Shift | | |
 | Tape measure | K, then click two spots | | |
@@ -78,9 +78,9 @@ For a fork, turn it on once under **Settings > Pages > Source > GitHub Actions**
 | Go to another room | M | Options | Options |
 | Edit, or stop editing | V | Options | Options |
 
-The left button never moves the camera by itself. It picks, opens, drags and sets down, and everything that moves the camera is on the right and middle buttons, the wheel and Alt. While you look around, the browser holds the pointer so you don't run out of room, and gives it back when you let go. While you edit, a right click that doesn't move still brings up the finishes.
+The left button never moves the camera by itself, except with the roof off, where dragging an empty spot slides the house. It picks, opens, drags and sets down, and everything that moves the camera is on the right and middle buttons, the wheel and Alt. While you look around, the browser holds the pointer so you don't run out of room, and gives it back when you let go. While you edit, a right click that doesn't move still brings up the finishes.
 
-There are three ways to see the house. **On foot** keeps your eyes at the same height, however far up or down you look, and goes straight through walls. Off your feet, the camera goes anywhere, in or over the house, and the roof and ceilings come off whenever it is above them. **From above** looks straight down with the roof off, and T again goes back to where you were. Double-tapping, scrolling or pressing a key during a glide stops it and takes over.
+There are three ways to see the house. **On foot** keeps your eyes at the same height, however far up or down you look, and goes straight through walls. Off your feet, the camera goes anywhere, in or over the house, and the roof and ceilings come off whenever it is above them. **Roof off** (T) looks down at the house from a corner without its roof, with nothing getting smaller in the distance, and T again goes back to where you were. Drag to slide it, right-drag to turn it or tip it up to straight down, and scroll to zoom in on what is under the mouse. With fingers, drag to turn it, drag with two to slide it, and pinch to zoom. The walls nearest you are cut down low, so you see into every room. Everything works there: click things to pick them, drag them, and set down new ones. Double-tapping, scrolling or pressing a key during a glide stops it and takes over.
 
 The camera flies at 13 ft. a second to start with. **Options > Settings** has its speed, the field of view and your eye height, which starts at 53 in. The camera itself is [`src/controls/RoomCameraController.ts`](src/controls/RoomCameraController.ts), which works in any three.js scene.
 
@@ -92,19 +92,21 @@ While the house opens, it lists what it is doing: the graphics card, the walls, 
 
 The rest of this section is for while you edit.
 
+The floors show the inches things move in, with a stronger line each foot. Each room's lines start at its walls. While you move something, they start from whatever its place is measured from, and when you hang something, they are on that wall too. The inches fade out from far off and show as you come closer.
+
 While Shift is held, what is picked shows how wide, deep and tall it is, and how high it is off the floor when it is off it; with nothing picked, whatever is under the mouse does, and it follows the mouse. A picked or pointed-at side of a wall shows how long it is along the floor, corner to corner, and how high the ceiling is at each end, and a door or window shows its size and where it is in its wall.
 
 A right click brings up the finishes that suit what is under the mouse, and picking one puts it there: tile, concrete and planks on a floor; countertops on a counter; and on walls, patches of wall like the backsplash, and cabinets, paint, wallpaper, veneers and tile. A cabinet takes the veneers and paints made for cabinets, and all of that kind in the room change together. Paint goes on every wall in the room, and wallpaper and tile on the one wall, over the paint. Click the wallpaper or tile to pick it and drag its round handles to cover only part of the wall, an inch at a time; it goes around doors and windows, and the paint shows on the rest. Delete takes it off. Painting the room again leaves it where it is.
 
 A right click on a wall or a floor can also add any piece of a stock line of cabinets, finished like the others of its kind in the house; it follows the mouse, green where it fits, and a click sets it down. Each is drawn in 3D:
 
-- **Cabinets:** door and drawer, three drawers, and a 12 in. deep one on a toe kick, plus a sink cabinet whose top panel only tips out, a pull-out trash cabinet, a 9 in. pull-out spice rack, a microwave cabinet with an open shelf over a drawer, and an open end shelf cabinet. For corners, a blind corner cabinet, 36 to 48 in., and a lazy Susan, 33 or 36 in. along each wall, an L with two doors hinged together across the inside corner.
+- **Cabinets:** door and drawer, three drawers, and a 12 in. deep one on a toe kick, plus a sink cabinet whose top panel only tips out, a pull-out trash cabinet, a 9 in. pull-out spice rack, a microwave cabinet with an open shelf over a drawer, and an open end shelf cabinet. For corners, a blind corner cabinet, 33 to 48 in., and a lazy Susan, 33 or 36 in. along each wall, an L with two doors hinged together across the inside corner.
 - **Cupboards:** with doors, with glass doors, 24 in. deep over a fridge, a wine rack, and an open end shelf cupboard. For corners, a cupboard 24 in. along each wall with its door across the corner, and a blind corner cupboard closed where the cupboard around the corner covers it.
 - **Tall cabinets:** a pantry, a 12 in. deep utility cabinet, and a wall oven cabinet.
 
 A right click on anything else placed offers others of its kind to swap it for, where it is: another piece for a cabinet, cupboard or tall cabinet, at the real size nearest the one it was, or another product for an appliance, fixture, light or piece of furniture, at its own size. A swap that would run into something isn't made, and says what is in the way.
 
-Click a cabinet, cupboard, appliance, fixture or shelf to pick it, and Delete to take it out. Drag it to move it, or drag one of the round handles on it to make it bigger or smaller: the ends for its width, on a cupboard or a hood the bottom for its height, on a fridge, range, pantry, vanity or washer the top, and the front for its depth. It snaps to the nearest size it really comes in, keeping the other two sizes if it comes that way, and the other side stays where it was; a size that would run into something isn't taken. While you drag one handle the others go away. The end of a run changes the box at that end. Its sizes show while you drag. The numbers under **Size** snap to real sizes too, and a long run is made up of real boxes. Click it again, or press Esc, to let it go. Hold Ctrl and click more cabinets to pick them too, or to take one back out; drag any of them and the rest come along, kept where they were beside it, and if any of them would run into something they all go back. Ctrl + Z undoes, and Ctrl + Y does it again.
+Click a cabinet, cupboard, appliance, fixture or shelf to pick it, and Delete to take it out. Drag it to move it, or drag one of the round handles on it to make it bigger or smaller: the ends for its width, on a cupboard or a hood the bottom for its height, on a pantry or vanity the top, and the front for its depth. A fridge, range, dishwasher or washer comes in one size, so it has no handles. It snaps to the nearest size it really comes in, keeping the other two sizes if it comes that way, and the other side stays where it was; a size that would run into something isn't taken. While you drag one handle the others go away. The end of a run changes the box at that end. Its sizes show while you drag. The numbers under **Size** snap to real sizes too, and a long run is made up of real boxes. Click it again, or press Esc, to let it go. Hold Ctrl and click more cabinets to pick them too, or to take one back out; drag any of them and the rest come along, kept where they were beside it, and if any of them would run into something they all go back. Ctrl + Z undoes, and Ctrl + Y does it again.
 
 Esc shuts what is open first, then puts down what you are holding, then lets go of what is picked, and only then brings up Options.
 
@@ -112,7 +114,7 @@ The app never goes to full screen by itself, and never leaves it by itself. Turn
 
 Without a mouse, the arrow keys move and turn when you aren't editing, and Page Up and Page Down look up and down.
 
-The compass turns the view from above. Click it for a quarter turn, or drag the needle to where you want north. The starting plan is drawn with south at the top. For a house that faces another way, change `NORTH` in [`src/data/house.ts`](src/data/house.ts).
+The compass turns the house with the roof off. Click it to look from the next corner, or drag the needle to where you want north. The starting plan is drawn with south at the top. For a house that faces another way, change `NORTH` in [`src/data/house.ts`](src/data/house.ts).
 
 ## Doors and light
 
@@ -156,7 +158,7 @@ A new project starts with the products in [`src/data/seed.json`](src/data/seed.j
 
 Changing any of them doesn't affect a project already saved in a browser.
 
-**Everything you place comes in a real size,** width, depth and height together, never one alone, so the plan can be ordered from. A cabinet always stands on the floor and a cupboard hangs on the wall. Cabinets are what a home center keeps on the shelf: 24 in. deep and 34 1/2 in. tall under the counter, in widths in steps of 3 in., and blind corner cabinets 36 to 48 in. wide. Cupboards are 12 in. deep and 30, 36 or 42 in. tall in every width, 12 to 24 in. tall over a fridge or a hood, and 24 in. along each wall for a corner cupboard. Fridges, ranges, hoods, dishwashers, sinks, faucets, toilets, tubs, vanities, washers and dryers come in the sizes stores list them by, to the nearest inch; check the sheet of the model you pick before ordering, as one can be up to about half an inch off. Shelves are cut to length from a board, so they come any length up to 8 ft. but only 8, 10 or 12 in. deep. Nothing can be moved or sized so it runs into something else.
+**Everything you place comes in a real size,** width, depth and height together, never one alone, so the plan can be ordered from. A cabinet always stands on the floor and a cupboard hangs on the wall. Cabinets are what a home center sells: a box 24 in. deep and 34 1/2 in. tall under the counter, in widths in steps of 3 in., and blind corner cabinets 33 to 48 in. wide. Doors add about 3/4 in. to the box, the counter reaches 25 1/2 in., and there is a toe kick 4 in. tall and 3 in. deep. Widths of 12, 15, 18, 24, 30 and 36 in. are usually on the shelf. Others, like 9, 21 and 27 in., and cupboards 42 in. tall say **usually ordered**. Cupboards are 12 in. deep and 30, 36 or 42 in. tall in every width, 12 to 24 in. tall over a fridge or a hood, and 24 in. along each wall for a corner cupboard. The appliances are the ones in the house that may stay and the ones being considered, at the sizes their makers give and drawn from the makers' photos: a Frigidaire FFHT2045VW and a Samsung RF18A5101SR refrigerator, a Samsung NX60A6511SS gas range, a Maytag MDB4949SKZ dishwasher, and a GE GUD24ESSMWW washer and dryer in one. Hoods, sinks, faucets, toilets, tubs and vanities come in the sizes stores list them by, to the nearest inch; check the sheet of the model you pick before ordering, as one can be up to about half an inch off. Shelves are cut to length from a board, so they come any length up to 8 ft. but only 8, 10 or 12 in. deep. Nothing can be moved or sized so it runs into something else.
 
 ## Change finishes
 
@@ -227,14 +229,15 @@ Floors are laid the way they would be: up to the face of each wall, and through 
 **Drawings** in Options lays out the house that is showing on 17 x 11 in. sheets, the way an interior designer hands them over:
 
 - **Floor plan** at 1/8 in. = 1 ft., with the overall size, each room's size and area, and every door and window tagged
+- **Wall sizes** (A-105 to A-109), five plans that cover the house, with the width of every piece of wall on each side, the width of each door, window and opening, and how thick the walls are
 - **Furniture and fixture plan**, with each piece numbered
 - **Finish plan**, with a code for each floor, wall and ceiling finish in every room
 - **Reflected ceiling and electrical plan**, with ceiling heights, lights, fans, switches and outlets
 - **Each room** (A-201 and after), made for contractors, interior designers and kitchen designers to work from, in inches to the nearest 1/8:
-  - **Its plan**, as large as fits, with every wall lettered and its length, where each door and window is along it, ceiling heights, and how far each light is from the walls. Tables list the walls, the doors and windows with and without their trim, and what is on the ceiling.
-  - **Each of its walls** seen straight on, usually at 3/8 or 1/2 in. = 1 ft., with its height at both ends, the heights under and over each door and window, cabinet widths, and a table of everything on it: size, distance from each corner to its middle, and height off the floor. A key plan shows which wall is which.
+  - **Its plan**, as large as fits, with every wall lettered and its length, where each door and window is along it, and how far each light is from the walls. Tables list the walls, the doors and windows with and without their trim, and what is on the ceiling.
+  - **Each of its walls** seen straight on, usually at 3/8 or 1/2 in. = 1 ft., with its height at both ends, the width and height of every piece of wall around the doors and windows in red, cabinet widths, and a table of everything on it: size, distance from each corner to its middle, and height off the floor. A key plan shows which wall is which.
   - An outlet, switch or vent whose place is a guess has a `*`, with a note to find it on site.
-  - **The kitchen** is drawn as its walls alone, without its cabinets. The refrigerator, range, sink and dishwasher are marked in dashed outline on the plan and on each wall, with the wall's letter, so the supply, drain, gas and outlets can be found. In the stripped house they are marked where they stood.
+  - **The kitchen** is drawn as its walls alone, without its cabinets. The refrigerator, range, sink and dishwasher are marked in dashed outline on the plan and on each wall, with the wall's letter, so the supply, drain, gas and outlets can be found. In the stripped house they are marked where they stood, with a note that the dishwasher is being kept and the refrigerator may be.
 - **Foundation plan** (S-101), with the slab, the thickened edge under the outside walls, and the notes on how the house is assumed to be built
 - **Wall framing plan** (S-102), with every stud, post and block wall, the header over each opening, and each wall numbered
 - **Roof framing plan** (S-103), with the joists, rims, headers around the skylights, and the lowered ceilings

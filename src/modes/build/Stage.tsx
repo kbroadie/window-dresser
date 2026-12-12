@@ -48,7 +48,6 @@ export default function Stage() {
     hands = new Hands(world, setProblem);
     lamps.all = (on) => world.allLights(on);
     if (!pose) world.goto(s.roomId);
-    world.turn(s.turn);
     world.setView(s.view);
     setRig({ world, hands });
     if (import.meta.env.DEV) Object.assign(window, { rig: { world, hands }, store: useStore });
@@ -61,6 +60,7 @@ export default function Stage() {
   useEffect(() => { rig?.world.setBody(eye, field); }, [rig, eye, field]);
   useEffect(() => { rig?.world.controls?.setFlySpeed(flySpeed); }, [rig, flySpeed]);
   useEffect(() => { rig?.world.hold('dialog', dialog); }, [rig, dialog]);
+  useEffect(() => { rig?.world.setGrid(build); }, [rig, build]);
   // While editing, the numbers are your favorites.
   useEffect(() => { if (rig?.world.controls) rig.world.controls.cardinalKeys = !build; }, [rig, build]);
   useEffect(() => { rig?.world.setDetail(detail); }, [rig, detail]);
@@ -78,7 +78,7 @@ export default function Stage() {
 
   return (
     <main className={`world${build ? ' building' : ''}`} data-view={view}>
-      <div className="world-view" ref={host} role="img" aria-label={view === 'walk' ? 'The house in 3D, from where you are standing' : view === 'orbit' ? 'The house in 3D' : 'The house from above, with the roof off'} />
+      <div className="world-view" ref={host} role="img" aria-label={view === 'walk' ? 'The house in 3D, from where you are standing' : view === 'orbit' ? 'The house in 3D' : 'The house from a corner above it, with the roof off'} />
       {!open && !failed && <Loading steps={steps} />}
       {failed && <div className="no-world"><h2>3D isn't available here</h2><p>This browser or device has 3D graphics turned off. Try another browser, or turn on hardware acceleration in its settings. Your project is safe, and the drawings still work.</p></div>}
       {rig && (
@@ -256,7 +256,7 @@ function pad({ world, hands }: Rig) {
     if (hit(B.Start)) s.open({ kind: 'options' });
     if (hit(B.View) && build) useStore.setState({ menu: !s.menu });
     if (hit(B.L3)) world.controls?.toggleWalk();
-    if (hit(B.R3)) world.controls?.toggleTopDown();
+    if (hit(B.R3)) world.controls?.toggleIso();
     if (build) {
       if (hit(B.X)) hands.store();
       if (hit(B.Y)) hands.cycle(1);

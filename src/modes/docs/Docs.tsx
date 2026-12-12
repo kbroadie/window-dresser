@@ -14,7 +14,7 @@ import { houseDxf, planDxf } from '../../io/dxf';
 import { today } from '../../io/schema';
 import { useStore } from '../../store';
 import { AREA, BLOCK, bounds, CEILING, codeOf, Dim, ELECTRIC, FAINT, finishCodes, Fixture, H, INK, M, Notes, OpeningPlan, ROWS, scaleText, sqFt, Table, Tag, TAG, tagsFor, THIN, ThingPlan, W, type Col, type Ctx, type Sheet } from './pieces';
-import { roomSheets } from './RoomSheets';
+import { roomSheets, wallSizeSheets } from './RoomSheets';
 
 /**
  * Interior design drawings, the way a designer hands them over: plans, schedules, and every room with each of its walls,
@@ -245,6 +245,7 @@ function sheetsFor(p: Project, lookup: Lookup, tags: Map<string, string>): Sheet
         </g></>
     ) },
   ];
+  list.push(...wallSizeSheets(p).map((s, i) => ({ ...s, id: `A-${105 + i}` })));
   // The last column takes what is left of half the sheet.
   const fit = (cols: Col[]) => { const used = cols.reduce((s, q) => s + q.w, 0), room = (AREA.x1 - AREA.x0 - 30) / 2; return cols.map((q) => (q.w ? q : { ...q, w: Math.max(60, room - used) })); };
   const doors = p.openings.map((o) => {

@@ -46,9 +46,9 @@ export const CATEGORIES: CategoryDef[] = [
   { name: 'Ceiling', group: 'Surfaces', kind: 'surface' },
   { name: 'Baseboard & trim', group: 'Surfaces', kind: 'trim' },
 
-  { name: 'Refrigerator', group: 'Kitchen & laundry', kind: 'object', shape: 'fridge', mount: 'floor', size: { w: 36, d: 30, h: 70 }, elev: 0 },
+  { name: 'Refrigerator', group: 'Kitchen & laundry', kind: 'object', shape: 'fridge', mount: 'floor', size: { w: 30, d: 32, h: 66.375 }, elev: 0 },
   { name: 'Range', group: 'Kitchen & laundry', kind: 'object', shape: 'range', mount: 'floor', size: { w: 30, d: 27, h: 36 }, elev: 0 },
-  { name: 'Dishwasher', group: 'Kitchen & laundry', kind: 'object', shape: 'dishwasher', mount: 'floor', size: { w: 24, d: 24, h: 34 }, elev: 0 },
+  { name: 'Dishwasher', group: 'Kitchen & laundry', kind: 'object', shape: 'dishwasher', mount: 'floor', size: { w: 23.875, d: 24.5, h: 33.625 }, elev: 0 },
   { name: 'Microwave', group: 'Kitchen & laundry', kind: 'object', shape: 'microwave', mount: 'wall', size: { w: 30, d: 15, h: 17 }, elev: 55 },
   { name: 'Countertop', group: 'Kitchen & laundry', kind: 'top' },
   { name: 'Cabinets', group: 'Kitchen & laundry', kind: 'object', shape: 'cabinetBase', mount: 'floor', size: { w: 36, d: 24, h: 36 }, elev: 0 },

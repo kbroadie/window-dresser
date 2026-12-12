@@ -13,7 +13,7 @@ import type { House, NowFloor, Opening, OpeningKind, Pt, Room, RoomType, Thing, 
 export const NORTH = 180;
 
 /** Goes up when the house is measured again, so saved projects can be brought up to date. */
-export const PLAN = 20;
+export const PLAN = 21;
 
 const wall = (id: string, x0: number, y0: number, x1: number, y1: number, t = 5.5, h?: number): Wall =>
   ({ id, a: [x0, y0], b: [x1, y1], t, ...(h ? { h } : {}) });
@@ -178,7 +178,7 @@ const THINGS: Thing[] = [
   thing('Microwave', 346, 178, 0, { id: 'microwave' }),
   thing('Cabinets', 380.75, 178, 0, { id: 'base-1', ...cut(39.25, 24, 36), corner: true }),
   thing('Cabinets', 400.5, 242, 90, { id: 'base-2', ...cut(80, 24, 36) }),
-  thing('Dishwasher', 400.5, 270, 90, { id: 'dishwasher', on: 'base-2' }),
+  thing('Dishwasher', 400.5, 270, 90, { id: 'dishwasher', on: 'base-2', size: { w: 23.875, d: 24.5, h: 33.625 } }),
   thing('Kitchen sink', 398.5, 241, 90, { id: 'sink', on: 'base-2', size: { w: 33, d: 21, h: 9 } }),
   thing('Kitchen faucet', 400, 241, 90, { id: 'kitchen-faucet', on: 'base-2' }),
   thing('Cupboards', 346, 178, 0, { id: 'upper-1', ...cut(30, 12.5, 12), elev: 72 }),
@@ -187,7 +187,7 @@ const THINGS: Thing[] = [
   thing('Cupboards', 400.5, 216.5, 90, { id: 'upper-3', ...cut(24, 12.5, 30) }),
   thing(RAISED_BAR, 398, 257.5, 270, { id: 'bar-top', ...cut(57.5, 19, 1.5), elev: 39.5, leg: { w: 9, d: 26 } }),
   thing('Tall cabinet', 280, 231.25, 270, { id: 'pantry', name: 'Pantry', ...cut(26.5, 24, 84) }),
-  thing('Refrigerator', 280, 261.25, 270, { id: 'fridge', size: { w: 33, d: 30, h: 67 } }),
+  thing('Refrigerator', 280, 261.25, 270, { id: 'fridge', size: { w: 30, d: 32, h: 66.375 } }),
   thing('Ceiling fan', 326.5, 233.25, 0, { id: 'kitchen-fan', size: { w: 24, d: 24, h: 14 }, now: 'hsl(0, 0%, 96%)' }), thing('Ceiling light', 397, 237.25, 0, { id: 'kitchen-spot', size: { w: 7, d: 7, h: 1.5 } }),
   thing('Air vent', 384.5, 178, 0, { id: 'kitchen-vent', size: { w: 13.5, d: 0.6, h: 8 }, elev: 85 }),
   // Entry

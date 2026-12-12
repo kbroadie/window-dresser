@@ -3,8 +3,8 @@ import { defaultHouse, hasTrim, isGuess, NORTH, TRIM } from '../../data/house';
 import { coverOf } from '../../model/apply';
 import { categoryDef } from '../../model/categories';
 import { nameOf } from '../../model/place';
-import { ceilingSpots, eighths, facing, feet, fromLeft, isBuiltIn, lengthsOf, nearestWalls, piecesAlong, planStrings, roomBox, roomRuns, runOpenings, runProfile, runThings, runTops, tiersOf, type DimString, type Run, type RunOpening, type RunThing } from '../../model/roomDrawing';
-import { cellsArea, floorCells, isFlat, OUTSIDE, shapeBox, wallBox, wallLine } from '../../model/structure';
+import { eighths, facing, feet, fromLeft, isBuiltIn, lengthsOf, nearestWalls, piecesAlong, pieceSize, planStrings, roomBox, roomRuns, runOpenings, runProfile, runThings, runTops, tiersOf, wallPieces, type DimString, type Piece, type Run, type RunOpening, type RunThing } from '../../model/roomDrawing';
+import { cellsArea, floorCells, isFlat, middleOf, OUTSIDE, shapeBox, wallBox, wallLine } from '../../model/structure';
 import { corners, frontOf, mountOf, roomOf, shapeOf, thingSize } from '../../model/things';
 import type { Lookup, Opening, OpeningKind, Project, Room, Thing } from '../../model/types';
 import { AREA, codeOf, ELECTRIC, FAINT, INK, Notes, OpeningPlan, sqFt, Table, Tag, TAG, THIN, type Col, type Ctx, type Sheet } from './pieces';
@@ -23,6 +23,8 @@ const HALO = { stroke: WHITE, strokeWidth: 2.5, paintOrder: 'stroke' } as const;
 /** Roughly how wide writing is at size 9. */
 const wide = (s: string) => s.length * 5;
 type Spot = [number, number];
+/** The sizes of pieces of wall, apart from the rest of the writing. */
+const SIZE = 'hsl(350, 65%, 34%)';
 
 /* ---------- Strings of dimensions ---------- */
 
@@ -81,11 +83,13 @@ function textsOf(d: DimString, tag: (id: string) => string | undefined): string[
 /** Puts marks where they don't cover each other: the first spot that is free, or the first one when none is. */
 function spacer() {
   const taken: [number, number, number, number][] = [];
-  return (w: number, h: number, spots: Spot[]): Spot => {
-    const at = spots.find(([x, y]) => taken.every(([a, b, c, d]) => Math.abs(a - x) * 2 >= c + w || Math.abs(b - y) * 2 >= d + h)) ?? spots[0];
+  const isFree = (w: number, h: number, [x, y]: Spot) => taken.every(([a, b, c, d]) => Math.abs(a - x) * 2 >= c + w || Math.abs(b - y) * 2 >= d + h);
+  const take = (w: number, h: number, spots: Spot[]): Spot => {
+    const at = spots.find((q) => isFree(w, h, q)) ?? spots[0];
     taken.push([at[0], at[1], w, h]);
     return at;
   };
+  return Object.assign(take, { isFree });
 }
 /** Which way along the page the room is from a wall: right or down is 1. */
 const sideOf = (r: Run) => (r.side === '+' ? 1 : -1);
@@ -100,7 +104,7 @@ const WallLetter = ({ x, y, text, r = 9, on = true }: { x: number; y: number; te
 const PAST = 9;
 /** How wide each table beside the plan is, and the space between them. */
 const T = 344, GAP = 24;
-const WALLS: Col[] = [{ name: 'Wall', w: 36 }, { name: 'Length', w: 74 }, { name: 'In feet', w: 90 }, { name: 'Height', w: 144 }];
+const WALLS: Col[] = [{ name: 'Wall', w: 36 }, { name: 'Length', w: 134 }, { name: 'In feet', w: 174 }];
 const DOORS: Col[] = [{ name: 'Mark', w: 34 }, { name: 'Kind', w: 76 }, { name: 'Opening, W × H', w: 94 }, { name: 'Over the trim', w: 94 }, { name: 'Sill', w: 46 }];
 const OVER: Col[] = [{ name: 'Mark', w: 34 }, { name: 'Item', w: 122 }, { name: 'To a wall', w: 94 }, { name: 'And to', w: 94 }];
 
@@ -155,10 +159,9 @@ function planSheet(p: Project, lookup: Lookup, tags: Map<string, string>, room: 
       const plates = electric.map((t) => { const f = frontOf(t.rot), [x, y] = onPage(t), spot: Spot = [x + f.x * 7, y + f.y * 7]; return { t, spot, tag: take(26, 14, [22, 34, 46].map((d): Spot => [x + f.x * d, y + f.y * d])) }; });
       const lights = over.map((t) => { const [x, y] = onPage(t); return { t, at: [x, y] as Spot, tag: take(22, 16, around([x + 16, y - 14], 22)) }; });
       const stands = hung.filter((t) => mountOf(t) === 'floor' && c.tags.has(t.id)).map((t) => ({ t, at: take(20, 16, around(onPage(t))) }));
-      const tops = ceilingSpots(p, room).map((q) => { const x = Math.min(w * k - 34, Math.max(34, X(q.x))), y = Y(q.y); return { q, at: take(66, 16, [0, 22, -22, 44, -44, 66, -66].map((d): Spot => [x, y + d])) }; });
 
       const tables = [
-        runs.length > 0 && <Table x={0} y={0} title="Walls" cols={WALLS} rows={runs.map((q) => { const z = runTops(p, q).map((t) => t.z), lo = Math.min(...z), hi = Math.max(...z), len = q.c1 - q.c0; return [q.letter, eighths(len), feet(len), hi - lo > 0.1 ? `${eighths(lo)} to ${eighths(hi)}` : eighths(lo)]; })} />,
+        runs.length > 0 && <Table x={0} y={0} title="Walls" cols={WALLS} rows={runs.map((q) => { const len = q.c1 - q.c0; return [q.letter, eighths(len), feet(len)]; })} />,
         opens.length > 0 && <Table x={0} y={0} title="Doors and windows" cols={DOORS} rows={opens.map((q) => { const { o } = q, tall = tallOf(q); return [c.tags.get(o.id) ?? '', KIND[o.kind], `${eighths(o.w)} × ${eighths(tall)}`, hasTrim(o) ? `${eighths(o.w + TRIM * 2)} × ${eighths(tall + TRIM)}` : 'No trim', o.sill ? eighths(o.sill) : 'Floor']; })} />,
         over.length > 0 && <Table x={0} y={0} title="On the ceiling, to the middle" cols={OVER} rows={over.map((t) => { const n = nearestWalls(runs, ...mid(t)).map((z) => `${eighths(z.d)} to ${z.line ? 'line ' : ''}${z.run.letter}`); return [mark(t), nameOf(t, lookup), n[0] ?? '', n[1] ?? '']; })} />,
       ].filter(Boolean);
@@ -191,7 +194,6 @@ function planSheet(p: Project, lookup: Lookup, tags: Map<string, string>, room: 
               </g>
             ))}
             {doors.map(({ q, at: [x, y] }) => <Tag key={q.o.id} x={x} y={y} text={c.tags.get(q.o.id) ?? ''} round={false} />)}
-            {tops.map(({ q, at: [x, y] }, i) => <g key={i}><rect x={x - 33} y={y - 7} width={66} height={14} rx={3} fill={WHITE} stroke={THIN} strokeWidth={0.5} /><text x={x} y={y + 3} fontSize={8.5} textAnchor="middle" fill={INK}>{`Ceil. ${eighths(q.z)}`}</text></g>)}
             {old.map(({ name, letter, t }) => { const [x, y] = onPage(t), face = frontOf(t.rot); return <text key={t.id} x={x + face.x * 4} y={y + face.y * 4 + 3} fontSize={8} fontWeight={700} textAnchor="middle" fill={INK} {...HALO}>{`${name.toUpperCase()}, WALL ${letter}`}</text>; })}
             {letters.map(({ q, r, at: [x, y] }) => <WallLetter key={q.letter} x={x} y={y} r={r} text={q.letter} />)}
           </g>
@@ -208,6 +210,9 @@ const tallOf = ({ o, top0, top1 }: RunOpening) => Math.min(top0, top1) - o.sill;
 
 /** What the kitchen's walls are marked with, by id, and its name on the notes. */
 const APPLIANCES: [string, string][] = [['fridge', 'Refrigerator'], ['range', 'Range'], ['sink', 'Sink'], ['dishwasher', 'Dishwasher']];
+
+/** The ones that aren't going for good, and what to say of them where they are out of the stripped house. */
+const KEPT: Record<string, string> = { dishwasher: 'is being kept', fridge: 'may be kept' };
 
 /** Rooms drawn as their walls alone, with only the places of the appliances marked on them, whether they are there or taken out. */
 const WALLS_ONLY = new Set(['kitchen']);
@@ -239,12 +244,12 @@ const wallsOf = (list: Marked[]) => {
 };
 const markedNote = (all: Marked[]) => {
   const out = all.filter((g) => g.out), here = wallsOf(all.filter((g) => !g.out));
-  return [here && `${here[0].toUpperCase()}${here.slice(1)}.`, out.length && `Old ${out.map((g) => g.name.toLowerCase()).join(', ')} taken out. They stood: ${wallsOf(out)}. Check the supply, drain, gas and outlets there.`].filter(Boolean).join(' ');
+  return [here && `${here[0].toUpperCase()}${here.slice(1)}.`, out.length && `Cleared out: ${out.map((g) => g.name.toLowerCase()).join(', ')}. They stood: ${wallsOf(out)}.`, ...out.filter((g) => KEPT[g.t.id]).map((g) => `The ${g.name.toLowerCase()} ${KEPT[g.t.id]}.`), out.length && 'Check the supply, drain, gas and outlets there.'].filter(Boolean).join(' ');
 };
 /** Under a wall's name: what is on it, and what was. */
 const onWall = (all: Marked[]) => {
   const names = (out: boolean) => all.filter((g) => g.out === out).map((g) => g.name.toLowerCase()), here = names(false), old = names(true);
-  return [here.length && `The ${here.join(' and ')} ${here.length > 1 ? 'are' : 'is'} on this wall.`, old.length && `The old ${old.join(' and ')} stood on this wall and ${old.length > 1 ? 'are' : 'is'} taken out.`].filter(Boolean).join(' ');
+  return [here.length && `The ${here.join(' and ')} ${here.length > 1 ? 'are' : 'is'} on this wall.`, old.length && `The ${old.join(' and ')} stood on this wall.`, ...all.filter((g) => g.out && KEPT[g.t.id]).map((g) => `The ${g.name.toLowerCase()} ${KEPT[g.t.id]}.`)].filter(Boolean).join(' ');
 };
 
 /* ---------- The title block ---------- */
@@ -285,7 +290,7 @@ function WallsAside({ room, runs, on, guess, gone }: { room: Room; runs: Run[]; 
         {runs.map((r) => { const [[x0, y0], [x1, y1]] = [P(r, r.c0), P(r, r.c1)]; return <line key={r.letter} x1={x0} y1={y0} x2={x1} y2={y1} stroke={INK} strokeWidth={on.has(r.letter) ? 3 : 1} />; })}
         {letters.map(({ r, foot, at: [x, y], far }) => <g key={r.letter}>{far && <g stroke={TAG} fill={TAG} strokeWidth={0.7}><line x1={foot[0]} y1={foot[1]} x2={x} y2={y} /><circle cx={foot[0]} cy={foot[1]} r={1.6} stroke="none" /></g>}<WallLetter x={x} y={y} text={r.letter} r={7} on={on.has(r.letter)} /></g>)}
       </g>
-      <Notes x={0} y={14 + (b.y1 - b.y0) * k + 34} title="Notes" width={42} notes={['Each wall is drawn as you face it from inside the room.', '"From left" and "From right" are to the middle of the item, from the corner of the wall on that side.', 'Bottom and top are heights off the floor.', 'Sizes are in inches to the nearest 1/8, between finished walls and inside any trim.', SOURCE, ...(guess ? [STAR] : []), ...(gone ? [gone] : [])]} />
+      <Notes x={0} y={14 + (b.y1 - b.y0) * k + 34} title="Notes" width={42} notes={['Each wall is drawn as you face it from inside the room.', '"From left" and "From right" are to the middle of the item, from the corner of the wall on that side.', 'Bottom and top are heights off the floor.', 'Sizes are in inches to the nearest 1/8, between finished walls and inside any trim.', 'Each piece of plain wall has its width and then its height on it.', SOURCE, ...(guess ? [STAR] : []), ...(gone ? [gone] : [])]} />
     </g>
   );
 }
@@ -340,6 +345,22 @@ function Height({ u, y0, y1, text }: { u: number; y0: number; y1: number; text: 
   );
 }
 
+/** Slivers, where the edges of two windows over each other don't quite line up, aren't worth a size. */
+const bigEnough = (q: Piece) => q.c1 - q.c0 >= 1 && Math.max(q.t0 - q.b0, q.t1 - q.b1) >= 1;
+type Box4 = [x0: number, y0: number, x1: number, y1: number];
+interface Written { lines: string[]; size: number; turned: boolean; at: Spot }
+/** Where the size of a piece of wall is written in it: on one line, on two, or turned on its side, as big as fits and clear of what stands against the wall when there is room. */
+function fitPiece(q: Piece, [x0, y0, x1, y1]: Box4, things: Box4[], take: ReturnType<typeof spacer>): Written {
+  const text = pieceSize(q), [a, b] = text.split(' × '), w = x1 - x0, h = y1 - y0, ways = [8.5, 7.5, 6.5, 5.5].flatMap((size) => [{ lines: [text], turned: false, size }, { lines: [text], turned: true, size }, { lines: [a, `× ${b}`], turned: false, size }]);
+  const box = (v: (typeof ways)[number]): Spot => { const long = (Math.max(...v.lines.map(wide)) * v.size) / 9, high = v.lines.length * (v.size + 1); return v.turned ? [high, long] : [long, high]; };
+  const way = ways.find((v) => { const [l, t] = box(v); return l <= w - 3 && t <= h - 2; }) ?? ways[ways.length - (w >= h ? 3 : 2)], [l, t] = box(way), mx = (x0 + x1) / 2, my = (y0 + y1) / 2, dx = Math.max(0, (w - l) / 2 - 3), dy = Math.max(0, (h - t) / 2 - 3);
+  const spots = [0, 0.5, -0.5, 0.9, -0.9].flatMap((v) => [0, 0.5, -0.5, 0.9, -0.9].map((u): Spot => [mx + dx * u, my - dy * v])), free = spots.filter(([x, y]) => things.every((z) => x + l / 2 <= z[0] || x - l / 2 >= z[2] || y + t / 2 <= z[1] || y - t / 2 >= z[3]));
+  return { lines: way.lines, size: way.size, turned: way.turned, at: take(l + 2, t + 1, free.length ? free : spots) };
+}
+const PieceSize = ({ lines, size, turned, at: [x, y] }: Written) => (
+  <g transform={turned ? `rotate(-90 ${x} ${y})` : undefined} fontSize={size} textAnchor="middle" fill={SIZE} {...HALO}>{lines.map((l, i) => <text key={i} x={x} y={y + size * 0.36 + (i - (lines.length - 1) / 2) * (size + 1)}>{l}</text>)}</g>
+);
+
 function WallDrawing({ p, lookup, tags, codes, room, v, k, w, taken }: Ctx & { room: Room; v: WallView; k: number; w: number; taken: Marked[] }) {
   const { run, opens, things, fixed } = v, { over, under } = stringsOf(v, k, tags), cell = cellOf(v, k, tags), U = (c: number) => fromLeft(run, c) * k, Z = (z: number) => (v.high - z) * k;
   const len = v.len * k, x0 = Math.max(MARGIN, (w - len) / 2), right = facing(run) > 0, profile = runProfile(p, run), along = runTops(p, run).map((t) => ({ u: U(t.c), z: t.z })), tops = right ? along : along.reverse(), take = spacer();
@@ -365,6 +386,13 @@ function WallDrawing({ p, lookup, tags, codes, room, v, k, w, taken }: Ctx & { r
   const straight = (i: number) => { const [a, t, b] = tops.slice(i - 1, i + 2); return Math.abs(b.u - a.u) > 0.1 && Math.abs(a.z + ((b.z - a.z) * (t.u - a.u)) / (b.u - a.u) - t.z) < 0.15; };
   const steps = tops.filter((t, i) => i > 0 && i < tops.length - 1 && !straight(i) && Math.abs(t.z - tops[i - 1].z) > 0.1 && !(i === tops.length - 2 && Math.abs(t.z - tops[i + 1].z) < 0.1)).map((t) => ({ ...t, y: Z(t.z) + (over.length ? 11 : -5) }));
   for (const t of steps) take(52, 10, [[t.u, t.y - 3]]);
+  const inside = opens.map(({ o, c0, c1, bottom, top0, top1 }) => {
+    const a = Math.min(U(c0), U(c1)), u = a + Math.min(16, (c1 - c0) * k * 0.4), c = right ? run.c0 + u / k : run.c1 - u / k;
+    return height(o.id, u, bottom, top0 + ((top1 - top0) * (c - c0)) / (c1 - c0 || 1));
+  });
+  // Small pieces choose first, since big ones have room to move over.
+  const inWay = [...things, ...v.ghosts].map(({ c0, c1, z0, z1 }): Box4 => [Math.min(U(c0), U(c1)), Z(z1), Math.max(U(c0), U(c1)), Z(z0)]);
+  const plain = wallPieces(p, run).filter(bigEnough).sort((a, b) => (a.c1 - a.c0) * (a.t0 - a.b0) - (b.c1 - b.c0) * (b.t0 - b.b0)).map((q) => <PieceSize key={`${q.c0} ${q.b0}`} {...fitPiece(q, [Math.min(U(q.c0), U(q.c1)), Z(Math.min(q.t0, q.t1)), Math.max(U(q.c0), U(q.c1)), Z(Math.max(q.b0, q.b1))], inWay, take)} />);
   let y = ground + 8, up = -12;
   const strings = under.map((q, i): ReactNode => { const at = (y += depthOf(q)); y += 4; return <Chain key={i} labels={q} at={at} flat from={() => ground + 2} />; });
   return (
@@ -382,12 +410,7 @@ function WallDrawing({ p, lookup, tags, codes, room, v, k, w, taken }: Ctx & { r
         {/* Furniture is only dashed in, as it isn't part of the house. */}
         {things.map(({ t, c0, c1, z0, z1 }) => { const fix = isBuiltIn(t); return <rect key={t.id} x={Math.min(U(c0), U(c1))} y={Z(z1)} width={(c1 - c0) * k} height={(z1 - z0) * k} fill={fix ? 'hsla(200, 30%, 90%, 0.6)' : 'none'} stroke={fix ? INK : THIN} strokeWidth={0.6} strokeDasharray={fix ? undefined : '3 2'} />; })}
         {v.ghosts.map(({ t, c0, c1, z0, z1 }) => { const a = Math.min(U(c0), U(c1)), name = APPLIANCES.find(([id]) => id === t.id)![1]; return <g key={t.id}><rect x={a} y={Z(z1)} width={(c1 - c0) * k} height={(z1 - z0) * k} fill="none" stroke={INK} strokeWidth={0.8} strokeDasharray="5 3" /><text x={a + ((c1 - c0) * k) / 2} y={Z((z0 + z1) / 2)} fontSize={9} fontWeight={700} textAnchor="middle" fill={INK} {...HALO}>{name.toUpperCase()}</text></g>; })}
-        {opens.map(({ o, c0, c1, bottom, top0, top1 }) => {
-          // Heights up the opening: from what is under it, across it, and on up to the ceiling or the next one.
-          const a = Math.min(U(c0), U(c1)), u = a + Math.min(16, (c1 - c0) * k * 0.4), c = right ? run.c0 + u / k : run.c1 - u / k, head = top0 + ((top1 - top0) * (c - c0)) / (c1 - c0 || 1);
-          const others = opens.filter((q) => q.o !== o && q.c0 < c && q.c1 > c), low = Math.max(0, ...others.map((q) => Math.max(q.top0, q.top1)).filter((z) => z <= bottom + 0.1)), capped = others.some((q) => q.bottom >= head - 0.1);
-          return <g key={o.id}>{bottom - low > 0.5 && height('low', u, low, bottom)}{height('in', u, bottom, head)}{!capped && topAt(c) - head > 0.5 && height('over', u, head, topAt(c))}</g>;
-        })}
+        {inside}{plain}
         <line x1={-8} y1={ground} x2={len + 8} y2={ground} stroke={INK} strokeWidth={1.6} />
         {over.map((q, i) => { const at = up; up -= depthOf(q) + 4; return <Chain key={i} labels={q} at={at} flat from={() => 0} />; })}
         {height('left', -14, 0, tops[0].z)}{height('right', len + 20, 0, tops[tops.length - 1].z)}
@@ -439,6 +462,83 @@ function wallSheets(p: Project, lookup: Lookup, tags: Map<string, string>, room:
       aside: () => <WallsAside room={room} runs={runs} on={new Set(on)} guess={guess} gone={markedNote(markedIn(p, lookup, room, runs))} />,
       body: (c: Ctx) => <>{page.map((q) => <g key={q.v.run.letter} transform={`translate(${AREA.x0 + q.x} ${AREA.y0 + q.y})`}><WallDrawing {...c} room={room} v={q.v} k={k} w={q.w} taken={gone.filter((g) => g.letter === q.v.run.letter)} /></g>)}</>,
     };
+  });
+}
+
+/* ---------- Every wall of the house at once ---------- */
+
+/** Which rooms share a sheet, so every part of the house is drawn big enough to write on. */
+const PARTS: { title: string; rooms: string[] }[] = [
+  { title: 'Wall sizes: living room', rooms: ['living'] },
+  { title: 'Wall sizes: kitchen, entry, family, hall', rooms: ['kitchen', 'entry', 'family', 'hall'] },
+  { title: 'Wall sizes: bedrooms 2 and 3', rooms: ['bedroom-2', 'bedroom-3'] },
+  { title: 'Wall sizes: primary, baths, laundry', rooms: ['primary-bedroom', 'primary-bath', 'hall-bath', 'laundry'] },
+  { title: 'Wall sizes: patio, garage, storage', rooms: ['patio', 'garage', 'storage'] },
+];
+
+/** What is left of a stretch of wall between its openings. */
+const piecesOf = (lo: number, hi: number, opens: Opening[]): Spot[] => opens.reduce<Spot[]>((out, o) => out.flatMap(([a, b]): Spot[] => (o.at >= b || o.at + o.w <= a ? [[a, b]] : ([[a, o.at], [o.at + o.w, b]] as Spot[]).filter(([p, q]) => q > p))), [[lo, hi]]);
+
+/** The plan with the width of every piece of wall on the side of it that faces each room, the same for doors and windows, and how thick each wall is. Heights are left to the wall drawings. */
+export function wallSizeSheets(p: Project): Omit<Sheet, 'id'>[] {
+  const inside = p.rooms.filter((r) => r.shape.length && r.id !== OUTSIDE), out = p.rooms.find((r) => r.id === OUTSIDE);
+  return PARTS.flatMap(({ title, rooms }) => {
+    const mine = inside.filter((r) => rooms.includes(r.id)), boxes = mine.map((r) => roomBox(p, r));
+    if (!mine.length) return [];
+    const near = { x0: Math.min(...boxes.map((b) => b.x0)) - 10, x1: Math.max(...boxes.map((b) => b.x1)) + 10, y0: Math.min(...boxes.map((b) => b.y0)) - 10, y1: Math.max(...boxes.map((b) => b.y1)) + 10 };
+    const k = PLAN_SCALES.find((s) => (near.x1 - near.x0) * s <= WIDE - 110 && (near.y1 - near.y0) * s <= HIGH - 130) ?? 1, s = 1 / k;
+    const X = (x: number) => (x - near.x0) * k, Y = (y: number) => (y - near.y0) * k;
+    const within = (x: number, y: number) => x > near.x0 - 1 && x < near.x1 + 1 && y > near.y0 - 1 && y < near.y1 + 1;
+    return [{
+      title, scale: k / 8,
+      aside: () => <Notes x={0} y={10} title="Notes" width={42} notes={['Each length of plain wall has its width beside it, on the side it is seen from. The same wall can be longer on one side than on the other.', 'In blue: the width of each door, window and opening. One over another has its own.', 'Written in a wall: how thick it is.', 'Heights are on each room\'s wall drawings.', 'Gray walls are half walls, with nothing over them.', 'Sizes are in inches to the nearest 1/8, between finished walls.', SOURCE]} />,
+      body: () => {
+        const take = spacer(), { isFree } = take, names = mine.map((r) => { const b = roomBox(p, r), [x, y] = middleOf(p, r), w = r.name.length * 7.6; return { r, at: take(w, 13, [0, 20, -20, 40, -40, 60, -60].flatMap((d) => [0, 40, -40].map((e): Spot => [X(x) + ((b.x1 - b.x0) * k > w + 90 ? e : 0), Y(y) + d]))) }; });
+        // A wall that runs on past the part drawn is marked only as far as the drawing goes.
+        const stop = (flat: boolean, c: number) => (flat ? Math.max(near.x0 - 8, Math.min(near.x1 + 8, c)) : Math.max(near.y0 - 8, Math.min(near.y1 + 8, c)));
+        const runs = [...mine, ...(out ? [out] : [])].flatMap((r) => roomRuns(p, r));
+        const marks = runs.flatMap((r) => {
+          const opens = runOpenings(p, r), full = wallPieces(p, r).filter(bigEnough).filter((q) => { const m = (q.c0 + q.c1) / 2; return !opens.some((o) => o.c0 < m && o.c1 > m); });
+          return [...full.map((q) => ({ r, c0: q.c0, c1: q.c1, text: eighths(q.c1 - q.c0), color: SIZE })), ...opens.map((q) => ({ r, c0: q.c0, c1: q.c1, text: eighths(q.c1 - q.c0), color: TAG }))];
+        }).filter(({ r, c0, c1 }) => { const m = (c0 + c1) / 2; return r.flat ? within(m, r.at) : within(r.at, m); }).map((q) => ({ ...q, c0: stop(q.r.flat, q.c0), c1: stop(q.r.flat, q.c1) })).sort((a, b) => a.c1 - a.c0 - (b.c1 - b.c0));
+        const seen = p.walls.map((q) => ({ q, z: wallBox(q, p.walls) })).filter(({ z }) => z.x1 > near.x0 && z.x0 < near.x1 && z.y1 > near.y0 && z.y0 < near.y1).map(({ q, z }) => ({ q, x0: Math.max(z.x0, near.x0 - 8), x1: Math.min(z.x1, near.x1 + 8), y0: Math.max(z.y0, near.y0 - 8), y1: Math.min(z.y1, near.y1 + 8) })), ids = new Set(seen.map(({ q }) => q.id));
+        const solid = seen.map((z): Box4 => [X(z.x0), Y(z.y0), X(z.x1), Y(z.y1)]), offWalls = (x: number, y: number, w: number, h: number) => solid.every((z) => x + w / 2 <= z[0] || x - w / 2 >= z[2] || y + h / 2 <= z[1] || y - h / 2 >= z[3]);
+        const SIZED = 7.5, placed = marks.map((q) => {
+          const { r } = q, dir = sideOf(r), long = (wide(q.text) * SIZED) / 9 + 3, m = (q.c0 + q.c1) / 2, half = ((q.c1 - q.c0) * k) / 2, slack = Math.max(0, half - long / 2);
+          const spot = (off: number, d: number): Spot => (r.flat ? [X(m) + d, Y(r.at) + dir * off] : [X(r.at) + dir * off, Y(m) + d]);
+          // Along the wall where it fits, pointing away from it where it doesn't, and at the end of a line where that is taken too.
+          const beside = slack ? [0, 0.4, -0.4, 0.8, -0.8].map((f) => ({ at: spot(11, slack * f), across: false, far: false })) : [], out = [0, 5, -5].map((d) => ({ at: spot(8 + long / 2, d), across: true, far: Math.abs(d) > half })), away = [20, 31, 42, 53, 64, 80].flatMap((off) => [0, 12, -12, 26, -26, 42, -42].map((d) => ({ at: spot(off, d), across: false, far: true })));
+          const ways = [...beside, ...out, ...away, ...[14, -14, 24, -24].map((d) => ({ at: spot(8 + long / 2, d), across: true, far: true }))].map((v) => { const wide = r.flat !== v.across; return { ...v, wide, w: wide ? long : 9, h: wide ? 9 : long }; });
+          const free = (v: (typeof ways)[number], walls: boolean) => isFree(v.w, v.h, v.at) && (!walls || offWalls(v.at[0], v.at[1], v.w, v.h));
+          const way = ways.find((v) => free(v, true)) ?? ways.find((v) => free(v, false)) ?? ways[0];
+          take(way.w, way.h, [way.at]);
+          return { ...q, at: way.at, wide: way.wide, foot: spot(4, 0), moved: way.far };
+        });
+        // How thick each wall is, in the longest part of it without a door or window.
+        const thick = seen.flatMap(({ q, ...z }) => {
+          const flat = isFlat(q), [lo, hi] = flat ? [z.x0, z.x1] : [z.y0, z.y1], text = eighths(q.t), size = Math.min(7.5, q.t * k - 2), [best] = piecesOf(lo, hi, p.openings.filter((o) => o.wall === q.id)).sort((a, b) => b[1] - b[0] - (a[1] - a[0]));
+          if (!best || size < 4 || (best[1] - best[0]) * k < (wide(text) * size) / 9 + 6) return [];
+          const m = (best[0] + best[1]) / 2, n = wallLine(q);
+          return [{ id: q.id, flat, text, size, x: flat ? X(m) : X(n), y: flat ? Y(n) : Y(m), fill: !!q.h && q.h < 60 ? INK : WHITE }];
+        });
+        const ox = (AREA.x0 + AREA.x1) / 2 - ((near.x1 - near.x0) * k) / 2, oy = (AREA.y0 + AREA.y1) / 2 - ((near.y1 - near.y0) * k) / 2;
+        return (
+          <g transform={`translate(${ox} ${oy})`} fontFamily="Helvetica, Arial, sans-serif">
+            <g transform={`scale(${k}) translate(${-near.x0} ${-near.y0})`}>
+              {seen.map(({ q, ...z }) => { const half = !!q.h && q.h < 60; return <rect key={q.id} x={z.x0} y={z.y0} width={z.x1 - z.x0} height={z.y1 - z.y0} fill={half ? FAINT : INK} stroke={half ? INK : 'none'} strokeWidth={0.6 * s} />; })}
+              {p.openings.filter((o) => { const w = p.walls.find((q) => q.id === o.wall)!, m = o.at + o.w / 2; return ids.has(o.wall) && (isFlat(w) ? within(m, wallLine(w)) : within(wallLine(w), m)); }).map((o) => { const flat = isFlat(p.walls.find((q) => q.id === o.wall)!), at = stop(flat, o.at); return <OpeningPlan key={o.id} o={{ ...o, at, w: stop(flat, o.at + o.w) - at, ...(o.kind === 'door' ? { kind: 'cased' as const } : {}) }} p={p} s={s} />; })}
+            </g>
+            {thick.map((t) => <text key={t.id} x={t.x} y={t.y + t.size * 0.36} fontSize={t.size} textAnchor="middle" fill={t.fill} transform={t.flat ? undefined : `rotate(-90 ${t.x} ${t.y})`}>{t.text}</text>)}
+            {placed.map(({ r, c0, c1, color, at: [x, y], foot, moved }, i) => {
+              const n = sideOf(r) * 4, ends = [c0, c1].map((c): Spot => (r.flat ? [X(c), Y(r.at) + n] : [X(r.at) + n, Y(c)]));
+              return <g key={i} stroke={color} strokeWidth={0.5}><line x1={ends[0][0]} y1={ends[0][1]} x2={ends[1][0]} y2={ends[1][1]} />{ends.map(([u, v], j) => <line key={j} x1={u - 2} y1={v + 2} x2={u + 2} y2={v - 2} strokeWidth={0.9} />)}{moved && <line x1={foot[0]} y1={foot[1]} x2={x} y2={y} strokeWidth={0.35} />}</g>;
+            })}
+            {placed.map(({ wide: level, text, color, at: [x, y] }, i) => <text key={i} x={x} y={y + SIZED * 0.36} fontSize={SIZED} textAnchor="middle" fill={color} transform={level ? undefined : `rotate(-90 ${x} ${y})`} {...HALO}>{text}</text>)}
+            {names.map(({ r, at: [x, y] }) => <text key={r.id} x={x} y={y + 4} fontSize={11} fontWeight={700} textAnchor="middle" fill={INK} {...HALO}>{r.name.toUpperCase()}</text>)}
+          </g>
+        );
+      },
+    }];
   });
 }
 
