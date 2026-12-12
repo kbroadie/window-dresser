@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { defaultProject } from '../data/defaultProject';
-import { eighths, feet, lengthsOf, nearestWalls, piecesAlong, planStrings, roomBox, roomRuns, runOpenings, runProfile, runTops, tallest, tiersOf, wallPieces } from './roomDrawing';
+import { eighths, faceWidths, feet, lengthsOf, nearestWalls, piecesAlong, planStrings, roomBox, roomRuns, runOpenings, runProfile, runTops, tallest, tiersOf, wallPieces } from './roomDrawing';
 import { OUTSIDE } from './structure';
 
 const p = defaultProject('now'), bare = defaultProject(), rooms = p.rooms.filter((r) => r.shape.length && r.id !== OUTSIDE && !r.sky);
@@ -57,6 +57,15 @@ describe('the plain wall around doors and windows', () => {
     const a = roomRuns(p, room('bedroom-2'))[0], [w] = runOpenings(p, a), over = wallPieces(p, a).filter((q) => q.c0 >= w.c0 - 0.1 && q.c1 <= w.c1 + 0.1);
     expect(over.map((q) => [q.b0, q.c1 - q.c0])).toEqual([[0, w.o.w], [w.top0, w.o.w]]);
     expect(over[0].t0).toBe(w.bottom);
+  });
+  it('gives the width of each face whole on the top-down plans, and never how thick a wall is', () => {
+    const of = (id: string, letter: string) => { const r = bare.rooms.find((q) => q.id === id)!, run = roomRuns(bare, r).find((q) => q.letter === letter)!; return faceWidths(bare, run).map((q) => eighths(q.c1 - q.c0)); };
+    // The patio's wall along the house starts past the laundry's lower wall and ends at the low wall in front, which only show over their tops.
+    expect(of('patio', 'D')).toEqual(['148 1/4"', '3 3/4"']);
+    // A 3 in. step in its top doesn't cut the laundry's wall, or a bend in the ceiling the living room's.
+    expect([of('patio', 'F').at(-1), of('living', 'A')[0], of('living', 'C').at(-1)]).toEqual(['26 5/8"', '235"', '3 1/2"']);
+    // The half wall is its own wall, beside the kitchen's full-height one.
+    expect(of('kitchen', 'F')).toEqual(['50 3/4"', '53 1/4"']);
   });
   it('says a height once when it is level, and both when it follows the roof', () => {
     expect([tallest([84, 84.05]), tallest([100.5, 96.125])]).toEqual(['84"', '96 1/8 to 100 1/2"']);

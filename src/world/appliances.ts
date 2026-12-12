@@ -223,6 +223,96 @@ export function gasRange({ k, mats, w, d, h, color, steel }: Make) {
   for (let c = 0; c < 4; c++) say(mark, -1 + c * 0.7, -0.85, 0.42, 0.07); say(mats.flat('hsl(4, 70%, 45%)', 0.5), 4.8, 0.8, 0.4, 0.12); say(mark, 4.8, -0.4, 0.4, 0.12);
 }
 
+/** Samsung NSG6DG8100SR: the knobs and the clock on a black panel that leans back over the door, a steel hook of a handle all the way across, and three grates from the front to the vents at the back. */
+export function slideInRange({ k, mats, w, d, h, color, steel }: Make) {
+  const skin = steel ? mats.brushed(color) : mats.flat(color, 0.35), black = mats.flat(INK, 0.42), matte = mats.flat('hsl(215, 5%, 9%)', 0.65), enamel = mats.flat('hsl(220, 7%, 5%)', 0.16), glass = mats.flat('hsl(220, 8%, 4%)', 0.06), iron = mats.flat('hsl(215, 4%, 11%)', 0.75), dark = mats.flat(GRAPHITE, 0.5), slot = mats.flat('hsl(220, 10%, 2%)', 0.9), bright = mats.flat(SILVER, 0.22, 0.85), mark = mats.flat('hsl(210, 4%, 62%)', 0.5);
+  const v = h / 36.25, u = w / 29.94, Y = (n: number) => n * v, X = (n: number) => n * u;
+  // The box, its feet, and the two panels pressed into each side.
+  k.box(black, w - 0.4, Y(34.4), d - 2.2, 0, Y(1.1), (d - 2.2) / 2);
+  for (const x of [-1, 1]) {
+    for (const z of [2.4, d - 4]) k.post(dark, 0.7, 0.85, Y(1.2), x * (w / 2 - 2), 0, z);
+    for (let i = 0; i < 3; i++) k.soft(black, 0.24, Y(30.5), 0.5, x * (w / 2 - 0.16), Y(2.6), d - 3.4 - i * 0.85, 0.1);
+    for (const z of [6, 15.2]) k.soft(black, 0.2, Y(27), 8.2, x * (w / 2 - 0.2), Y(4.2), z, 0.08);
+  }
+  // The drawer, with a dip in the middle of its top edge to pull it by.
+  const s = new THREE.Shape(), a = w / 2, y0 = Y(1.1), y1 = Y(6.1);
+  s.moveTo(-a, y0); s.lineTo(a, y0); s.lineTo(a, y1); s.lineTo(X(4.4), y1); s.lineTo(X(3.9), y1 - 0.4); s.lineTo(-X(3.9), y1 - 0.4); s.lineTo(-X(4.4), y1); s.lineTo(-a, y1); s.lineTo(-a, y0);
+  front(k, skin, s, d - 2.2, 2.1, { ease: 0.06 });
+  k.box(slot, w - 0.4, Y(1.5), 1.3, 0, Y(5.5), d - 1.6);
+  // The door: one sheet of black glass, with a window in it and the racks behind, and steel over it.
+  front(k, glass, rect(w, Y(20.75), 0, Y(6.85), 0.08), d - 2.2, 2.16, { ease: 0.05 });
+  front(k, skin, rect(w, Y(3.2), 0, Y(27.65), 0.06), d - 2.2, 2.2, { ease: 0.05 });
+  const pane = mats.flat('hsl(220, 4%, 9%)', 0.1), rack = mats.flat('hsl(220, 3%, 17%)', 0.3), ww = X(19.4), wy = Y(14.9), wh = Y(9.35);
+  k.box(pane, ww, wh, 0.05, 0, wy, d - 0.03);
+  for (const t of [0.25, 0.44, 0.66]) k.box(rack, ww - 0.3, 0.12, 0.03, 0, wy + wh * t, d - 0.005);
+  for (const t of [0.25, 0.66]) for (let i = 0; i < 17; i++) k.box(rack, 0.06, 0.42, 0.03, -ww * 0.47 + (i * ww * 0.94) / 16, wy + wh * t - 0.3, d - 0.006);
+  // The handle: a shelf out from the steel with a lip turned down in front, so fingers go up behind it.
+  const ht = Y(29.5), hb = Y(28.05), out = d + 1.4375;
+  across(k, skin, [[d - 0.05, ht - 0.28], [out - 0.45, ht - 0.28], [out - 0.45, hb], [out - 0.06, hb], [out, hb + 0.06], [out, ht - 0.06], [out - 0.06, ht], [d - 0.05, ht]], w + 0.1);
+  // The gap over the door that the oven breathes through.
+  k.box(slot, w - 0.3, Y(0.6), 1.6, 0, Y(30.75), d - 1.5);
+  // The control panel, leaning back, with a narrow flat edge along its top.
+  const p0 = Y(31.2), p1 = Y(35.85), in1 = 1.2, lean = Math.atan2(in1, p1 - p0), my = (p0 + p1) / 2, mz = d - in1 / 2;
+  across(k, matte, [[d - 5, p0], [d - 0.12, p0], [d, p0 + 0.12], [d - in1, p1], [d - in1 - 0.35, h], [d - 5, h]], w);
+  const on = (m: THREE.Material, dx: number, dy: number, pw: number, ph: number, up = 0.02) => plate(k, m, pw, ph, 0.02, X(dx), dy, 0, my, mz + up, lean);
+  for (const n of [-12.75, -10, -7.25, 9.65, 12.5]) {
+    const x = X(n);
+    disc(k, bright, 1.3, 0.05, x, my, mz, lean); disc(k, black, 1.24, 0.22, x, my, mz + 0.02, lean, 1.28); disc(k, matte, 1.08, 0.62, x, my, mz + 0.1, lean, 1.14);
+    plate(k, matte, 0.78, 2.3, 0.72, 0, -0.02, x, my, mz + 0.66, lean); plate(k, dark, 0.5, 1.9, 0.02, 0, -0.1, x, my, mz + 1.38, lean); plate(k, mark, 0.05, 0.3, 0.02, 0, 0.92, x, my, mz + 1.39, lean);
+    // Which burner it is for, and where it is off.
+    on(mark, n, 1.68, 0.14, 0.14); on(mark, n - 1.2, 1.6, 0.2, 0.32); on(matte, n - 1.2, 1.6, 0.14, 0.26, 0.03); on(mark, n - 1.2, n === -10 || n === 12.5 ? 1.67 : 1.53, 0.08, 0.08, 0.04);
+  }
+  // The clock and the buttons, behind their own piece of glass.
+  plate(k, mats.flat('hsl(220, 8%, 4%)', 0.6), X(10.3), 3.1, 0.05, X(-0.15), 0, 0, my, mz, lean); plate(k, slot, X(3.3), 1, 0.02, X(0.25), 0.35, 0, my, mz + 0.05, lean);
+  const lit = mats.glow('hsl(200, 30%, 94%)', 0.8), SEG = { a: [0, 0.24, 0.2, 0.05], d: [0, -0.24, 0.2, 0.05], g: [0, 0, 0.2, 0.05], b: [0.12, 0.12, 0.05, 0.22], c: [0.12, -0.12, 0.05, 0.22], f: [-0.12, 0.12, 0.05, 0.22], e: [-0.12, -0.12, 0.05, 0.22] } as const;
+  for (const [x, segs] of [[-0.75, 'abcdg'], [-0.4, 'acdfg'], [-0.05, 'abcdef'], [0.62, 'bc'], [0.95, 'abcdef'], [1.37, 'abcdg'], [1.72, 'abcdef']] as const) for (const c of segs) { const [p, q, r, t] = SEG[c as keyof typeof SEG]; on(lit, x + p, 0.35 + q, r, t, 0.08); }
+  for (const q of [0.11, -0.11]) on(lit, 1.16, 0.35 + q, 0.05, 0.05, 0.08);
+  const say = (x: number, y: number, pw: number, m = mark) => on(m, x, y, pw, 0.1, 0.06);
+  for (const x of [-4.6, -3.5, -2.5]) say(x, 1, 0.5); say(-4.45, 0.35, 0.6); say(-4.4, -0.85, 0.75); on(mark, -3.55, -0.35, 2.9, 0.015, 0.06);
+  for (const x of [-1.1, -0.05, 1.1]) { say(x, -0.85, 0.55); say(x, -1.03, 0.4); }
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 3; c++) on(mark, 2.3 + c * 0.6, 1.05 - r * 0.62, 0.12, 0.17, 0.06);
+  for (const [y, m] of [[0.85, mark], [-0.1, mats.flat('hsl(356, 78%, 50%)', 0.5)]] as const) { for (const q of [-1, 1]) { on(m, 4.35, y + q * 0.36, 1, 0.025, 0.06); on(m, 4.35 + q * 0.5, y, 0.025, 0.72, 0.06); } say(4.35, y + 0.05, 0.6, m); say(4.35, y - 0.14, 0.4, m); }
+  say(4.35, -0.85, 0.6); say(4.35, -1.03, 0.5);
+  word(k, mark, 'SAMSUNG', -X(13.35), p1 - 0.28, d - in1 + 0.1, 1.5, 0.17);
+  // The cooktop: black enamel dished under each grate, up to a raised strip at the back with the oven's vents in it.
+  const z0 = 2.9, z1 = d - in1 - 0.3, cd = z1 - z0, cz = (z0 + z1) / 2, side = X(9.6), mid = X(9);
+  k.box(enamel, w - 0.1, h - Y(35.2) - 0.6, cd, 0, Y(35.2), cz);
+  k.slab(enamel, w - 0.12, 0.6, cd, 0, h - 0.6, cz, 0.3, [{ x: -mid, z: cz, w: side, d: cd - 2, r: 1 }, { x: 0, z: cz, w: X(4.8), d: X(10.2), r: X(2.3) }, { x: mid, z: cz, w: side, d: cd - 2, r: 1 }]);
+  across(k, matte, [[0, Y(35)], [z0 + 0.05, Y(35)], [z0 + 0.05, h + 0.12], [1.55, h + 0.72], [0.1, h + 0.72], [0, h + 0.6]], w - 0.12);
+  for (const [x, wide] of [[-8.75, 2.1], [-6.05, 2.1], [-3.35, 2.1]]) k.box(slot, X(wide), 0.03, 0.85, X(x), h + 0.71, 0.75);
+  const fall = Math.atan2(0.6, z0 - 1.5);
+  for (const [x, wide] of [[0.2, 2.9], [3.65, 2.9], [7, 2.75], [10.1, 2.6]]) k.add(slot, new THREE.BoxGeometry(X(wide), 0.03, 0.7).rotateX(fall).translate(X(x), h + 0.43, 2.25));
+  const floor = h - 0.58, top = h + 1, rib = 0.36, fz = z0 + 0.5, bz = z1 - 0.25, gd = bz - fz, gc = (fz + bz) / 2;
+  const bar = (bw: number, bd: number, x: number, z: number, turn = 0, y = top) => k.add(iron, new THREE.BoxGeometry(bw, 0.5, bd).rotateY(turn).translate(x, y, z));
+  const burner = (x: number, z: number, cap: number, ring: number) => k.turned(dark, [[ring + 0.3, 0], [ring + 0.25, 0.1], [ring, 0.12]], x, floor, z).turned(bright, [[cap + 0.12, 0.05], [cap + 0.08, 0.6], [cap - 0.3, 0.66]], x, floor, z).turned(iron, [[cap + 0.05, 0.62], [cap + 0.08, 0.84], [cap - 0.12, 0.98], [0.02, 1.02]], x, floor, z);
+  // Seven bars cross each grate. Where a burner is under one, it stops short and turns in toward the flame.
+  const step = gd / 9, row = (i: number) => fz + step * (i + 1), gw = X(11.15), cw = X(7.27), gx = X(9.3);
+  for (const q of [-1, 1]) {
+    const x0 = q * gx, rear = row(1) + step * 0.05, fore = row(5), caps = q < 0 ? [1.45, 1.95] : [1.1, 2.1], rings = q < 0 ? [1.6, 2.1] : [1.25, 2.95];
+    burner(x0, rear, caps[0], rings[0]); burner(x0, fore, caps[1], rings[1]);
+    for (const i of [1, 3, 5]) bar(gw, rib * 0.8, x0, row(i));
+    for (const i of [0, 2, 4, 6]) {
+      const near = i < 3 ? rear : fore, toward = Math.sign(near - row(i));
+      for (const e of [-1, 1]) { const inner = 1.75, len = gw / 2 - inner; bar(len, rib * 0.8, x0 + e * (inner + len / 2), row(i)); bar(0.95, rib * 0.75, x0 + e * (inner - 0.32), row(i) + toward * 0.3, e * toward * 0.75); }
+    }
+    for (const [from, to] of [[fz, row(0) - 0.35], [row(2) + 0.5, row(4) - 0.5], [row(6) + 0.45, bz - 0.2]]) bar(rib * 0.75, to - from, x0, (from + to) / 2);
+    // The rail the bars rest on, inside, and one set lower along the outside.
+    bar(rib, gd, x0 - q * (gw / 2 - rib / 2), gc); bar(rib, gd, x0 + q * (gw / 2 - 0.5), gc, 0, top - 0.35);
+    for (const x of [-1, 1]) for (const z of [fz + 0.2, row(3), bz - 0.3]) k.box(iron, rib, top - h + 0.1, rib, x0 + x * (gw / 2 - (x === q ? 0.5 : rib / 2)), h - 0.02, z);
+  }
+  burner(0, row(3), 1.3, 1.45);
+  for (const q of [-1, 1]) {
+    bar(rib, gd, q * (cw / 2 - rib / 2), gc); for (const z of [fz + 0.2, bz - 0.3]) k.box(iron, rib, top - h + 0.1, rib, q * (cw / 2 - rib / 2), h - 0.02, z);
+    // Six sides around the burner in the middle, open at the waist for the bars that reach in.
+    const zi = row(3) + q * step * 2.15, zo = row(3) + q * step * 3.05, xi = X(1.6), xo = cw / 2 - rib;
+    bar(xi * 2 + 0.2, rib * 0.8, 0, zo); for (const e of [-1, 1]) { bar(Math.hypot(xo - xi, zo - zi), rib * 0.8, (e * (xi + xo)) / 2, (zi + zo) / 2, Math.atan2(zo - zi, e * (xo - xi))); bar(xo - xi * 0.95, rib * 0.8, (e * (xi * 0.95 + xo)) / 2, row(3) + q * step); }
+    bar(rib * 0.75, step * 1.1, 0, row(3) + q * step * 2.5); bar(rib * 0.75, Math.abs((q < 0 ? fz : bz) - zo), 0, ((q < 0 ? fz : bz) + zo) / 2);
+    const len = cw / 2 - 1.2; bar(len, rib * 0.8, q * (1.2 + len / 2), row(3));
+  }
+  // The back of each grate, and the broad bar along its front that slopes down to the panel.
+  for (const [x, g] of [[-gx, gw], [0, cw], [gx, gw]]) { bar(g, rib, x, fz); across(k, iron, [[bz - 0.75, top - 0.25], [bz + 0.28, top - 0.5], [bz + 0.36, top - 0.3], [bz + 0.05, top + 0.25], [bz - 0.75, top + 0.25]], g, x); }
+}
+
 /** Maytag MDB4949SKZ: a flat steel door with a long pocket near the top, and the buttons in a block in the middle of it. */
 export function frontDishwasher({ k, mats, w, d, h, color, steel }: Make) {
   const skin = steel ? mats.brushed(color) : mats.flat(color, 0.35), scoop = mats.flat(steel ? 'hsl(210, 3%, 78%)' : shade(color, -4), 0.34, steel ? 0.35 : 0), shadow = mats.flat('hsl(210, 3%, 48%)', 0.5), black = mats.flat(INK, 0.45), felt = mats.flat('hsl(50, 6%, 80%)', 0.95), dark = mats.flat(GRAPHITE, 0.45), bright = mats.flat(SILVER, 0.25, 0.8), white = mats.flat('hsl(0, 0%, 96%)', 0.4);

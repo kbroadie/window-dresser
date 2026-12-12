@@ -7,7 +7,7 @@ import { formOf, pieceById } from '../model/pieces';
 /** A box narrower than any cabinet, in a project from before fillers were taken out, is drawn as a plain panel. */
 const FILLER = 6;
 import type { Lookup, Option, Shape, Textures, Thing } from '../model/types';
-import { frenchDoors, frontDishwasher, gasRange, stackedLaundry, topFreezer } from './appliances';
+import { frenchDoors, frontDishwasher, gasRange, slideInRange, stackedLaundry, topFreezer } from './appliances';
 import { Kit, type Hole } from './kit';
 import { CLEAR } from './lens';
 import type { Files } from './files';
@@ -537,6 +537,7 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
     }
     case 'range': {
       if (option?.form === 'guard') { gasRange({ k, mats, w, d, h, color, steel: brushed }); break; }
+      if (option?.form === 'slide-in') { slideInRange({ k, mats, w, d, h, color, steel: brushed }); break; }
       // A slide-in range, no deeper than the counter beside it. Two cast iron grates stand on feet over the burners, from end to end,
       // with fingers that reach in over each burner for a pot to sit on. A black cooktop can go over the steel oven.
       const m = option && lightness(color) < 80 ? metal() : flat(color, 0.35), gas = !option || /\bgas\b/i.test(option.name), iron = flat('hsl(215, 4%, 14%)', 0.6);

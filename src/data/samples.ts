@@ -76,11 +76,13 @@ export const SAMPLES: Option[] = [
   top('White laminate', 'hsl(45, 10%, 93%)'),
   sized('Cupboards', 'Walnut cupboards', WALNUT, 36, 12, 30, walnut), sized('Cupboards', 'Sage cupboards', 'hsl(108, 13%, 56%)', 36, 12, 30), sized('Cupboards', 'White cupboards', WHITE, 36, 12, 30),
   sized('Tall cabinet', 'Walnut tall cabinet', WALNUT, 24, 24, 84, walnut), sized('Tall cabinet', 'Sage tall cabinet', 'hsl(108, 13%, 56%)', 24, 24, 84), sized('Tall cabinet', 'White tall cabinet', WHITE, 24, 24, 84),
-  // The only appliances here are the two that are staying and the three being considered, at the sizes on their makers' sheets. Anything else is added as a product of your own.
+  // The only appliances here are the two that are staying and the four being considered, at the sizes on their makers' sheets. Anything else is added as a product of your own.
   appliance('Refrigerator', 'Frigidaire top freezer fridge, white, here now', 'Frigidaire', 'FFHT2045VW', 'hsl(45, 8%, 95%)', 30, 32, 66.375, 'top-freezer'),
   appliance('Refrigerator', 'Samsung French door fridge, stainless', 'Samsung', 'RF18A5101SR', BRUSHED, 32.125, 28.125, 70, 'french'),
   // To the cooktop at its lowest. Its back guard goes up to 46 5/16 in.
   appliance('Range', 'Samsung gas range, stainless', 'Samsung', 'NX60A6511SS', BRUSHED, 29.9375, 26.4375, 36.125, 'guard'),
+  // To the cooktop at its lowest; its feet raise it to 37 in. The handle comes out to 27 7/8 in.
+  appliance('Range', 'Samsung slide-in gas range, stainless', 'Samsung', 'NSG6DG8100SR', BRUSHED, 29.9375, 26.4375, 36.25, 'slide-in'),
   appliance('Dishwasher', 'Maytag dishwasher, stainless, here now', 'Maytag', 'MDB4949SKZ', BRUSHED, 23.875, 24.5, 33.625, 'pocket'),
   appliance('Washer', 'GE stacked washer and dryer, white', 'GE', 'GUD24ESSMWW', WHITE, 23.75, 27.375, 74.875, 'stacked'),
   sized('Kitchen sink', 'Steel single-bowl sink', STEEL, 33, 21, 9, { form: 'single' }), sized('Kitchen sink', 'Brushed stainless single-bowl sink', BRUSHED, 33, 21, 9, { form: 'single' }), sized('Kitchen sink', 'Steel sink', STEEL, 30, 21, 9), sized('Kitchen sink', 'White sink', WHITE, 30, 21, 9),

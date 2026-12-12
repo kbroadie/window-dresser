@@ -149,6 +149,21 @@ export function wallPieces(h: House, r: Run): Piece[] {
   return out;
 }
 
+/**
+ * How far each face of a wall runs along the floor, from corner to corner or to the next door or window. A slope or a small
+ * step in its top doesn't cut it, but one wall standing beside a much lower one does. What shows only over the top of a
+ * lower wall is left out, as it is as wide as that wall is thick.
+ */
+export function faceWidths(h: House, r: Run): { c0: number; c1: number }[] {
+  const opens = runOpenings(h, r), out: { c0: number; c1: number; top: number }[] = [];
+  for (const q of wallPieces(h, r).filter((p) => Math.max(p.b0, p.b1) < 1 && Math.max(p.t0, p.t1) >= 1).sort((a, b) => a.c0 - b.c0)) {
+    const m = (q.c0 + q.c1) / 2, last = out[out.length - 1];
+    if (opens.some((o) => o.c0 < m && o.c1 > m)) continue;
+    if (last && Math.abs(last.c1 - q.c0) < EPS && Math.abs(last.top - q.t0) < 6) { last.c1 = q.c1; last.top = q.t1; } else out.push({ c0: q.c0, c1: q.c1, top: q.t1 });
+  }
+  return out.filter((q) => q.c1 - q.c0 >= 1).map(({ c0, c1 }) => ({ c0, c1 }));
+}
+
 /** The height of the top of the wall at its two ends and wherever its slope changes or it steps. */
 export function runTops(h: House, r: Run): { c: number; z: number }[] {
   const out: { c: number; z: number }[] = [];

@@ -211,6 +211,17 @@ export function frontView(shape: Shape, w: number, h: number, look: Look): React
         </>
       );
     case 'range':
+      if (form === 'slide-in') return (
+        <>
+          <rect y={h - 2} x={1} width={w - 2} height={2} fill="hsl(200, 6%, 14%)" />
+          <rect width={w} height={h - 1.1} fill="hsl(200, 8%, 10%)" {...line} />
+          {[0.07, 0.165, 0.26, 0.82, 0.92].map((k) => <circle key={k} cx={w * k} cy={2.8} r={1.2} fill="hsl(200, 6%, 24%)" />)}
+          <rect x={w * 0.34} y={1.7} width={w * 0.3} height={2.2} fill="hsl(200, 8%, 5%)" /><rect x={w * 0.45} y={2.4} width={w * 0.1} height={0.7} fill="hsl(200, 20%, 86%)" />
+          <rect y={5.4} width={w} height={3.2} fill={color} {...soft} /><rect y={6.7} width={w} height={1.5} fill={shade(color, 10)} />
+          <rect x={w * 0.17} y={12} width={w * 0.66} height={h * 0.26} fill="hsl(200, 6%, 20%)" />
+          <rect y={h - 6.1} width={w} height={5} fill={color} {...soft} />
+        </>
+      );
       if (form === 'guard') return (
         <>
           <rect y={0.8} width={w} height={h - 0.8} fill={color} {...line} />

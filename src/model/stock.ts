@@ -30,7 +30,7 @@ export const STOCK: Partial<Record<Shape, Fit[]>> = {
   // The top freezer is the one in the house now.
   fridge: [...sizes('Top freezer', [30, 32, 66.375]), ...sizes('French door, counter depth', [32.125, 28.125, 70])],
   // To the cooktop, which sits level with the counter. A freestanding range has a back guard over that.
-  range: [...sizes('Here now', [30, 27, 36]), ...sizes('Gas', [29.9375, 26.4375, 36.125])],
+  range: [...sizes('Here now', [30, 27, 36]), ...sizes('Gas', [29.9375, 26.4375, 36.125]), ...sizes('Slide-in gas', [29.9375, 26.4375, 36.25])],
   hood: [...sizes('Under a cabinet', [24, 20, 6], [30, 20, 6], [36, 20, 6]), ...sizes('On the wall, with a chimney', [30, 20, 30], [36, 20, 30])],
   dishwasher: sizes('Here now', [23.875, 24.5, 33.625]),
   // A kitchen sink is as big as its rim, and as deep as its bowl.

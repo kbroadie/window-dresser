@@ -437,3 +437,9 @@ export function wallSolids(h: House): Solid[] {
 
 /** A length in inches, to the nearest half. */
 export const formatIn = (n: number): string => `${Math.round(n * 2) / 2}"`;
+/** The size of a thing to order or fit, to the sixteenth, as 29 15/16". */
+export function exactIn(n: number): string {
+  let top = Math.round(n * 16), under = 16; const i = Math.floor(top / 16);
+  top -= i * 16; while (top && top % 2 === 0) { top /= 2; under /= 2; }
+  return `${i || !top ? i : ''}${i && top ? ' ' : ''}${top ? `${top}/${under}` : ''}"`;
+}

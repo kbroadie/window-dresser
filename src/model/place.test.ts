@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { defaultProject } from '../data/defaultProject';
 import { makeLookup } from './lookup';
 import { hungOn, placeAt, snapsFrom } from './place';
-import { facesOf, roomCorner } from './structure';
+import { exactIn, facesOf, roomCorner } from './structure';
 import { thingSolid } from './things';
 import type { Thing } from './types';
 
@@ -25,6 +25,8 @@ it('draws the grid on the wall a thing is hung on, and on no wall for a thing on
   expect(hungOn(h, t)).toEqual({ kind: 'wall', room: 'kitchen', face: face.id });
   expect(hungOn(h, box('Range', { x: t.x, y: t.y }))).toBeUndefined();
 });
+
+it('gives a size to the sixteenth of an inch', () => { expect([29.9375, 26.4375, 36.25, 30, 0.5, 33.999].map(exactIn)).toEqual(['29 15/16"', '26 7/16"', '36 1/4"', '30"', '1/2"', '34"']); });
 
 it('starts each room’s grid at the faces of its walls', () => {
   for (const r of h.rooms.filter((q) => q.shape.length)) {

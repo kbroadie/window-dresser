@@ -53,7 +53,7 @@ describe('real sizes', () => {
   it('has only the appliances that are staying or being considered, at the size of each', () => {
     const at = (c: string) => SAMPLES.filter((o) => o.category === c).map((o) => [o.model, o.sizeIn!.w, o.depthIn, o.sizeIn!.h]);
     expect(['Refrigerator', 'Range', 'Dishwasher', 'Washer', 'Dryer', 'Range hood', 'Microwave'].flatMap(at)).toEqual([
-      ['FFHT2045VW', 30, 32, 66.375], ['RF18A5101SR', 32.125, 28.125, 70], ['NX60A6511SS', 29.9375, 26.4375, 36.125], ['MDB4949SKZ', 23.875, 24.5, 33.625], ['GUD24ESSMWW', 23.75, 27.375, 74.875],
+      ['FFHT2045VW', 30, 32, 66.375], ['RF18A5101SR', 32.125, 28.125, 70], ['NX60A6511SS', 29.9375, 26.4375, 36.125], ['NSG6DG8100SR', 29.9375, 26.4375, 36.25], ['MDB4949SKZ', 23.875, 24.5, 33.625], ['GUD24ESSMWW', 23.75, 27.375, 74.875],
     ]);
     for (const o of SAMPLES) if (o.model) expect(isReal({ ...fridge, category: o.category }, { w: o.sizeIn!.w, d: o.depthIn!, h: o.sizeIn!.h }), o.name).toBe(true);
   });

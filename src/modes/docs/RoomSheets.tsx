@@ -3,7 +3,7 @@ import { defaultHouse, hasTrim, isGuess, NORTH, TRIM } from '../../data/house';
 import { coverOf } from '../../model/apply';
 import { categoryDef } from '../../model/categories';
 import { nameOf } from '../../model/place';
-import { eighths, facing, feet, fromLeft, isBuiltIn, lengthsOf, nearestWalls, piecesAlong, pieceSize, planStrings, roomBox, roomRuns, runOpenings, runProfile, runThings, runTops, tiersOf, wallPieces, type DimString, type Piece, type Run, type RunOpening, type RunThing } from '../../model/roomDrawing';
+import { eighths, faceWidths, facing, feet, fromLeft, isBuiltIn, lengthsOf, nearestWalls, piecesAlong, pieceSize, planStrings, roomBox, roomRuns, runOpenings, runProfile, runThings, runTops, tiersOf, wallPieces, type DimString, type Piece, type Run, type RunOpening, type RunThing } from '../../model/roomDrawing';
 import { cellsArea, floorCells, isFlat, middleOf, OUTSIDE, shapeBox, wallBox, wallLine } from '../../model/structure';
 import { corners, frontOf, mountOf, roomOf, shapeOf, thingSize } from '../../model/things';
 import type { Lookup, Opening, OpeningKind, Project, Room, Thing } from '../../model/types';
@@ -476,10 +476,7 @@ const PARTS: { title: string; rooms: string[] }[] = [
   { title: 'Wall sizes: patio, garage, storage', rooms: ['patio', 'garage', 'storage'] },
 ];
 
-/** What is left of a stretch of wall between its openings. */
-const piecesOf = (lo: number, hi: number, opens: Opening[]): Spot[] => opens.reduce<Spot[]>((out, o) => out.flatMap(([a, b]): Spot[] => (o.at >= b || o.at + o.w <= a ? [[a, b]] : ([[a, o.at], [o.at + o.w, b]] as Spot[]).filter(([p, q]) => q > p))), [[lo, hi]]);
-
-/** The plan with the width of every piece of wall on the side of it that faces each room, the same for doors and windows, and how thick each wall is. Heights are left to the wall drawings. */
+/** The plan with the width of every piece of wall on the face of it that each room sees, and nothing else. Heights are left to the wall drawings, and doors and windows to the room plans and the schedule. */
 export function wallSizeSheets(p: Project): Omit<Sheet, 'id'>[] {
   const inside = p.rooms.filter((r) => r.shape.length && r.id !== OUTSIDE), out = p.rooms.find((r) => r.id === OUTSIDE);
   return PARTS.flatMap(({ title, rooms }) => {
@@ -491,35 +488,27 @@ export function wallSizeSheets(p: Project): Omit<Sheet, 'id'>[] {
     const within = (x: number, y: number) => x > near.x0 - 1 && x < near.x1 + 1 && y > near.y0 - 1 && y < near.y1 + 1;
     return [{
       title, scale: k / 8,
-      aside: () => <Notes x={0} y={10} title="Notes" width={42} notes={['Each length of plain wall has its width beside it, on the side it is seen from. The same wall can be longer on one side than on the other.', 'In blue: the width of each door, window and opening. One over another has its own.', 'Written in a wall: how thick it is.', 'Heights are on each room\'s wall drawings.', 'Gray walls are half walls, with nothing over them.', 'Sizes are in inches to the nearest 1/8, between finished walls.', SOURCE]} />,
+      aside: () => <Notes x={0} y={10} title="Notes" width={42} notes={['Each piece of wall has the width of its face beside it, on the side it is seen from. The same wall can be wider on one side than on the other.', 'Heights are on each room\'s wall drawings.', 'Door and window sizes are on the room plans and the door and window schedule.', 'Gray walls are half walls, with nothing over them.', 'Sizes are in inches to the nearest 1/8, between finished walls.', SOURCE]} />,
       body: () => {
         const take = spacer(), { isFree } = take, names = mine.map((r) => { const b = roomBox(p, r), [x, y] = middleOf(p, r), w = r.name.length * 7.6; return { r, at: take(w, 13, [0, 20, -20, 40, -40, 60, -60].flatMap((d) => [0, 40, -40].map((e): Spot => [X(x) + ((b.x1 - b.x0) * k > w + 90 ? e : 0), Y(y) + d]))) }; });
         // A wall that runs on past the part drawn is marked only as far as the drawing goes.
         const stop = (flat: boolean, c: number) => (flat ? Math.max(near.x0 - 8, Math.min(near.x1 + 8, c)) : Math.max(near.y0 - 8, Math.min(near.y1 + 8, c)));
         const runs = [...mine, ...(out ? [out] : [])].flatMap((r) => roomRuns(p, r));
-        const marks = runs.flatMap((r) => {
-          const opens = runOpenings(p, r), full = wallPieces(p, r).filter(bigEnough).filter((q) => { const m = (q.c0 + q.c1) / 2; return !opens.some((o) => o.c0 < m && o.c1 > m); });
-          return [...full.map((q) => ({ r, c0: q.c0, c1: q.c1, text: eighths(q.c1 - q.c0), color: SIZE })), ...opens.map((q) => ({ r, c0: q.c0, c1: q.c1, text: eighths(q.c1 - q.c0), color: TAG }))];
-        }).filter(({ r, c0, c1 }) => { const m = (c0 + c1) / 2; return r.flat ? within(m, r.at) : within(r.at, m); }).map((q) => ({ ...q, c0: stop(q.r.flat, q.c0), c1: stop(q.r.flat, q.c1) })).sort((a, b) => a.c1 - a.c0 - (b.c1 - b.c0));
+        const marks = runs.flatMap((r) => faceWidths(p, r).map((q) => ({ r, ...q, text: eighths(q.c1 - q.c0) }))).filter(({ r, c0, c1 }) => { const m = (c0 + c1) / 2; return r.flat ? within(m, r.at) : within(r.at, m); }).map((q) => ({ ...q, c0: stop(q.r.flat, q.c0), c1: stop(q.r.flat, q.c1) }));
         const seen = p.walls.map((q) => ({ q, z: wallBox(q, p.walls) })).filter(({ z }) => z.x1 > near.x0 && z.x0 < near.x1 && z.y1 > near.y0 && z.y0 < near.y1).map(({ q, z }) => ({ q, x0: Math.max(z.x0, near.x0 - 8), x1: Math.min(z.x1, near.x1 + 8), y0: Math.max(z.y0, near.y0 - 8), y1: Math.min(z.y1, near.y1 + 8) })), ids = new Set(seen.map(({ q }) => q.id));
         const solid = seen.map((z): Box4 => [X(z.x0), Y(z.y0), X(z.x1), Y(z.y1)]), offWalls = (x: number, y: number, w: number, h: number) => solid.every((z) => x + w / 2 <= z[0] || x - w / 2 >= z[2] || y + h / 2 <= z[1] || y - h / 2 >= z[3]);
-        const SIZED = 7.5, placed = marks.map((q) => {
-          const { r } = q, dir = sideOf(r), long = (wide(q.text) * SIZED) / 9 + 3, m = (q.c0 + q.c1) / 2, half = ((q.c1 - q.c0) * k) / 2, slack = Math.max(0, half - long / 2);
+        const SIZED = 7.5, long = (q: (typeof marks)[number]) => (wide(q.text) * SIZED) / 9 + 3, spare = (q: (typeof marks)[number]) => (q.c1 - q.c0) * k - long(q);
+        // The ones with just enough room beside their own wall go first, then the ones with more, and last the ones too short to be written there.
+        const inOrder = [...marks].sort((a, b) => Number(spare(a) < 0) - Number(spare(b) < 0) || spare(a) - spare(b)), placed = inOrder.map((q) => {
+          const { r } = q, dir = sideOf(r), len = long(q), m = (q.c0 + q.c1) / 2, half = ((q.c1 - q.c0) * k) / 2, slack = Math.max(0, half - len / 2);
           const spot = (off: number, d: number): Spot => (r.flat ? [X(m) + d, Y(r.at) + dir * off] : [X(r.at) + dir * off, Y(m) + d]);
           // Along the wall where it fits, pointing away from it where it doesn't, and at the end of a line where that is taken too.
-          const beside = slack ? [0, 0.4, -0.4, 0.8, -0.8].map((f) => ({ at: spot(11, slack * f), across: false, far: false })) : [], out = [0, 5, -5].map((d) => ({ at: spot(8 + long / 2, d), across: true, far: Math.abs(d) > half })), away = [20, 31, 42, 53, 64, 80].flatMap((off) => [0, 12, -12, 26, -26, 42, -42].map((d) => ({ at: spot(off, d), across: false, far: true })));
-          const ways = [...beside, ...out, ...away, ...[14, -14, 24, -24].map((d) => ({ at: spot(8 + long / 2, d), across: true, far: true }))].map((v) => { const wide = r.flat !== v.across; return { ...v, wide, w: wide ? long : 9, h: wide ? 9 : long }; });
+          const beside = slack ? [0, 0.4, -0.4, 0.8, -0.8].map((f) => ({ at: spot(11, slack * f), across: false, far: false })) : [], out = [0, 5, -5].map((d) => ({ at: spot(8 + len / 2, d), across: true, far: Math.abs(d) > half })), away = [20, 31, 42, 53, 64, 80].flatMap((off) => [0, 12, -12, 26, -26, 42, -42].map((d) => ({ at: spot(off, d), across: false, far: true })));
+          const ways = [...beside, ...out, ...away, ...[14, -14, 24, -24].map((d) => ({ at: spot(8 + len / 2, d), across: true, far: true }))].map((v) => { const wide = r.flat !== v.across; return { ...v, wide, w: wide ? len : 9, h: wide ? 9 : len }; });
           const free = (v: (typeof ways)[number], walls: boolean) => isFree(v.w, v.h, v.at) && (!walls || offWalls(v.at[0], v.at[1], v.w, v.h));
           const way = ways.find((v) => free(v, true)) ?? ways.find((v) => free(v, false)) ?? ways[0];
           take(way.w, way.h, [way.at]);
           return { ...q, at: way.at, wide: way.wide, foot: spot(4, 0), moved: way.far };
-        });
-        // How thick each wall is, in the longest part of it without a door or window.
-        const thick = seen.flatMap(({ q, ...z }) => {
-          const flat = isFlat(q), [lo, hi] = flat ? [z.x0, z.x1] : [z.y0, z.y1], text = eighths(q.t), size = Math.min(7.5, q.t * k - 2), [best] = piecesOf(lo, hi, p.openings.filter((o) => o.wall === q.id)).sort((a, b) => b[1] - b[0] - (a[1] - a[0]));
-          if (!best || size < 4 || (best[1] - best[0]) * k < (wide(text) * size) / 9 + 6) return [];
-          const m = (best[0] + best[1]) / 2, n = wallLine(q);
-          return [{ id: q.id, flat, text, size, x: flat ? X(m) : X(n), y: flat ? Y(n) : Y(m), fill: !!q.h && q.h < 60 ? INK : WHITE }];
         });
         const ox = (AREA.x0 + AREA.x1) / 2 - ((near.x1 - near.x0) * k) / 2, oy = (AREA.y0 + AREA.y1) / 2 - ((near.y1 - near.y0) * k) / 2;
         return (
@@ -528,12 +517,11 @@ export function wallSizeSheets(p: Project): Omit<Sheet, 'id'>[] {
               {seen.map(({ q, ...z }) => { const half = !!q.h && q.h < 60; return <rect key={q.id} x={z.x0} y={z.y0} width={z.x1 - z.x0} height={z.y1 - z.y0} fill={half ? FAINT : INK} stroke={half ? INK : 'none'} strokeWidth={0.6 * s} />; })}
               {p.openings.filter((o) => { const w = p.walls.find((q) => q.id === o.wall)!, m = o.at + o.w / 2; return ids.has(o.wall) && (isFlat(w) ? within(m, wallLine(w)) : within(wallLine(w), m)); }).map((o) => { const flat = isFlat(p.walls.find((q) => q.id === o.wall)!), at = stop(flat, o.at); return <OpeningPlan key={o.id} o={{ ...o, at, w: stop(flat, o.at + o.w) - at, ...(o.kind === 'door' ? { kind: 'cased' as const } : {}) }} p={p} s={s} />; })}
             </g>
-            {thick.map((t) => <text key={t.id} x={t.x} y={t.y + t.size * 0.36} fontSize={t.size} textAnchor="middle" fill={t.fill} transform={t.flat ? undefined : `rotate(-90 ${t.x} ${t.y})`}>{t.text}</text>)}
-            {placed.map(({ r, c0, c1, color, at: [x, y], foot, moved }, i) => {
+            {placed.map(({ r, c0, c1, at: [x, y], foot, moved }, i) => {
               const n = sideOf(r) * 4, ends = [c0, c1].map((c): Spot => (r.flat ? [X(c), Y(r.at) + n] : [X(r.at) + n, Y(c)]));
-              return <g key={i} stroke={color} strokeWidth={0.5}><line x1={ends[0][0]} y1={ends[0][1]} x2={ends[1][0]} y2={ends[1][1]} />{ends.map(([u, v], j) => <line key={j} x1={u - 2} y1={v + 2} x2={u + 2} y2={v - 2} strokeWidth={0.9} />)}{moved && <line x1={foot[0]} y1={foot[1]} x2={x} y2={y} strokeWidth={0.35} />}</g>;
+              return <g key={i} stroke={SIZE} strokeWidth={0.5}><line x1={ends[0][0]} y1={ends[0][1]} x2={ends[1][0]} y2={ends[1][1]} />{ends.map(([u, v], j) => <line key={j} x1={u - 2} y1={v + 2} x2={u + 2} y2={v - 2} strokeWidth={0.9} />)}{moved && <line x1={foot[0]} y1={foot[1]} x2={x} y2={y} strokeWidth={0.35} />}</g>;
             })}
-            {placed.map(({ wide: level, text, color, at: [x, y] }, i) => <text key={i} x={x} y={y + SIZED * 0.36} fontSize={SIZED} textAnchor="middle" fill={color} transform={level ? undefined : `rotate(-90 ${x} ${y})`} {...HALO}>{text}</text>)}
+            {placed.map(({ wide: level, text, at: [x, y] }, i) => <text key={i} x={x} y={y + SIZED * 0.36} fontSize={SIZED} textAnchor="middle" fill={SIZE} transform={level ? undefined : `rotate(-90 ${x} ${y})`} {...HALO}>{text}</text>)}
             {names.map(({ r, at: [x, y] }) => <text key={r.id} x={x} y={y + 4} fontSize={11} fontWeight={700} textAnchor="middle" fill={INK} {...HALO}>{r.name.toUpperCase()}</text>)}
           </g>
         );
