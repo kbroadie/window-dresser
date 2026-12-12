@@ -42,8 +42,10 @@ export class Marks {
   edge(node: THREE.Object3D, how: Mark) {
     for (const m of this.meshes(node)) {
       if (LOOK[how].fill) this.put(m, new THREE.Mesh(m.geometry, this.fill(how)), 4);
-      let g = this.edges.get(m.geometry);
-      if (!g) this.edges.set(m.geometry, g = new LineSegmentsGeometry().fromEdgesGeometry(new THREE.EdgesGeometry(m.geometry, 32)));
+      // A floor is made of many pieces and brings the line around all of them.
+      const edge = m.userData.edge as THREE.BufferGeometry | undefined, key = edge ?? m.geometry;
+      let g = this.edges.get(key);
+      if (!g) this.edges.set(key, g = new LineSegmentsGeometry().fromEdgesGeometry((edge ?? new THREE.EdgesGeometry(m.geometry, 32)) as THREE.EdgesGeometry));
       const line = new LineSegments2(g, this.line(how));
       line.frustumCulled = false;
       this.put(m, line, 5);

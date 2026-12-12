@@ -1,5 +1,5 @@
-import { categoryDef, RAISED_BAR, WALL_AREA } from '../model/categories';
-import type { Combo, House, NowFloor, Opening, OpeningKind, Pt, Room, RoomType, Thing, Wall } from '../model/types';
+import { categoryDef, RAISED_BAR } from '../model/categories';
+import type { House, NowFloor, Opening, OpeningKind, Pt, Room, RoomType, Thing, Wall } from '../model/types';
 
 /**
  * The starting house. Wall thicknesses, the kitchen and the openings around it were measured by hand, the rooms from wall to wall with a laser,
@@ -92,7 +92,7 @@ const OPENINGS: Opening[] = [
 ];
 
 const room = (id: string, name: string, type: RoomType, now: NowFloor, shape: Pt[], more: Partial<Room> = {}): Room =>
-  ({ id, name, type, now, shape, cover: {}, extras: [], ...more });
+  ({ id, name, type, now, shape, cover: {}, ...more });
 
 const ROOMS: Room[] = [
   room('living', 'Living Room', 'living', 'carpet', [[2.75, 175.25], [277.25, 175.25], [277.25, 283.25], [243.375, 283.25], [243.375, 347.25], [2.75, 347.25]]),
@@ -101,7 +101,7 @@ const ROOMS: Room[] = [
   room('family', 'Family Room', 'living', 'carpet', [[445, 206], [563.25, 206], [563.25, 347.25], [445, 347.25]]),
   room('hall', 'Hall', 'hall', 'carpet', [[181.25, 133.25], [447.75, 133.25], [447.75, 175.25], [329.5, 175.25], [329.5, 202.25], [306, 202.25], [306, 215.25], [277.25, 215.25], [277.25, 175.25], [181.25, 175.25]]),
   room('primary-bedroom', 'Primary Bedroom', 'bedroom', 'carpet', [[404, 2.75], [563.25, 2.75], [563.25, 206], [469, 206], [469, 175.25], [447.75, 175.25], [447.75, 133.25], [404, 133.25]]),
-  room('primary-bath', 'Primary Bath', 'bath', 'bath-tile', [[302.25, 2.75], [404, 2.75], [404, 68.25], [302.25, 68.25]], { budget: 6000 }),
+  room('primary-bath', 'Primary Bath', 'bath', 'bath-tile', [[302.25, 2.75], [404, 2.75], [404, 68.25], [302.25, 68.25]]),
   room('hall-bath', 'Hall Bath', 'bath', 'tile', [[302.25, 68.25], [404, 68.25], [404, 133.25], [302.25, 133.25]]),
   room('bedroom-2', 'Bedroom 2', 'bedroom', 'carpet', [[2.75, 2.75], [182.25, 2.75], [182.25, 68], [150.25, 68], [150.25, 133.25], [181.25, 133.25], [181.25, 175.25], [2.75, 175.25]]),
   room('bedroom-3', 'Bedroom 3', 'bedroom', 'carpet', [[182.25, 2.75], [302.25, 2.75], [302.25, 133.25], [150.25, 133.25], [150.25, 68], [182.25, 68]]),
@@ -235,27 +235,6 @@ const THINGS: Thing[] = [
 /** Where things stand whose place is a guess, marked on the drawings so nobody cuts a hole by them. Once one is moved it is taken as known. */
 const GUESSED = new Map(THINGS.filter((t) => [...GUESSED_OUTLETS.map(([id]) => id), 'laundry-outlet', 'bedroom-2-switch', 'bedroom-3-switch', 'bedroom-2-vent', 'bedroom-3-vent', 'primary-vent'].includes(t.id)).map((t) => [t.id, t]));
 export const isGuess = (t: Thing) => { const g = GUESSED.get(t.id); return !!g && g.x === t.x && g.y === t.y; };
-
-/** What is planned for the primary bath. It comes as a saved look, so the house itself starts out as it is. */
-export const PLANNED_BATH: Pick<Combo, 'roomId' | 'cover' | 'extras' | 'things'> = {
-  roomId: 'primary-bath',
-  cover: { floor: { optionId: 'floor-champagne-limestone', layout: 'half' }, walls: { optionId: 'paint-reef-green' } },
-  extras: [{ optionId: 'install-allowance' }, { optionId: 'valve-moen-2520' }],
-  things: [
-    PRIMARY_TUB,
-    thing('Tub surround', 305, 35, 270, { id: 'primary-surround', on: 'primary-tub', optionId: 'surround-aloha', size: AROUND }),
-    thing('Tub/shower trim', 318.625, 5.5, 0, { id: 'primary-trim', on: 'primary-tub', optionId: 'trim-moen-align' }),
-    thing('Tub door', 330.25, 35, 270, { id: 'primary-tub-door', on: 'primary-tub', optionId: 'door-esstdg' }),
-    thing(WALL_AREA, 353.375, 64.5, 180, { id: 'primary-accent', optionId: 'wallpaper-cassava', size: { w: 38, d: 0.25, h: 120 }, custom: true }),
-    thing('Toilet', 352.375, 64.5, 180, { id: 'primary-toilet', optionId: 'toilet-cadet3' }),
-    thing('Vanity', 386.375, 64.5, 180, { id: 'primary-vanity', optionId: 'vanity-tcyo-30' }),
-    thing('Sink faucet', 386.375, 61.5, 180, { id: 'primary-faucet', on: 'primary-vanity', optionId: 'faucet-homemystique' }),
-    thing('Mirror', 386.375, 64.5, 180, { id: 'primary-mirror', on: 'primary-vanity', elev: 43, optionId: 'mirror-adrinfly' }),
-    thing('Sconces', 386.375, 64.5, 180, { id: 'primary-sconces', on: 'primary-vanity', elev: 70, repeat: { count: 2, spacing: 15 }, optionId: 'sconce-matrix' }),
-    thing('Exhaust fan', 349.5, 24.625, 0, { id: 'primary-fan', optionId: 'fan-broan' }),
-    ...PRIMARY_BARS, ...PRIMARY_PLATES,
-  ],
-};
 
 export const defaultHouse = (): House => structuredClone({
   walls: WALLS, openings: OPENINGS, rooms: ROOMS, things: THINGS,

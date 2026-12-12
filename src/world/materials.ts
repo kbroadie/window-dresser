@@ -113,13 +113,13 @@ async function lay(option: Option, textures: Textures, { layout = 'grid', turned
 /** How shiny a finish is, from 1 for chalk to 0 for a mirror. */
 function roughOf(o: Option): number {
   if (ROUGH[o.id]) return ROUGH[o.id];
-  if (o.gen) return ({ terrazzo: 0.3, limestone: 0.5, marble: 0.22, checker: 0.42, wood: 0.55, palm: 0.9, cane: 0.8, grasscloth: 0.95, diamond: 0.5, plaster: 0.62, carpet: 1, block: 0.92, grain: 0.5, veneer: 0.45, stripe: 0.9, damask: 0.8, persian: 1, wainscot: 0.6, clouds: 0.95 } satisfies Record<GenKind, number>)[o.gen.kind];
+  if (o.gen) return ({ terrazzo: 0.3, limestone: 0.5, marble: 0.22, checker: 0.42, wood: 0.55, palm: 0.9, cane: 0.8, grasscloth: 0.95, diamond: 0.5, plaster: 0.62, carpet: 1, block: 0.92, grain: 0.5, veneer: 0.45 } satisfies Record<GenKind, number>)[o.gen.kind];
   if (o.look?.maps) return 0.7;
   return { 'Wall tile': 0.2, Backsplash: 0.2, 'Wall paint': 0.88, Ceiling: 0.95, Floor: 0.5, 'Accent wallpaper': 0.9, Countertop: 0.25, 'Tub surround': 0.3 }[o.category] ?? 0.55;
 }
 
 const now = (id: string, category: string, swatch: string, gen?: GenTexture, sizeIn?: { w: number; h: number }): Option =>
-  ({ id: `now-${id}`, category, name: 'As it is now', store: '', price: 0, unit: 'each', swatch, gen, sizeIn, status: 'installed', priceAsOf: '' });
+  ({ id: `now-${id}`, category, name: 'As it is now', swatch, gen, sizeIn });
 const gen = (kind: GenTexture['kind'], widthIn: number, featureIn: number, ...colors: string[]): GenTexture => ({ kind, widthIn, featureIn, colors, seed: 5 });
 
 /** A surface of the house itself, from one seamless picture that is this many inches across and up. */

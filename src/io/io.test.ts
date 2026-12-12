@@ -1,107 +1,27 @@
-import { withCombo } from '../model/budget';
-import { describe, expect, it } from 'vitest';
 import { compressToEncodedURIComponent } from 'lz-string';
-import { defaultProject, plannedLook, SEED_OPTIONS } from '../data/defaultProject';
-import { houseAt } from './carry';
+import { describe, expect, it } from 'vitest';
+import { defaultProject, ENTRY_CABINET, SEED_OPTIONS, SLAB, startOver } from '../data/defaultProject';
+import { PLAN } from '../data/house';
+import { plannedProject } from '../data/planned.fixture';
+import { onHouseFloor } from '../model/structure';
+import type { HouseKind } from '../model/types';
 import { findPeriod } from '../textures/photo';
-import { parseImport, planImport } from './importer';
-import { parseProject } from './schema';
-import { decodeShare, encodeShare } from './share';
-import { parseSpecs, slugToText } from './specs';
-import { draftFromUrl, productKey } from './urls';
+import { houseAt } from './carry';
+import { parseBackup, parseProject } from './schema';
+import { decodeShare, encodeShare, type Shared } from './share';
 
-describe('reading specifications', () => {
-  it('reads labelled sizes on the same or next line', () => {
-    expect(parseSpecs('Product Depth (in.)\n18.5 in\nProduct Height (in.)\n34 in\nProduct Width (in.)\n30 in\nSink Width (in.)\n17 in')).toMatchObject({ width: 30, height: 34, depth: 18.5 });
-    expect(parseSpecs('Width: 23-1/2 in.\nHeight: 2 ft')).toMatchObject({ width: 23.5, height: 24 });
-  });
-  it('reads lettered sizes, price, model and coverage', () => {
-    expect(parseSpecs('60 in. W x 96 in. H x 42 in. D')).toMatchObject({ width: 60, height: 96, depth: 42 });
-    expect(parseSpecs('$1,234.50\nModel # TYVS-30WD\nCoverage Area (sq. ft.): 17.7')).toMatchObject({ price: 1234.5, model: 'TYVS-30WD', sqFtPerUnit: 17.7 });
-    expect(parseSpecs('12 in. x 24 in. tile, 19.1 sq. ft. / case')).toMatchObject({ width: 12, height: 24, sqFtPerUnit: 19.1 });
-  });
-  it('untangles numbers in web addresses', () => {
-    expect(slugToText('Decor-6-88-in-1-Light')).toContain('6.88 in');
-    expect(slugToText('NTQ-56-60-in-W-x-58-in-H')).toContain('60 in W x 58 in H');
-  });
-});
-
-describe('product links', () => {
-  it('builds a draft from the address alone', () => {
-    const d = draftFromUrl('https://www.homedepot.com/p/FROM-PLAIN-TO-BEAUTIFUL-IN-HOURS-Aloha-60-in-W-x-96-in-H-x-42-in-D-3-Piece-Glue-Up-PVC-Tub-Surrounds-Wall-Panels-in-Gloss-White-133-WHITE-ALOHA-KIT/343650466')!;
-    expect(d).toMatchObject({ store: 'Home Depot', category: 'Tub surround', sizeIn: { w: 60, h: 96 }, depthIn: 42, needsDetails: true });
-  });
-  it('picks up sizes and colors mentioned in passing', () => {
-    expect(draftFromUrl('https://www.homedepot.com/p/Brand-36-in-Single-Sink-Walnut-Bath-Vanity-with-White-Quartz-Top/312345678')).toMatchObject({ category: 'Vanity', sizeIn: { w: 36, h: 34 }, swatch: 'hsl(24, 34%, 32%)' });
-    expect(draftFromUrl('https://www.flooranddecor.com/porcelain-tile/jade-green-porcelain-tile-12-x-12-100999999.html')).toMatchObject({ sizeIn: { w: 12, h: 12 }, swatch: 'hsl(158, 42%, 36%)' });
-  });
-  it('handles addresses with only a number, and refuses anything that is not a web link', () => {
-    expect(draftFromUrl('https://www.homedepot.com/p/327715772')).toMatchObject({ name: 'Home Depot item 327715772' });
-    expect(draftFromUrl('javascript:alert(1)')).toBeNull();
-  });
-  it('recognizes the same product under different addresses', () => {
-    expect(productKey('https://homedepot.com/p/Some-Name/204893652?src=x')).toBe(productKey('https://www.homedepot.com/p/204893652'));
-  });
-});
-
-describe('import', () => {
-  const { catalog } = defaultProject();
-  it('tells the formats apart', () => {
-    expect(parseImport('https://a.com/p/one-two-three-123456\nhttps://a.com/p/one-two-three-123456\nhttps://b.com/x').kind).toBe('urls');
-    expect(parseImport('name,price,category\nFoo,12,Floor').kind).toBe('csv');
-    expect(parseImport('[{"name":"Foo","price":12}]').kind).toBe('json');
-    expect(parseImport('Product Width (in.) 30 in').kind).toBe('specs');
-    expect(parseImport('{"wd":1,"title":"Round mirror 24 in.","price":"77.87","url":"https://homedepot.com/p/x/332066576"}').kind).toBe('capture');
-  });
-  it('drops repeated links', () => {
-    expect(parseImport('https://a.com/p/one-two-three-123456\nhttps://a.com/p/one-two-three-123456?x=1').drafts).toHaveLength(1);
-  });
-  it('reads CSV with sizes, money and hex colors', () => {
-    const { drafts, errors } = parseImport('Name,Price,Category,Width,Height,Color,Link\n"Tile, white","$1,059.99",Floor,24,12,#ffffff,javascript:alert(1)\n,,,,,,');
-    expect(errors).toHaveLength(0);
-    expect(drafts[0]).toMatchObject({ name: 'Tile, white', price: 1059.99, sizeIn: { w: 24, h: 12 }, swatch: 'hsl(0, 0%, 100%)' });
-    expect(drafts[0].url).toBeUndefined();
-  });
-  it('merges by model number without erasing what is there', () => {
-    const [p] = planImport(catalog, parseImport('model,price\nhode36cgv,449').drafts);
-    expect(p.match?.id).toBe('vanity-cargrove-36');
-    expect(p.result).toMatchObject({ price: 449, name: 'Cargrove 36 in. single oak vanity, composite top', sizeIn: { w: 36, h: 34.5 } });
-  });
-  it('merges by link, and a bare link never overwrites real details', () => {
-    const [p] = planImport(catalog, parseImport('https://www.homedepot.com/p/333097106').drafts);
-    expect(p.match?.id).toBe('vanity-cargrove-36');
-    expect(p.changed).toEqual([]);
-    expect(p.result.needsDetails).toBeUndefined();
-  });
-  it('fills in size, price and picture from a captured page', () => {
-    const { drafts } = parseImport(JSON.stringify({
-      wd: 1, url: 'https://www.homedepot.com/p/327715772', title: 'Lifeproof Morrison Limestone vinyl tile flooring', model: 'SI258705L', price: 60.1,
-      image: 'https://images.example.com/a.jpg', specs: 'Product Length (in.) 23.8 in\nProduct Width (in.) 11.9 in\nCoverage Area (sq. ft./case) 17.7',
-    }));
-    expect(drafts[0]).toMatchObject({ category: 'Floor', price: 60.1, sizeIn: { w: 23.8, h: 11.9 }, sqFtPerUnit: 17.7, imageUrl: 'https://images.example.com/a.jpg' });
-    expect(planImport(catalog, drafts)[0].match?.id).toBe('floor-morrison-limestone');
-  });
-  it('never replaces a real size or color with one guessed from a captured name', () => {
-    const { drafts } = parseImport('{"wd":1,"title":"Cargrove 36 in. white vanity","model":"HODE36CGV","price":450}');
-    const [p] = planImport(catalog, drafts);
-    expect(p.result).toMatchObject({ price: 450, sizeIn: { w: 36, h: 34.5 }, swatch: p.match!.swatch });
-  });
-  it('reports broken input instead of guessing', () => {
-    expect(parseImport('[{"name":').errors).toHaveLength(1);
-    expect(parseImport('hello there').errors).toHaveLength(1);
-    expect(parseImport('[{"price":-4,"name":"x"}]').errors).toHaveLength(1);
-  });
-});
+const json = <T>(x: T): T => JSON.parse(JSON.stringify(x));
+const KINDS: HouseKind[] = ['stripped', 'now'];
+const open = (code: string): Shared => { const s = decodeShare(code); if (!s || s === 'old') throw new Error('unreadable'); return s; };
 
 describe('saving and sharing', () => {
   it('accepts its own project back unchanged', () => {
-    const p = defaultProject();
-    expect(parseProject(JSON.parse(JSON.stringify(p)))).toEqual(JSON.parse(JSON.stringify(p)));
+    for (const kind of KINDS) { const p = defaultProject(kind); expect(parseProject(json(p))).toEqual(json(p)); }
   });
   it('carries a project over from the version before 3D', () => {
     const surface = (id: string, category: string, where: string, optionId: string | null, more = {}) => ({ id, label: category, category, kind: 'surface', surface: where, optionId, ...more });
     const old = {
-      version: 1, catalog: [...SEED_OPTIONS, { ...SEED_OPTIONS[0], id: 'mine', name: 'My floor' }], sets: [], combos: [], settings: { ...defaultProject().settings, budget: 12345 }, qtyOverrides: {},
+      version: 1, catalog: [...SEED_OPTIONS, { ...SEED_OPTIONS[0], id: 'mine', name: 'My floor' }], sets: [], combos: [], settings: { taxPct: 9.25, wastePct: 10, paintCoats: 2, budget: 12345 }, qtyOverrides: {},
       rooms: [{
         id: 'hall-bath', name: 'Blue bath', type: 'bath', w: 110, d: 64, ceiling: { low: 96, high: 96, rise: 'flat' }, openings: [], budget: 900,
         slots: [
@@ -113,14 +33,20 @@ describe('saving and sharing', () => {
     };
     const p = parseProject(JSON.parse(JSON.stringify(old))), r = p.rooms.find((x) => x.id === 'hall-bath')!;
     expect(p.version).toBe(2);
-    expect(p.settings.budget).toBe(12345);
-    expect(r).toMatchObject({ name: 'Blue bath', budget: 900, cover: { floor: { optionId: 'mine', layout: 'half' }, walls: { optionId: 'paint-reef-green' } }, extras: [{ optionId: 'install-allowance' }] });
+    expect(r).toMatchObject({ name: 'Blue bath', cover: { floor: { optionId: 'mine', layout: 'half' }, walls: { optionId: 'paint-reef-green' } } });
+    // What things cost is left behind.
+    expect([r, p].some((x) => 'budget' in x || 'extras' in x || 'settings' in x || 'sets' in x)).toBe(false);
     expect(p.things.find((t) => t.id === 'hall-toilet')!.optionId).toBe('toilet-cadet3');
   });
   describe('a house from the first measurements', () => {
     // Houses saved then had the planned products in the primary bath, and keep them.
-    const planned = () => withCombo(defaultProject(), plannedLook());
-    const before = () => { const { plan: _, ...p } = { ...defaultProject(), ...houseAt(1) }; return p; };
+    const planned = () => {
+      const p = plannedProject();
+      // The floor was the bath's own then. It is evened out when the app starts, not as the file is read.
+      p.rooms.find((r) => r.id === 'primary-bath')!.cover.floor = { optionId: 'floor-champagne-limestone', layout: 'half' };
+      return p;
+    };
+    const before = () => { const { plan: _, ...p } = { ...defaultProject('now'), ...houseAt(1) }; return p; };
     const raw = (p: object) => parseProject(JSON.parse(JSON.stringify(p)));
     const blank = (p: ReturnType<typeof defaultProject>) => ({ walls: p.walls, openings: p.openings, rooms: p.rooms, low: p.low, roof: p.roof });
     const byId = (l: { id: string }[]) => [...l].sort((a, b) => (a.id < b.id ? -1 : 1));
@@ -156,7 +82,7 @@ describe('saving and sharing', () => {
       for (const o of p.openings) expect(p.walls.some((x) => x.id === o.wall), o.id).toBe(true);
     });
     it('keeps what was changed since the second measurements', () => {
-      const old = { ...defaultProject(), ...houseAt(2), plan: 2 }, now = planned(), get = (id: string, q: typeof now) => q.things.find((t) => t.id === id);
+      const old = { ...defaultProject('now'), ...houseAt(2), plan: 2 }, now = planned(), get = (id: string, q: typeof now) => q.things.find((t) => t.id === id);
       const same = raw(old);
       expect(blank(same)).toEqual(blank(now));
       expect(byId(same.things)).toEqual(byId(now.things));
@@ -176,45 +102,43 @@ describe('saving and sharing', () => {
       expect(raw(old).walls).toEqual(old.walls);
     });
     it('still opens links that were made then', () => {
-      const code = compressToEncodedURIComponent(JSON.stringify({ v: 2, n: 'Then', h: { things: { c: { fridge: { optionId: 'x' } } } }, o: [] })), back = decodeShare(code, defaultProject());
-      if (!back || back === 'old') throw new Error('unreadable');
+      const code = compressToEncodedURIComponent(JSON.stringify({ v: 2, n: 'Then', h: { things: { c: { fridge: { optionId: 'x' } } } }, o: [] })), back = open(code);
       expect(back.project.walls).toEqual(planned().walls);
       expect(back.project.things.find((t) => t.id === 'fridge')!.optionId).toBe('x');
-      const next = decodeShare(compressToEncodedURIComponent(JSON.stringify({ v: 2, p: 2, n: 'Later', h: { things: { x: ['hall-mirror'] } }, o: [] })), defaultProject());
-      if (!next || next === 'old') throw new Error('unreadable');
+      const next = open(compressToEncodedURIComponent(JSON.stringify({ v: 2, p: 2, n: 'Later', h: { things: { x: ['hall-mirror'] } }, o: [] })));
       expect(byId(next.project.things)).toEqual(byId(planned().things.filter((t) => t.id !== 'hall-mirror' && t.id !== 'hall-wide-mirror')));
     });
     it('brings doors and fixtures from the third measurements up to date', () => {
-      const old = { ...defaultProject(), ...houseAt(3), plan: 3 }, now = planned(), door = old.openings.find((o) => o.id === 'linen-door')!;
+      const old = { ...defaultProject('now'), ...houseAt(3), plan: 3 }, now = planned(), door = old.openings.find((o) => o.id === 'linen-door')!;
       expect(blank(raw(old))).toEqual(blank(now));
       expect(byId(raw(old).things)).toEqual(byId(now.things));
       door.optionId = 'my-door';
       expect(raw(old).openings.find((o) => o.id === 'linen-door')).toMatchObject({ kind: 'door', hinge: 'hi', w: 18, optionId: 'my-door' });
     });
     it('shows what is there now where the planned products were taken out', () => {
-      const old = { ...defaultProject(), ...houseAt(4), plan: 4 };
+      const old = { ...defaultProject('now'), ...houseAt(4), plan: 4 };
       expect(byId(raw(old).things)).toEqual(byId(planned().things));
       for (const t of old.things) t.optionId = null;
       old.rooms.find((r) => r.id === 'primary-bath')!.cover = {};
-      const p = raw(old), now = defaultProject();
+      const p = raw(old), now = defaultProject('now');
       expect(byId(p.things)).toEqual(byId(now.things));
       expect(p.rooms.find((r) => r.id === 'primary-bath')!.cover).toEqual({});
     });
     it('adds the cooler to a house saved before it was drawn, and keeps what was changed', () => {
-      const old = { ...defaultProject(), ...houseAt(5), plan: 5 }, now = defaultProject();
+      const old = { ...defaultProject('now'), ...houseAt(5), plan: 5 }, now = defaultProject('now');
       old.things.find((t) => t.id === 'fridge')!.x += 6;
       const p = raw(old);
       expect(byId(p.things)).toEqual(byId(now.things.map((t) => (t.id === 'fridge' ? { ...t, x: t.x + 6 } : t))));
       expect(p.things.find((t) => t.id === 'living-cooler')).toMatchObject({ size: { w: 22, h: 15 }, rot: 270 });
     });
     it('turns the light in the primary bath into a heat lamp, unless a product was picked for it', () => {
-      const old = { ...defaultProject(), ...houseAt(6), plan: 6 }, light = (q: typeof old) => raw(q).things.find((t) => t.id === 'primary-light')!;
-      expect(light(old)).toEqual(defaultProject().things.find((t) => t.id === 'primary-light'));
+      const old = { ...defaultProject('now'), ...houseAt(6), plan: 6 }, light = (q: typeof old) => raw(q).things.find((t) => t.id === 'primary-light')!;
+      expect(light(old)).toEqual(defaultProject('now').things.find((t) => t.id === 'primary-light'));
       old.things.find((t) => t.id === 'primary-light')!.optionId = 'my-light';
       expect(light(old)).toMatchObject({ category: 'Ceiling light', optionId: 'my-light', size: { w: 8, d: 8, h: 1.5 } });
     });
     it('cuts the low front windows out of the big ones, and adds switches, outlets and vents', () => {
-      const fresh = () => ({ ...defaultProject(), ...houseAt(7), plan: 7 }), now = defaultProject(), low = (q: typeof now) => q.openings.filter((o) => o.id.startsWith('front-low')).length;
+      const fresh = () => ({ ...defaultProject('now'), ...houseAt(7), plan: 7 }), now = defaultProject('now'), low = (q: typeof now) => q.openings.filter((o) => o.id.startsWith('front-low')).length;
       const old = fresh();
       old.openings.find((o) => o.id === 'front-window-1')!.optionId = 'my-window';
       const p = raw(old);
@@ -227,25 +151,73 @@ describe('saving and sharing', () => {
     });
   });
   it('shares the whole house, including products of your own but not your photos', () => {
-    const p = defaultProject();
-    p.catalog.push({ ...SEED_OPTIONS[0], id: 'mine', name: 'My floor', textureId: 'private-photo', status: 'considering' });
-    p.rooms.find((r) => r.id === 'living')!.cover.floor = { optionId: 'mine' };
+    const p = defaultProject('now');
+    p.catalog.push({ ...SEED_OPTIONS[0], id: 'mine', name: 'My floor', textureId: 'private-photo' });
+    for (const r of p.rooms) if (onHouseFloor(r)) r.cover.floor = { optionId: 'mine' };
     p.things.find((t) => t.id === 'primary-vanity')!.x += 3;
     p.things = p.things.filter((t) => t.id !== 'hall-mirror');
-    const back = decodeShare(encodeShare(p, 'Option B'), defaultProject());
-    if (!back || back === 'old') throw new Error('unreadable');
+    const back = open(encodeShare(p, 'Option B'));
     expect(back.name).toBe('Option B');
     expect(back.project.rooms).toEqual(p.rooms);
     expect(back.project.things).toEqual(p.things);
     expect(back.project.walls).toEqual(p.walls);
+    // A link from when each room had its own floor opens with one.
+    p.rooms.find((r) => r.id === 'hall-bath')!.cover.floor = { optionId: 'floor-champagne-limestone' };
+    expect(open(encodeShare(p, 'Option B')).project.rooms).toEqual(back.project.rooms);
     const mine = back.project.catalog.find((o) => o.id === 'mine')!;
     expect(mine.name).toBe('My floor');
     expect(mine.textureId).toBeUndefined();
   });
   it('keeps the link short enough to text and shrugs off junk', () => {
+    for (const kind of KINDS) {
+      const p = defaultProject(kind), code = encodeShare(p, 'x'), back = open(code).project;
+      expect(code.length, kind).toBeLessThan(200);
+      expect([back.walls, back.openings, back.rooms, back.things], kind).toEqual([p.walls, p.openings, p.rooms, p.things]);
+    }
+    expect(decodeShare('not-a-real-code')).toBeNull();
+  });
+
+  it('sends a stripped house with something in it, and without what was taken out of it', () => {
     const p = defaultProject();
-    expect(encodeShare(p, 'x').length).toBeLessThan(200);
-    expect(decodeShare('not-a-real-code', p)).toBeNull();
+    p.things = [...p.things.filter((t) => t.id !== 'hall-skylight'), { id: 'my-sofa', category: 'Sofa', optionId: null, x: 100, y: 183, rot: 0, elev: 0, size: { w: 84, d: 36, h: 32 } }];
+    p.walls = p.walls.map((w) => (w.id === 'bar' ? { ...w, h: 60 } : w));
+    const back = open(encodeShare(p, 'Mine')).project;
+    expect([back.walls, back.openings, back.rooms, back.things]).toEqual([p.walls, p.openings, p.rooms, p.things]);
+  });
+});
+
+describe('a backup', () => {
+  it('holds both houses, and comes back the same', () => {
+    const project = defaultProject('stripped'), other = defaultProject('now'), textures = { a: { src: 'data:image/png;base64,AA', w: 10, h: 10 } };
+    project.rooms[0].notes = 'Keep the beam';
+    expect(parseBackup(JSON.stringify({ app: 'window-dresser', house: 'stripped', project, other, textures }))).toEqual(json({ house: 'stripped', project, other, textures }));
+  });
+  it('from before there were two houses holds one, without its looks, sets and prices', () => {
+    const p = defaultProject('now'), old = { ...json(p), sets: [{ id: 's', name: 'Tiki bath' }], combos: [{ id: 'c', name: 'Mine' }], settings: { taxPct: 9.25 }, qtyOverrides: { x: 2 } };
+    old.catalog.push({ ...json(ENTRY_CABINET), id: 'mine', store: 'Home Depot', price: 12, unit: 'each', status: 'chosen' } as never);
+    const back = parseBackup(JSON.stringify({ project: old, textures: {} }))!;
+    expect([back.house, back.other, back.textures]).toEqual([undefined, undefined, {}]);
+    expect(Object.keys(back.project).sort()).toEqual(Object.keys(p).sort());
+    expect(back.project.catalog.find((o) => o.id === 'mine')).toEqual({ ...json(ENTRY_CABINET), id: 'mine' });
+  });
+  it('that is something else is turned down', () => {
+    for (const bad of ['', 'hello', '{}', '[]', '{"project":{"version":9}}']) expect(parseBackup(bad), bad).toBeNull();
+  });
+});
+
+describe('starting over', () => {
+  it('puts either house back, and keeps products and notes', () => {
+    for (const kind of KINDS) {
+      const p = defaultProject(kind), fresh = defaultProject(kind);
+      p.catalog.push({ ...SEED_OPTIONS[0], id: 'mine' });
+      p.openings.pop(); p.things = [];
+      Object.assign(p.rooms.find((r) => r.id === 'living')!, { notes: 'Keep the beam', name: 'Den', cover: { floor: { optionId: 'mine' } } });
+      const back = startOver(p, kind);
+      expect([back.things, back.walls, back.openings, back.plan]).toEqual([fresh.things, fresh.walls, fresh.openings, PLAN]);
+      expect(back.rooms).toEqual(fresh.rooms.map((r) => (r.id === 'living' ? { ...r, notes: 'Keep the beam' } : r)));
+      expect(back.catalog).toEqual(p.catalog);
+    }
+    expect(defaultProject().rooms.filter(onHouseFloor).every((r) => r.cover.floor?.optionId === SLAB)).toBe(true);
   });
 });
 

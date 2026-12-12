@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { defaultProject, withRemodel } from '../data/defaultProject';
-import { makeLookup } from '../model/budget';
+import { defaultProject } from '../data/defaultProject';
+import { makeLookup } from '../model/lookup';
 import { roomRuns } from '../model/roomDrawing';
-import { houseDxf, joined, planDxf } from './dxf';
+import { cellsArea, floorPieces, floorsOf, joined } from '../model/structure';
+import { houseDxf, planDxf } from './dxf';
 
-const p = withRemodel(defaultProject()), lookup = makeLookup(p.catalog);
-interface Entity { type: string; layer: string; at: [number, number, number][]; text?: string }
+const p = defaultProject('now'), lookup = makeLookup(p.catalog);
+interface Entity { type: string; layer: string; at: [number, number, number][]; text?: string; flag?: number; counts?: number[] }
 /** Reads a file back in pairs of lines, the way a design program does. */
 function read(dxf: string) {
   const lines = dxf.split('\r\n');
@@ -21,6 +22,8 @@ function read(dxf: string) {
     if (code === 0) { now = v === 'ENDSEC' || v === 'EOF' ? undefined : { type: v, layer: '', at: [] }; if (now) out.push(now); } else if (now) {
       if (code === 8) now.layer = v;
       if (code === 1) now.text = v;
+      if (code === 70) now.flag = Number(v);
+      if (code >= 71 && code <= 74) (now.counts ??= []).push(Number(v));
       if (code >= 10 && code < 40) { const k = code % 10, axis = Math.floor(code / 10) - 1; (now.at[k] ??= [0, 0, 0])[axis] = Number(v); expect(Number.isFinite(Number(v))).toBe(true); }
     }
   });
@@ -30,9 +33,9 @@ function read(dxf: string) {
 describe('the 3D house for design programs', () => {
   const { out, layers } = read(houseDxf(p, lookup));
   it('is plain DXF, with every layer listed', () => {
-    expect(new Set(out.map((e) => e.type))).toEqual(new Set(['3DFACE']));
+    expect(new Set(out.map((e) => e.type))).toEqual(new Set(['3DFACE', 'POLYLINE', 'VERTEX', 'SEQEND']));
     for (const e of out) expect(layers).toContain(e.layer);
-    for (const l of ['WALLS', 'FLOORS', 'CEILINGS', 'ROOF', 'DOORS', 'WINDOWS', 'CABINETS', 'APPLIANCES', 'PLUMBING', 'ELECTRICAL']) expect(layers).toContain(l);
+    for (const l of ['WALLS', 'FLOORS', 'CEILINGS', 'ROOF', 'DOORS', 'WINDOWS', 'APPLIANCES', 'PLUMBING', 'ELECTRICAL']) expect(layers).toContain(l);
   });
   it('is one unit to the inch, from the corner of the house', () => {
     const walls = out.filter((e) => e.layer === 'WALLS').flatMap((e) => e.at), x = walls.map((q) => q[0]), y = walls.map((q) => q[1]);
@@ -41,17 +44,45 @@ describe('the 3D house for design programs', () => {
     expect(Math.max(...x)).toBeCloseTo(966.5, 1); expect(Math.max(...y)).toBeCloseTo(352, 1);
   });
   it('has flat faces only, with no slivers of nothing', () => {
-    for (const { at: [a, b, c, e] } of out) {
+    for (const { at: [a, b, c, e] } of out.filter((q) => q.type === '3DFACE')) {
       const u = [0, 1, 2].map((i) => b[i] - a[i]), v = [0, 1, 2].map((i) => c[i] - a[i]), n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], len = Math.hypot(...n);
       expect(len).toBeGreaterThan(0);
       expect(Math.abs([0, 1, 2].reduce((s, i) => s + (e[i] - a[i]) * n[i], 0) / len)).toBeLessThan(0.05);
     }
+  });
+  it('has each floor as one flat thing: the house, the patio with the laundry, the garage and its storage room', () => {
+    const floors = floorsOf(p.rooms), heads = out.flatMap((e, i) => (e.type === 'POLYLINE' && e.layer === 'FLOORS' ? [i] : []));
+    expect(floors.map((f) => f.id).sort()).toEqual(['garage', 'house', 'patio', 'storage']);
+    expect(heads).toHaveLength(floors.length);
+    expect(out.some((e) => e.type === '3DFACE' && e.layer === 'FLOORS')).toBe(false);
+    heads.forEach((start, n) => {
+      const head = out[start], body = out.slice(start + 1, out.findIndex((e, i) => i > start && e.type === 'SEQEND'));
+      const corners = body.filter((e) => e.flag === 192).map((e) => e.at[0]), faces = body.filter((e) => e.flag === 128).map((e) => e.counts!);
+      expect([head.flag, head.counts]).toEqual([64, [corners.length, faces.length]]);
+      expect(corners.every((q) => q[2] === 0)).toBe(true);
+      // Every triangle faces up, and together they are a little more than what is laid, since they run under the walls.
+      const areas = faces.map((f) => { const [a, b, c] = f.map((i) => corners[Math.abs(i) - 1]); return ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) / 2; });
+      expect(Math.min(...areas)).toBeGreaterThan(0);
+      const whole = areas.reduce((a, b) => a + b), laid = cellsArea(floors[n].rooms.flatMap((r) => floorPieces(p, r)));
+      expect(whole).toBeGreaterThan(laid - 1); expect(whole).toBeLessThan(laid * 1.12);
+      // It is all in one piece: each triangle after the first shares a side, and that side is hidden, so nothing is drawn across the floor.
+      expect(faces).toHaveLength(corners.length - 2);
+      const sides = new Map<string, number>();
+      for (const f of faces) f.forEach((i, k) => { const j = Math.abs(f[(k + 1) % 3]), key = [Math.abs(i), j].sort((a, b) => a - b).join(); sides.set(key, (sides.get(key) ?? 0) + (i > 0 ? 10 : 1)); });
+      expect([...sides.values()].sort((a, b) => b - a)).toEqual([...corners.map(() => 10), ...corners.slice(3).map(() => 2)]);
+    });
   });
   it('joins the pieces of a plain wall into one', () => {
     const c = roomRuns(p, p.rooms.find((r) => r.id === 'garage')!).find((r) => !r.flat && r.side === '-')!;
     expect(c.strips.length).toBeGreaterThan(5);
     expect(joined(c.strips).length).toBe(1);
   });
+});
+
+it('leaves out of the stripped house what was taken out of it', () => {
+  const bare = defaultProject(), { out } = read(houseDxf(bare, makeLookup(bare.catalog))), on = (l: string) => out.filter((e) => e.layer === l).length;
+  expect(['APPLIANCES', 'PLUMBING', 'ELECTRICAL', 'CABINETS'].map(on)).toEqual([0, 0, 0, 0]);
+  for (const l of ['WALLS', 'FLOORS', 'CEILINGS', 'ROOF', 'DOORS', 'WINDOWS']) expect(on(l), l).toBeGreaterThan(0);
 });
 
 it('says in both files that a unit is an inch', () => {

@@ -1,14 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { defaultProject, withRemodel } from '../data/defaultProject';
+import { defaultProject } from '../data/defaultProject';
 import { SAMPLES } from '../data/samples';
 import { parseProject } from '../io/schema';
 import { put } from './apply';
-import { computeBudget } from './budget';
-import { faces } from './structure';
-import { areaIn, edgesOf, piecesOf, pullArea, spanOf } from './wallArea';
+import { faces, type Face } from './structure';
+import type { Area } from './types';
+import { edgesOf, piecesOf, pullArea, spanOf } from './wallArea';
+
+/** Square inches a finish covers. */
+const areaIn = (f: Face, a: Area) => piecesOf(f, a).reduce((s, p) => s + ((p.t0 - p.b0 + p.t1 - p.b1) / 2) * (p.c1 - p.c0), 0);
 
 describe('a finish on part of a wall', () => {
-  const p = withRemodel(defaultProject()), f = faces(p).find((q) => q.room === 'kitchen' && q.strips.length > 1 && spanOf(q).c1 - spanOf(q).c0 > 60)!;
+  const p = defaultProject(), f = faces(p).find((q) => q.room === 'kitchen' && q.strips.length > 1 && spanOf(q).c1 - spanOf(q).c0 > 60)!;
   const paper = [...p.catalog, ...SAMPLES].find((o) => o.category === 'Accent wallpaper')!, paint = SAMPLES.filter((o) => o.category === 'Wall paint');
 
   it('covers the whole wall at first, less its doors and windows, and pulls a whole inch at a time without leaving the wall', () => {
@@ -34,11 +37,8 @@ describe('a finish on part of a wall', () => {
     room.cover[f.id] = { ...room.cover[f.id], area: half };
     const painted = put(papered, target, 'room', 'Wall paint', paint[0].id)!, again = painted.rooms.find((r) => r.id === 'kitchen')!;
     expect([again.cover[f.id].optionId, again.cover[f.id].area, again.cover.walls.optionId]).toEqual([paper.id, half, paint[0].id]);
-    const line = computeBudget(painted).lines.find((l) => l.option.id === paper.id);
-    expect(line?.sqFt).toBeGreaterThan(0);
-    const whole = { ...room.cover[f.id], area: spanOf(f) };
-    const more = computeBudget({ ...painted, rooms: painted.rooms.map((r) => (r.id === 'kitchen' ? { ...again, cover: { ...again.cover, [f.id]: whole } } : r)) }).lines.find((l) => l.option.id === paper.id);
-    expect(more!.sqFt).toBeGreaterThan(line!.sqFt!);
+    expect(areaIn(f, half)).toBeGreaterThan(0);
+    expect(areaIn(f, half)).toBeLessThan(areaIn(f, spanOf(f)));
     // It is kept when the project is saved and opened again.
     expect(parseProject(JSON.parse(JSON.stringify(painted))).rooms.find((r) => r.id === 'kitchen')!.cover[f.id].area).toEqual(half);
   });

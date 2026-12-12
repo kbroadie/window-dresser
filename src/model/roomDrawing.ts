@@ -1,6 +1,6 @@
 import { categoryDef, RAISED_BAR, WALL_AREA } from './categories';
 import { ceilingAt, faces, floorCells, isFlat, openingTop, roofAt, shapeBox, wallBox, wallLine, type Box, type Face, type Strip } from './structure';
-import { corners, elevOf, frontOf, mountOf, roomOf, shapeOf, thingSize } from './things';
+import { corners, elevOf, frontOf, mountOf, roomOf, thingSize } from './things';
 import type { House, Lookup, Opening, Room, Thing } from './types';
 
 /** Measurements for drawing one room: its walls from corner to corner, what is in and on each, and the strings of dimensions around its plan. */
@@ -98,12 +98,11 @@ export function runThings(h: House, r: Run, room: Room, lookup: Lookup): RunThin
   }).sort((a, b) => a.c0 - b.c0);
 }
 
-const LOOSE = new Set(['strip', 'pictureLight', 'uplight']);
 /** Built in or plumbed or wired, so a contractor needs to know where it is. Furniture isn't. */
 export function isBuiltIn(t: Thing): boolean {
   if (t.category === WALL_AREA) return false;
   const g = categoryDef(t.category).group;
-  return t.category === RAISED_BAR || t.category === 'Wall shelf' || t.category === 'Skylight' || ((g === 'Bath' || g === 'Kitchen & laundry' || g === 'Lighting & air') && !LOOSE.has(shapeOf(t)));
+  return t.category === RAISED_BAR || t.category === 'Wall shelf' || t.category === 'Skylight' || g === 'Bath' || g === 'Kitchen & laundry' || g === 'Lighting & air';
 }
 
 /* ---------- Heights ---------- */

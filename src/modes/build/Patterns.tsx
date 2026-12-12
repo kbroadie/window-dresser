@@ -3,15 +3,14 @@ import { categoryIcon } from '../../components/icons';
 import { OptionThumb } from '../../components/OptionThumb';
 import { PieceThumb } from '../../components/PieceThumb';
 import { Icon } from '../../components/ui';
+import { ENTRY_CABINET } from '../../data/defaultProject';
 import { SAMPLES } from '../../data/samples';
 import { chosenOn, put, type Scope } from '../../model/apply';
-import { makeLookup } from '../../model/budget';
+import { makeLookup } from '../../model/lookup';
 import { WALL_AREA } from '../../model/categories';
-import { isOn, pieceOn } from '../../model/libraries';
 import { pieceOf, PIECES } from '../../model/pieces';
 import { isCabinet } from '../../model/stock';
-import { shapeOf } from '../../model/things';
-import { roomOf } from '../../model/things';
+import { roomOf, shapeOf } from '../../model/things';
 import { areaCover, faceOf, spanOf } from '../../model/wallArea';
 import type { Option, Project, Target, Thing } from '../../model/types';
 import { useStore } from '../../store';
@@ -30,9 +29,8 @@ interface Group { label: string; icon: ReturnType<typeof categoryIcon>; picks: P
 
 /** Each finish once, yours first and then the samples, made for these kinds of surface. */
 function finishes(p: Project, categories: string[]): Pick[] {
-  const seen = new Set<string>(), off = useStore.getState().off;
-  // Anything switched off in its library isn't offered.
-  return categories.flatMap((category) => [...p.catalog, ...SAMPLES].filter((o) => o.category === category && !o.isNone && isOn(off, o)).map((option) => ({ option, category })))
+  const seen = new Set<string>();
+  return categories.flatMap((category) => [...p.catalog, ...SAMPLES].filter((o) => o.category === category && !o.isNone).map((option) => ({ option, category })))
     .filter((x) => !seen.has(x.option.name) && !!seen.add(x.option.name));
 }
 
@@ -52,7 +50,7 @@ function groupsFor(p: Project, target: Target, part: Part): Group[] {
   // A cabinet takes the finishes made for its kind. Pieces you already have, like the entry cabinet, aren't finishes. Anything else is swapped, not finished.
   if (thing && thing.category !== WALL_AREA && !isCabinet(thing)) return [];
   if (thing && thing.category !== WALL_AREA) {
-    const all = finishes(p, [thing.category]).filter((x) => x.option.status !== 'installed');
+    const all = finishes(p, [thing.category]).filter((x) => x.option.id !== ENTRY_CABINET.id);
     return [
       { label: 'Veneers', icon: categoryIcon(thing.category), picks: named(all, WOOD) },
       { label: 'Paint', icon: categoryIcon('Wall paint'), picks: all.filter((x) => !WOOD.test(x.option.name)) },
@@ -69,19 +67,18 @@ function groupsFor(p: Project, target: Target, part: Part): Group[] {
 
 const close = () => useStore.setState({ patterns: null });
 
-/** Others of the same kind to swap a thing for: stock pieces for a cabinet, and products for anything else, each once, as long as they are switched on. */
+/** Others of the same kind to swap a thing for: stock pieces for a cabinet, and products for anything else, each once. */
 function swapsFor(p: Project, thing: Thing) {
-  const off = useStore.getState().off, shape = shapeOf(thing);
-  if (PIECES.some((x) => x.shape === shape)) return { pieces: PIECES.filter((x) => x.shape === shape && pieceOn(off, x)), now: pieceOf(thing, shape)?.id, options: [] };
+  const shape = shapeOf(thing);
+  if (PIECES.some((x) => x.shape === shape)) return { pieces: PIECES.filter((x) => x.shape === shape), now: pieceOf(thing, shape)?.id, options: [] };
   const seen = new Set<string>();
-  const options = [...p.catalog, ...SAMPLES].filter((o) => o.category === thing.category && !o.isNone && isOn(off, o) && !seen.has(o.name) && !!seen.add(o.name));
+  const options = [...p.catalog, ...SAMPLES].filter((o) => o.category === thing.category && !o.isNone && !seen.has(o.name) && !!seen.add(o.name));
   return { pieces: [], now: thing.optionId, options };
 }
 
 /** Finishes for whatever was right-clicked, where it was clicked. */
 export function Patterns() {
   const at = useStore((s) => s.patterns), project = useStore((s) => s.project), rig = useRig();
-  useStore((s) => s.off);
   const box = useRef<HTMLDivElement>(null), [spot, setSpot] = useState<{ left: number; top: number }>();
   const target = at?.target, thing = target?.kind === 'thing' ? project.things.find((t) => t.id === target.id) : undefined;
   // Open from the click, kept on screen.
@@ -124,7 +121,7 @@ export function Patterns() {
   };
   // On a wall or a floor, cabinets and cupboards can be added, to set down where you click. A thing can be swapped for another of its kind.
   const adds = !thing && (part === 'wall' || part === 'floor') && (target.kind === 'wall' || target.kind === 'floor');
-  const swaps = thing && thing.category !== WALL_AREA && part !== 'top' ? swapsFor(project, thing) : undefined, off = useStore.getState().off;
+  const swaps = thing && thing.category !== WALL_AREA && part !== 'top' ? swapsFor(project, thing) : undefined;
   const name = part === 'floor' ? 'the floor' : part === 'top' ? 'the counter' : thing ? (thing.name ?? thing.category).toLowerCase() : 'the wall';
   return (
     <div className={adds && groups.length ? 'hud patterns wide' : 'hud patterns'} ref={box} role="dialog" aria-label={`Finish for ${name}`} style={spot ?? { left: at.x, top: at.y, visibility: 'hidden' }} onContextMenu={(e) => e.preventDefault()}>
@@ -132,7 +129,7 @@ export function Patterns() {
         <section aria-label="Add">
           <h3 title="Add"><Icon name="plus" size={18} /></h3>
           <div className="patterns-grid">
-            {PIECES.filter((x) => pieceOn(off, x)).map((x) => <button key={x.id} type="button" title={`Add a ${x.name.toLowerCase()}`} aria-label={`Add a ${x.name.toLowerCase()}`} onClick={() => { close(); rig?.hands.addCabinet(x.id); }}><PieceThumb piece={x} /></button>)}
+            {PIECES.map((x) => <button key={x.id} type="button" title={`Add a ${x.name.toLowerCase()}`} aria-label={`Add a ${x.name.toLowerCase()}`} onClick={() => { close(); rig?.hands.addCabinet(x.id); }}><PieceThumb piece={x} /></button>)}
           </div>
         </section>
       )}
@@ -141,7 +138,7 @@ export function Patterns() {
           <h3 title="Swap for"><Icon name="swap" size={18} /></h3>
           <div className="patterns-grid">
             {swaps.pieces.map((x) => <button key={x.id} type="button" aria-pressed={swaps.now === x.id} title={x.name} aria-label={`Swap for a ${x.name.toLowerCase()}`} onClick={() => { close(); if (swaps.now !== x.id) rig?.hands.replace(thing!.id, { piece: x.id }); }}><PieceThumb piece={x} /></button>)}
-            {swaps.options.map((o) => <button key={o.id} type="button" aria-pressed={swaps.now === o.id} title={o.name} aria-label={`Swap for ${o.name}`} onClick={() => { close(); if (swaps.now !== o.id) rig?.hands.replace(thing!.id, { optionId: o.id }); }}><OptionThumb option={o} drawnOnly /></button>)}
+            {swaps.options.map((o) => <button key={o.id} type="button" aria-pressed={swaps.now === o.id} title={o.name} aria-label={`Swap for ${o.name}`} onClick={() => { close(); if (swaps.now !== o.id) rig?.hands.replace(thing!.id, { optionId: o.id }); }}><OptionThumb option={o} /></button>)}
           </div>
         </section>
       )}
@@ -150,7 +147,7 @@ export function Patterns() {
           <h3 title={g.label}><Icon name={g.icon} size={18} /></h3>
           <div className="patterns-grid">
             {g.picks.map((x) => (
-              <button key={x.option.id} type="button" aria-pressed={now(x)} title={x.option.name} aria-label={x.option.name} onClick={() => pick(x)}><OptionThumb option={x.option} drawnOnly /></button>
+              <button key={x.option.id} type="button" aria-pressed={now(x)} title={x.option.name} aria-label={x.option.name} onClick={() => pick(x)}><OptionThumb option={x.option} /></button>
             ))}
           </div>
         </section>

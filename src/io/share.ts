@@ -1,8 +1,8 @@
 import { compressToEncodedURIComponent, decompressFromEncodedURIComponent } from 'lz-string';
-import { defaultHouse, PLAN } from '../data/house';
-import { SEED_OPTIONS } from '../data/defaultProject';
+import { PLAN } from '../data/house';
+import { startingCatalog, strip } from '../data/defaultProject';
 import { withoutFree } from './free';
-import { usedIn } from '../model/apply';
+import { oneFloor, usedIn } from '../model/apply';
 import type { House, Option, Project } from '../model/types';
 import { carry, houseAt, planOf } from './carry';
 import { asJson, diff, patch, same, type Json } from './change';
@@ -33,44 +33,52 @@ function patchList(base: { id: string }[], d: ListDiff | undefined): unknown[] {
   return [...kept, ...Object.entries(changed).filter(([id]) => !base.some((b) => b.id === id)).map(([, v]) => v)];
 }
 
-export function encodeShare(project: Project, name: string): string {
-  const base = defaultHouse(), used = usedIn(project), h: Json = {};
-  // Notes and budgets are for the person who made it.
-  const rooms = project.rooms.map((r) => { const n = { ...r }; delete n.notes; delete n.budget; return n; });
-  const bare = base.rooms.map((r) => { const n = { ...r }; delete n.budget; return n; });
-  for (const k of LISTS) { const d = k === 'rooms' ? diffList(bare, rooms) : diffList(base[k], project[k]); if (d) h[k] = d; }
+/** What differs from a starting house. */
+function changes(base: House, project: Project): Json {
+  const h: Json = {};
+  // Notes are for the person who made them.
+  const rooms = project.rooms.map((r) => { const n = { ...r }; delete n.notes; return n; });
+  for (const k of LISTS) { const d = diffList(base[k], k === 'rooms' ? rooms : project[k]); if (d) h[k] = d; }
   if (!same(base.roof, project.roof)) h.roof = project.roof;
+  return h;
+}
+
+export function encodeShare(project: Project, name: string): string {
+  const used = usedIn(project), start = startingCatalog(), base = houseAt(PLAN);
   const options = project.catalog.filter((o) => used.has(o.id)).flatMap((o) => {
     const c: Partial<Option> = { ...o };
     // Files kept on this device can't travel in a link.
-    for (const k of ['look', 'textureId', 'textureWidthIn', 'textureHeightIn', 'textureMode', 'setIds', 'tags', 'status', 'notes'] as const) delete c[k];
-    const seed = SEED_OPTIONS.find((s) => s.id === o.id);
+    if (c.look && !c.look.maps) delete c.look;
+    for (const k of ['textureId', 'textureWidthIn', 'textureHeightIn', 'textureMode', 'notes'] as const) delete c[k];
+    const seed = start.find((s) => s.id === o.id);
     if (!seed) return [c];
     const plain: Partial<Option> = { ...seed };
-    for (const k of ['status', 'notes', 'tags'] as const) delete plain[k];
+    delete plain.notes;
     const d = diff(asJson(plain), asJson(c));
     return Object.keys(d).length ? [{ id: o.id, ...d }] : [];
   });
-  return compressToEncodedURIComponent(JSON.stringify({ v: 2, p: PLAN, n: name, h, o: options }));
+  // Measured from whichever starting house it is closer to, so the link stays short. `b` is 1 for the stripped one.
+  const [link] = [0, 1].map((b) => compressToEncodedURIComponent(JSON.stringify({ v: 2, p: PLAN, n: name, ...(b ? { b } : {}), h: changes(b ? strip(base) : base, project), o: options }))).sort((a, b) => a.length - b.length);
+  return link;
 }
 
 /** 'old' means it was made before the house was in 3D. */
-export function decodeShare(code: string, mine: Project): Shared | 'old' | null {
+export function decodeShare(code: string): Shared | 'old' | null {
   try {
     const raw = JSON.parse(decompressFromEncodedURIComponent(code) ?? '');
     if (raw?.v === 1) return 'old';
     if (raw?.v !== 2) return null;
     // Links made before the house was measured again only say what differed from the measurements of the time.
-    const from = planOf(raw.p), base = houseAt(from), h = raw.h as Record<string, unknown>;
+    const from = planOf(raw.p), start = houseAt(from), base = raw.b ? strip(start) : start, h = raw.h as Record<string, unknown>;
     const sentHouse: House = parseHouse({ ...Object.fromEntries(LISTS.map((k) => [k, patchList(base[k], h[k] as ListDiff | undefined)])), roof: h.roof ?? base.roof });
-    const house = from < PLAN ? carry(sentHouse, [], from).house : sentHouse;
+    const house = from < PLAN ? carry(sentHouse, from) : sentHouse;
     const sent = new Map<string, Json>((raw.o as Json[]).map((o) => [String(o.id), o]));
-    const ids = new Set([...SEED_OPTIONS.map((s) => s.id), ...sent.keys()]);
-    const catalog = [...ids].map((id) => { const seed = SEED_OPTIONS.find((s) => s.id === id); return parseOption(seed ? patch(asJson(seed), sent.get(id) ?? {}) : sent.get(id)); });
-    return { name: String(raw.n ?? 'A shared house').slice(0, 200), project: withoutFree({ version: 2, plan: PLAN, ...house, catalog, sets: [], combos: [], settings: mine.settings, qtyOverrides: {} }) };
+    const ours = startingCatalog(), ids = new Set([...ours.map((s) => s.id), ...sent.keys()]);
+    const catalog = [...ids].map((id) => { const seed = ours.find((s) => s.id === id); return parseOption(seed ? patch(asJson(seed), sent.get(id) ?? {}) : sent.get(id)); });
+    return { name: String(raw.n ?? 'A shared house').slice(0, 200), project: withoutFree({ version: 2, plan: PLAN, ...oneFloor(house), catalog }) };
   } catch { return null; }
 }
 
 export const shareUrl = (project: Project, name: string) => `${location.origin}${location.pathname}#s=${encodeShare(project, name)}`;
 
-export const readShareHash = (hash: string, mine: Project): Shared | 'old' | null | undefined => (hash.startsWith('#s=') ? decodeShare(hash.slice(3), mine) : undefined);
+export const readShareHash = (hash: string): Shared | 'old' | null | undefined => (hash.startsWith('#s=') ? decodeShare(hash.slice(3)) : undefined);

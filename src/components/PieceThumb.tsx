@@ -1,6 +1,6 @@
 import { memo, useEffect, useMemo, useReducer } from 'react';
 import { newThing } from '../model/apply';
-import { makeLookup } from '../model/budget';
+import { makeLookup } from '../model/lookup';
 import { categoryOfPiece, usualFit, type Piece } from '../model/pieces';
 import { useStore } from '../store';
 import { onThumbs, thumbOf } from '../world/thumbs';

@@ -7,18 +7,10 @@
 
 export type Pt = [number, number];
 
-export type Unit =
-  | 'each' | 'box' | 'case' | 'roll' | 'gallon' | 'kit' | 'allowance' | 'sq ft' | 'linear ft' | 'sheet';
-
-export type Status = 'considering' | 'chosen' | 'ordered' | 'installed';
-
-/** How many units to buy. A number is a fixed count; the others are worked out from areas. */
-export type QtyRule = number | 'floorBoxes' | 'coverage';
-
 export type TextureMode = 'seamless' | 'mirror' | 'single';
 
 export type GenKind =
-  | 'terrazzo' | 'limestone' | 'marble' | 'checker' | 'wood' | 'palm' | 'cane' | 'grasscloth' | 'diamond' | 'plaster' | 'carpet' | 'block' | 'grain' | 'veneer' | 'stripe' | 'damask' | 'persian' | 'wainscot' | 'clouds';
+  | 'terrazzo' | 'limestone' | 'marble' | 'checker' | 'wood' | 'palm' | 'cane' | 'grasscloth' | 'diamond' | 'plaster' | 'carpet' | 'block' | 'grain' | 'veneer';
 
 /** A texture drawn by code. Small enough to travel in a share link. */
 export interface GenTexture {
@@ -60,14 +52,6 @@ export interface Option {
   name: string;
   brand?: string;
   model?: string;
-  store: string;
-  url?: string;
-  imageUrl?: string;
-  price: number;
-  unit: Unit;
-  /** Area one unit covers: flooring per box, paint per gallon, paper per roll. */
-  sqFtPerUnit?: number;
-  qty?: QtyRule;
   /** Tile or pattern size for coverings, width and height for fixtures. */
   sizeIn?: { w: number; h: number };
   depthIn?: number;
@@ -85,24 +69,14 @@ export interface Option {
   form?: string;
   /** HSL color of the bedding on a bed. */
   bedding?: string;
-  /** How warm or cool the light it gives is, in kelvin: 2200 is candlelight, 2700 a warm lamp, 3000 soft white, 4000 cool white. */
-  kelvin?: number;
-  /** Baseboard that comes with crown molding to match, this many inches tall, where the walls meet the ceiling. */
-  crown?: number;
   /** True once someone has confirmed the texture's real width. */
   scaleVerified?: boolean;
   /** The product itself is printed with a checker pattern. */
   checker?: boolean;
-  /** Means "leave this out": costs nothing and draws nothing. */
+  /** Means "leave this out": draws nothing. */
   isNone?: boolean;
-  /** Built in, to try things with. Not a real product, so it has no price. */
-  sample?: boolean;
-  needsDetails?: boolean;
-  status: Status;
-  tags?: string[];
-  setIds?: string[];
+  /** Built in, to try things with, or mixed here. Not a real product. */
   notes?: string;
-  priceAsOf: string;
 }
 
 export type Layout = 'grid' | 'half' | 'diagonal' | 'checker';
@@ -129,8 +103,7 @@ export type Shape =
   | 'cabinetBase' | 'cabinetUpper' | 'cabinetTall' | 'sink' | 'fridge' | 'range' | 'hood' | 'microwave' | 'dishwasher'
   | 'washer' | 'dryer' | 'ceilingFan' | 'ceilingLight' | 'ledge' | 'box' | 'hangingShelf' | 'wallShelf'
   | 'sofa' | 'armchair' | 'coffeeTable' | 'diningTable' | 'chair' | 'bed' | 'nightstand' | 'dresser' | 'bookcase' | 'desk'
-  | 'tv' | 'rug' | 'plant' | 'floorLamp' | 'tableLamp' | 'curtain' | 'art'
-  | 'strip' | 'pictureLight' | 'uplight' | 'speaker' | 'closet' | 'ottoman' | 'barCart';
+  | 'tv' | 'rug' | 'plant' | 'floorLamp' | 'tableLamp' | 'curtain' | 'art';
 
 /** Walls run straight along x or y. `a` is always the end with the smaller number. */
 export interface Wall {
@@ -218,12 +191,7 @@ export interface Thing {
   deep?: number;
   /** Countertop product, or the tile on the walls of a tub surround. */
   topId?: string;
-  /** Units to buy for it, when it isn't the product's own number. */
-  qty?: number;
 }
-
-/** A product a room needs that isn't drawn, such as a shower valve. */
-export interface Extra { optionId: string; qty?: number }
 
 export type RoomType = 'bath' | 'bedroom' | 'living' | 'kitchen' | 'laundry' | 'hall' | 'patio' | 'outside' | 'other';
 
@@ -243,61 +211,7 @@ export interface Room {
   cover: Record<string, Cover>;
   /** Baseboard product. */
   trimId?: string;
-  extras: Extra[];
-  /** Replace the calculated areas, in square feet. */
-  floorSqFt?: number;
-  wallSqFt?: number;
-  budget?: number;
   notes?: string;
-}
-
-/** A saved look for one room. */
-export interface Combo {
-  id: string;
-  roomId: string;
-  name: string;
-  savedAt: string;
-  cover: Room['cover'];
-  trimId?: string;
-  extras: Extra[];
-  things: Thing[];
-  /** New heights for walls, by id, when the look changes them, like a half wall cut down under a counter. */
-  walls?: Record<string, number>;
-  /** A small picture, as a data URL. */
-  shot?: string;
-}
-
-export interface ProductSet { id: string; name: string }
-
-/** A finish for every part of the house at once, saved by you. */
-/** Everything in the house a preset styles, without moving a wall. See model/presets.ts. */
-export interface HouseLook {
-  /** Each room's floor, walls, ceiling, any one wall or part of one, and its baseboards, by room. */
-  rooms: Record<string, { cover: Room['cover']; trimId?: string }>;
-  /** The product of every fixture already in the house, the counter or tile on it, and the stock piece a cabinet is (a glass-door cupboard, say), by its id. Null is what is there now. */
-  things: Record<string, { optionId: string | null; topId?: string; piece?: string }>;
-  /** Doors inside the house, by id, and any paint on them. */
-  doors: Record<string, { optionId: string | null; paintId?: string | null }>;
-  /** Furniture, rugs, lamps, art and curtains, in place of what the house has. */
-  furnish: Thing[];
-  /** The kitchen's cabinets, counters, shelves, tile and appliances, in place of the ones there, when the look rebuilds it. */
-  kitchen?: Thing[];
-}
-
-export interface Preset {
-  id: string;
-  name: string;
-  savedAt: string;
-  look: HouseLook;
-}
-
-export interface Settings {
-  taxPct: number;
-  wastePct: number;
-  paintCoats: number;
-  /** Whole-house ceiling. When empty, the room budgets are added up. */
-  budget?: number;
-  lastBackup?: string;
 }
 
 /** Everything that makes up the house itself. */
@@ -310,18 +224,14 @@ export interface House {
   things: Thing[];
 }
 
+/** Which of the two houses: the slab and walls alone, or everything that is in it now. */
+export type HouseKind = 'stripped' | 'now';
+
 export interface Project extends House {
   version: 2;
   /** Which measuring of the house it started from. */
   plan: number;
   catalog: Option[];
-  sets: ProductSet[];
-  combos: Combo[];
-  /** Whole-house presets you saved. */
-  presets?: Preset[];
-  settings: Settings;
-  /** Replace the calculated number of units to buy, by option id. */
-  qtyOverrides: Record<string, number>;
   /** Distances measured in the real house, to work the plan out again from. */
   measured?: FieldMeasure[];
 }

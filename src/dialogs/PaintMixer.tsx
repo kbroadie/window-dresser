@@ -22,7 +22,7 @@ export function PaintMixer({ onClose }: { onClose: () => void }) {
   const set = (k: 'h' | 's' | 'l', v: number) => { const c = { ...base, [k]: v }; setBase(c); setText(formatHsl(c)); };
   const paints = !!sel && categoriesFor(project, sel).includes('Wall paint');
   const save = (onPicked: boolean) => {
-    const s = useStore.getState(), o = completeOption({ id: newId('paint'), category: 'Wall paint', name: name.trim() || `Mixed ${color}`, store: 'Mixed', swatch: color, sample: true, price: 0, needsDetails: false, notes: `Mixed in Window Dresser: ${color}, ${toInputColor(color).toUpperCase()}.` });
+    const s = useStore.getState(), o = completeOption({ id: newId('paint'), category: 'Wall paint', name: name.trim() || `Mixed ${color}`, swatch: color, notes: `Mixed in Window Dresser: ${color}, ${toInputColor(color).toUpperCase()}.` });
     s.edit((p) => {
       const q = { ...p, catalog: [...p.catalog, o] };
       return (onPicked && s.sel && put(q, s.sel, s.scope, 'Wall paint', o.id)) || q;

@@ -1,9 +1,8 @@
-import { categoryDef, covers, fits, RAISED_BAR, WALL_AREA } from './categories';
-import { makeLookup } from './budget';
-import { canTurn, placeAt, rotFrom } from './place';
-import { faces, isFlat, middleOf, OUTSIDE, roomAt, wallLine, type Face } from './structure';
-import { mountOf, roomOf, shapeOf } from './things';
-import type { Cover, House, Lookup, Opening, OpeningKind, Option, Project, Room, Target, Thing } from './types';
+import { categoryDef, RAISED_BAR, WALL_AREA } from './categories';
+import { makeLookup } from './lookup';
+import { cellsArea, faces, floorCells, floorsOf, isFlat, OUTSIDE, roomAt, wallLine } from './structure';
+import { roomOf, shapeOf } from './things';
+import type { Cover, House, Opening, OpeningKind, Option, Project, Room, Target, Thing } from './types';
 
 /** Putting products on things. Everything here returns a new project and leaves the old one alone, so it can be previewed. */
 
@@ -66,6 +65,31 @@ export function chosenOn(p: Project, t: Target, category: string): string | null
 export const coverOf = (room: Room, t: Target): Cover | undefined =>
   t.kind === 'wall' ? room.cover[t.face] ?? room.cover.walls : t.kind === 'floor' || t.kind === 'ceiling' ? room.cover[t.kind] : undefined;
 
+/** The rooms that share a room's floor, itself included. */
+export const floorRooms = (h: Pick<House, 'rooms'>, id: string): string[] => floorsOf(h.rooms).find((f) => f.rooms.some((r) => r.id === id))?.rooms.map((r) => r.id) ?? [id];
+
+/** True when two targets are the same thing. A floor is the same wherever you point at it. */
+export const sameTarget = (h: Pick<House, 'rooms'>, a: Target | null | undefined, b: Target | null | undefined) =>
+  !!a && !!b && (JSON.stringify(a) === JSON.stringify(b) || (a.kind === 'floor' && b.kind === 'floor' && floorRooms(h, a.room).includes(b.room)));
+
+/** Gives each floor one finish where its rooms have different ones: the one that covers the most of it. */
+export function oneFloor<T extends House>(p: T): T {
+  const key = (r: Room) => { const c = r.cover.floor; return c ? JSON.stringify([c.optionId, c.layout, !!c.turned, c.altOptionId]) : ''; }, changed = new Map<string, Room>();
+  for (const { rooms } of floorsOf(p.rooms)) {
+    if (new Set(rooms.map(key)).size < 2) continue;
+    const area = new Map<string, number>();
+    for (const r of rooms) area.set(key(r), (area.get(key(r)) ?? 0) + cellsArea(floorCells(p, r)));
+    const most = [...area].reduce((a, b) => (b[1] > a[1] ? b : a))[0], floor = rooms.find((r) => key(r) === most)!.cover.floor;
+    for (const r of rooms) {
+      if (key(r) === most) continue;
+      const cover = { ...r.cover };
+      if (floor) cover.floor = { ...floor }; else delete cover.floor;
+      changed.set(r.id, { ...r, cover });
+    }
+  }
+  return changed.size ? { ...p, rooms: p.rooms.map((r) => changed.get(r.id) ?? r) } : p;
+}
+
 /** Everything a change would touch. */
 export function affected(p: Project, t: Target, scope: Scope, category?: string): Target[] {
   const kind = category ? categoryDef(category).kind : undefined;
@@ -73,13 +97,15 @@ export function affected(p: Project, t: Target, scope: Scope, category?: string)
     const ids = scope === 'house' ? p.rooms.filter(indoors).map((r) => r.id) : [t.room];
     return faces(p).filter((f) => ids.includes(f.room)).map((f) => ({ kind: 'wall', room: f.room, face: f.id }));
   }
+  // A floor changes all together, whatever the scope.
+  if (t.kind === 'floor') return floorRooms(p, t.room).map((room) => ({ kind: 'floor', room }));
   if (scope === 'one') return [t];
   switch (t.kind) {
     case 'wall': {
       const ids = scope === 'room' || t.room === OUTSIDE ? [t.room] : p.rooms.filter(indoors).map((r) => r.id);
       return faces(p).filter((f) => ids.includes(f.room)).map((f) => ({ kind: 'wall', room: f.room, face: f.id }));
     }
-    case 'floor': case 'ceiling': return scope === 'room' ? [t] : p.rooms.filter(indoors).map((r) => ({ kind: t.kind, room: r.id }));
+    case 'ceiling': return scope === 'room' ? [t] : p.rooms.filter(indoors).map((r) => ({ kind: t.kind, room: r.id }));
     case 'opening': {
       const o = p.openings.find((x) => x.id === t.id);
       if (!o) return [];
@@ -118,7 +144,6 @@ export function put(p: Project, t: Target, scope: Scope, category: string, optio
       const next = { ...x };
       if (onTop(kind, x)) { if (optionId) next.topId = optionId; else delete next.topId; return next; }
       next.optionId = optionId;
-      delete next.qty;
       return next;
     }) };
   }
@@ -153,106 +178,13 @@ export function cover(p: Project, t: Target, scope: Scope, change: (was: Cover |
   }) };
 }
 
-/** A place something fits in a room: against a wall if it likes one, or in the middle. */
-export function findSpot(h: House, t: Thing, roomId: string, lookup: Lookup): Thing | null {
-  const room = h.rooms.find((r) => r.id === roomId);
-  if (!room?.shape.length) return null;
-  const [mx, my] = middleOf(h, room), mount = mountOf(t);
-  const inIt = (x: Thing) => roomOf(h, x, lookup) === roomId;
-  const tries: (() => { thing: Thing; problem?: string })[] = [];
-  if (mount === 'ceiling') tries.push(() => placeAt(h, t, { x: mx, y: my, z: 90 }, lookup));
-  else if (mount === 'top') for (const host of h.things) if (inIt(host) && host.id !== t.id) tries.push(() => placeAt(h, t, { x: host.x, y: host.y, z: 36, thing: host.id }, lookup));
-  if (mount === 'floor' && ['rug', 'coffeeTable', 'diningTable', 'box'].includes(shapeOf(t))) tries.push(() => placeAt(h, t, { x: mx, y: my, z: 0 }, lookup));
-  if (mount === 'wall' || mount === 'floor') {
-    const runs = faces(h).filter((f) => f.room === roomId).sort((a, b) => b.area - a.area);
-    for (const f of runs) for (const c of along(f)) tries.push(() => {
-      const at = isFlat(f.wall) ? { x: c, y: f.at } : { x: f.at, y: c };
-      return placeAt(h, { ...t, rot: rotFrom(f) }, { ...at, z: t.elev + t.size.h / 2, face: f }, lookup);
-    });
-  }
-  for (const go of tries) { const s = go(); if (!s.problem && inIt(s.thing)) return s.thing; }
-  if (mount === 'floor' && canTurn(t)) { const s = placeAt(h, t, { x: mx, y: my, z: 0 }, lookup); if (!s.problem) return s.thing; }
-  return null;
-}
-
-/** Middle first, then out toward both ends. */
-function along(f: Face): number[] {
-  const lo = Math.min(...f.strips.map((s) => s.c0)), hi = Math.max(...f.strips.map((s) => s.c1)), mid = (lo + hi) / 2, out = [mid];
-  for (let d = 12; mid + d < hi; d += 12) out.push(mid - d, mid + d);
-  return out;
-}
-
-/** Use a product in a room without pointing at anything. Says what changed, or null when there is nowhere for it. */
-export function putInRoom(p: Project, option: Option, roomId: string, id: string): { project: Project; on: string } | null {
-  const lookup = makeLookup(p.catalog), def = categoryDef(option.category), room = p.rooms.find((r) => r.id === roomId);
-  if (!room) return null;
-  const inRoom = (t: Thing) => roomOf(p, t, lookup) === roomId;
-  const set = (change: (r: Room) => Room, on: string) => ({ project: { ...p, rooms: p.rooms.map((r) => (r.id === roomId ? change(r) : r)) }, on });
-  switch (def.kind) {
-    case 'surface': {
-      if (!room.shape.length) return null;
-      if (option.category === 'Floor' || option.category === 'Ceiling') {
-        const kind = option.category === 'Floor' ? 'floor' : 'ceiling';
-        if (kind === 'ceiling' && room.sky) return null;
-        return { project: cover(p, { kind, room: roomId }, 'one', (was) => relaid(was, option, option.id)), on: kind };
-      }
-      const areas = p.things.filter((t) => t.category === WALL_AREA && inRoom(t));
-      if (option.category !== 'Wall paint' && areas.length) return { project: { ...p, things: p.things.map((t) => (areas.includes(t) ? { ...t, optionId: option.id } : t)) }, on: 'wall area' };
-      const face = faces(p).find((f) => f.room === roomId);
-      return face && covers('wall', option.category) ? { project: cover(p, { kind: 'wall', room: roomId, face: face.id }, 'room', (was) => relaid(was, option, option.id)), on: 'all walls' } : null;
-    }
-    case 'trim': return set((r) => ({ ...r, trimId: option.id }), 'baseboards');
-    case 'item': return set((r) => ({ ...r, extras: [...r.extras.filter((e) => lookup(e.optionId)?.category !== option.category), { optionId: option.id }] }), 'also needed');
-    case 'top': {
-      const on = p.things.filter((t) => hasTop(t) && inRoom(t));
-      return on.length ? { project: { ...p, things: p.things.map((t) => (on.includes(t) ? { ...t, topId: option.id } : t)) }, on: 'counters' } : null;
-    }
-    case 'opening': {
-      const on = p.openings.filter((o) => openingCategory(o) === option.category && openingRooms(p, o).includes(roomId));
-      return on.length ? { project: { ...p, openings: p.openings.map((o) => (on.includes(o) ? { ...o, optionId: option.id } : o)) }, on: option.category.toLowerCase() } : null;
-    }
-    case 'object': {
-      const same = p.things.filter((t) => fits(t.category, option.category) && t.category !== WALL_AREA && inRoom(t));
-      if (same.length && def.group !== 'Furniture') return { project: { ...p, things: p.things.map((t) => (same.includes(t) ? { ...t, optionId: option.id } : t)) }, on: option.category.toLowerCase() };
-      if (option.isNone) return null;
-      const spot = findSpot(p, newThing(option.category, option.id, id), roomId, lookup);
-      return spot ? { project: { ...p, things: [...p.things, spot] }, on: 'added' } : null;
-    }
-  }
-}
-
-/** Take a product back out of a room. */
-export function takeOut(p: Project, option: Option, roomId: string): Project {
-  const lookup = makeLookup(p.catalog), id = option.id;
-  return {
-    ...p,
-    rooms: p.rooms.map((r) => {
-      if (r.id !== roomId) return r;
-      const n: Room = { ...r, cover: Object.fromEntries(Object.entries(r.cover).filter(([, c]) => c.optionId !== id)), extras: r.extras.filter((e) => e.optionId !== id) };
-      if (n.trimId === id) delete n.trimId;
-      return n;
-    }),
-    things: p.things.map((t) => {
-      if ((t.optionId !== id && t.topId !== id) || roomOf(p, t, lookup) !== roomId) return t;
-      const n = { ...t, optionId: t.optionId === id ? null : t.optionId };
-      if (n.topId === id) delete n.topId;
-      return n;
-    }),
-    openings: p.openings.map((o) => (o.optionId === id && openingRooms(p, o).includes(roomId) ? { ...o, optionId: null } : o)),
-  };
-}
-
-/** The rooms each product is in. */
-export function usedIn(p: Project): Map<string, Set<string>> {
-  const lookup = makeLookup(p.catalog), out = new Map<string, Set<string>>();
-  const add = (id: string | null | undefined, room: string) => { if (id) out.set(id, (out.get(id) ?? new Set()).add(room)); };
-  for (const r of p.rooms) {
-    for (const c of Object.values(r.cover)) { add(c.optionId, r.id); add(c.altOptionId, r.id); }
-    add(r.trimId, r.id);
-    for (const e of r.extras) add(e.optionId, r.id);
-  }
-  for (const t of p.things) { const r = roomOf(p, t, lookup); add(t.optionId, r); add(t.topId, r); }
-  for (const o of p.openings) if (o.optionId) for (const r of openingRooms(p, o)) if (r !== OUTSIDE) add(o.optionId, r);
+/** Every product the house uses. */
+export function usedIn(p: Project): Set<string> {
+  const out = new Set<string>();
+  const add = (id: string | null | undefined) => { if (id) out.add(id); };
+  for (const r of p.rooms) { for (const c of Object.values(r.cover)) { add(c.optionId); add(c.altOptionId); } add(r.trimId); }
+  for (const t of p.things) { add(t.optionId); add(t.topId); }
+  for (const o of p.openings) { add(o.optionId); add(o.paintId); }
   return out;
 }
 
@@ -260,12 +192,10 @@ export function usedIn(p: Project): Map<string, Set<string>> {
 export function forget(p: Project, id: string): Project {
   const cleanCover = (c: Room['cover']) => Object.fromEntries(Object.entries(c).filter(([, v]) => v.optionId !== id).map(([k, v]) => { if (v.altOptionId !== id) return [k, v]; const n = { ...v }; delete n.altOptionId; return [k, n]; }));
   const cleanThing = (t: Thing): Thing => { if (t.optionId !== id && t.topId !== id) return t; const n = { ...t, optionId: t.optionId === id ? null : t.optionId }; if (n.topId === id) delete n.topId; return n; };
-  const clean = <T extends Pick<Room, 'cover' | 'extras' | 'trimId'>>(r: T): T => { const n = { ...r, cover: cleanCover(r.cover), extras: r.extras.filter((e) => e.optionId !== id) }; if (n.trimId === id) delete n.trimId; return n; };
-  const qtyOverrides = { ...p.qtyOverrides };
-  delete qtyOverrides[id];
+  const clean = (r: Room): Room => { const n = { ...r, cover: cleanCover(r.cover) }; if (n.trimId === id) delete n.trimId; return n; };
   return {
-    ...p, qtyOverrides, catalog: p.catalog.filter((o) => o.id !== id), rooms: p.rooms.map(clean), things: p.things.map(cleanThing),
-    openings: p.openings.map((o) => (o.optionId === id ? { ...o, optionId: null } : o)), combos: p.combos.map((c) => ({ ...clean(c), things: c.things.map(cleanThing) })),
+    ...p, catalog: p.catalog.filter((o) => o.id !== id), rooms: p.rooms.map(clean), things: p.things.map(cleanThing),
+    openings: p.openings.map((o) => (o.optionId !== id && o.paintId !== id ? o : { ...o, optionId: o.optionId === id ? null : o.optionId, paintId: o.paintId === id ? null : o.paintId })),
   };
 }
 

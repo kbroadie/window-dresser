@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { defaultProject, withRemodel } from '../data/defaultProject';
+import { defaultProject } from '../data/defaultProject';
 import { partOf } from '../modes/build/hands';
-import { makeLookup } from './budget';
+import { makeLookup } from './lookup';
 import { WALL_AREA } from './categories';
 import { sizesOf } from './place';
 import { fill, gripsOf, isReal, STOCK, stretch, toStock } from './stock';
@@ -79,17 +79,17 @@ describe('real sizes', () => {
   });
 
   it('measures a cabinet, and how high a wall cabinet is off the floor', () => {
-    const p = withRemodel(defaultProject()), lookup = makeLookup(p.catalog);
+    const p = defaultProject(), lookup = makeLookup(p.catalog);
     expect(sizesOf(p, base, lookup).map((m) => m.length)).toEqual([30, 24, 36]);
     expect(sizesOf(p, upper, lookup).map((m) => m.length)).toEqual([30, 12, 30, 54]);
   });
 
   it('tells a counter from the cabinet under it, for a right click', () => {
-    // The remodel has no kitchen cabinets, so one the house had comes back for this.
-    const p = withRemodel(defaultProject()), lookup = makeLookup(p.catalog), at = { kind: 'thing' as const, id: 'base-1' };
-    const bar = p.things.find((t) => t.id === 'counter-over-wall')!;
-    p.things.push(defaultProject().things.find((t) => t.id === 'base-1')!, { ...bar, id: 'tile', category: WALL_AREA, elev: 36 });
-    expect([partOf(p, at, 35.5, lookup), partOf(p, at, 20, lookup), partOf(p, { kind: 'floor', room: 'kitchen' }, 0, lookup), partOf(p, { kind: 'thing', id: 'counter-over-wall' }, 30, lookup), partOf(p, { kind: 'thing', id: 'tile' }, 40, lookup)])
+    // The stripped house has no cabinets, so one of the old ones comes back for this.
+    const p = defaultProject(), lookup = makeLookup(p.catalog), at = { kind: 'thing' as const, id: 'base-1' };
+    const bar = defaultProject('now').things.find((t) => t.id === 'bar-top')!;
+    p.things.push(bar, defaultProject('now').things.find((t) => t.id === 'base-1')!, { ...bar, id: 'tile', category: WALL_AREA, elev: 36 });
+    expect([partOf(p, at, 35.5, lookup), partOf(p, at, 20, lookup), partOf(p, { kind: 'floor', room: 'kitchen' }, 0, lookup), partOf(p, { kind: 'thing', id: 'bar-top' }, 30, lookup), partOf(p, { kind: 'thing', id: 'tile' }, 40, lookup)])
       .toEqual(['top', 'wall', 'floor', 'top', 'wall']);
   });
 });

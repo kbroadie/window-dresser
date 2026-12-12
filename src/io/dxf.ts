@@ -1,7 +1,8 @@
+import { ShapeUtils, Vector2 } from 'three';
 import { ROOFS } from '../data/house';
 import { RAISED_BAR } from '../model/categories';
 import { ceilingSpots, eighths, isBuiltIn, roomBox } from '../model/roomDrawing';
-import { cellsArea, ceilingCells, faces, floorCells, floorPieces, isFlat, middleOf, openingTop, OUTSIDE, roofAt, wallBox, wallEnds, wallLine, type Box, type Face, type Strip } from '../model/structure';
+import { cellsArea, ceilingCells, faces, floorCells, floorPieces, floorsOf, isFlat, joined, middleOf, openingTop, outlineOf, OUTSIDE, roofAt, slabSides, wallBox, wallEnds, wallLine, type Box, type Face, type Slab } from '../model/structure';
 import { alongOf, corners, elevOf, frontOf, shapeOf, skylights, thingSize, tierGap } from '../model/things';
 import type { House, Lookup, Opening, Pt, Shape, Thing, Wall } from '../model/types';
 
@@ -57,6 +58,25 @@ class Dxf {
     // A triangle gives its last corner twice.
     this.put('3DFACE', layer, ...Dxf.points(flat.length === 3 ? [...flat, flat[2]] : flat));
   }
+  /** The ground some boxes cover, as one flat thing to pick. Its corners are listed once and only its outside edges are drawn. */
+  plane(layer: Layer, boxes: Box[], z: number) {
+    const corners: P3[] = [], faces: number[][] = [], doubled = (ps: Pt[]) => ps.reduce((s, [x, y], i) => { const [u, v] = ps[(i + 1) % ps.length]; return s + x * v - u * y; }, 0);
+    // A loop the other way around is a gap, which is left filled in.
+    for (const loop of outlineOf(boxes).filter((l) => doubled(l) < 0)) {
+      const at = corners.length, real = (a: number, b: number) => [1, loop.length - 1].includes(Math.abs(a - b));
+      for (const t of ShapeUtils.triangulateShape(loop.map(([x, y]) => new Vector2(x, y)), [])) {
+        // Plan y runs down, so what runs clockwise by its numbers there faces up in the file.
+        const ring = doubled(t.map((i) => loop[i])) < 0 ? t : [...t].reverse();
+        faces.push(ring.map((i, k) => (real(i, ring[(k + 1) % 3]) ? 1 : -1) * (at + i + 1)));
+      }
+      corners.push(...loop.map(([x, y]): P3 => [x, y, z]));
+    }
+    if (!faces.length) return;
+    this.put('POLYLINE', layer, '66', '1', '10', 0, '20', 0, '30', 0, '70', '64', '71', corners.length, '72', faces.length);
+    for (const c of corners) this.put('VERTEX', layer, ...Dxf.points([this.at(c)]), '70', '192');
+    for (const f of faces) this.put('VERTEX', layer, '10', 0, '20', 0, '30', 0, '70', '128', ...f.flatMap((n, i) => [`${71 + i}`, n]));
+    this.put('SEQEND', layer);
+  }
   /** A solid standing on a four-sided footprint, with a bottom and top that can slope. Corners go clockwise on the plan. */
   block(layer: Layer, foot: Pt[], bottom: number[], top: number[]) {
     const area = foot.reduce((s, [x, y], i) => { const [u, v] = foot[(i + 1) % 4]; return s + x * v - u * y; }, 0);
@@ -94,16 +114,6 @@ class Dxf {
 
 const boundsOf = (h: House): Box => { const b = h.walls.map((w) => wallBox(w, h.walls)); return { x0: Math.min(...b.map((q) => q.x0)), x1: Math.max(...b.map((q) => q.x1)), y0: Math.min(...b.map((q) => q.y0)), y1: Math.max(...b.map((q) => q.y1)) }; };
 
-/** Joins pieces of wall that carry straight on from one another, so there are no more lines than the wall has edges. */
-export function joined(strips: Strip[]): Pick<Strip, 'c0' | 'c1' | 'b0' | 'b1' | 't0' | 't1'>[] {
-  const out: Strip[] = [], near = (a: number, b: number) => Math.abs(a - b) < 0.02, slope = (a: number, b: number, q: Strip) => (b - a) / (q.c1 - q.c0);
-  for (const q of [...strips].sort((a, b) => a.b0 - b.b0 || a.c0 - b.c0)) {
-    const on = out.find((r) => near(r.c1, q.c0) && near(r.b1, q.b0) && near(r.t1, q.t0) && Math.abs(slope(r.b0, r.b1, r) - slope(q.b0, q.b1, q)) < 0.002 && Math.abs(slope(r.t0, r.t1, r) - slope(q.t0, q.t1, q)) < 0.002);
-    if (on) { on.c1 = q.c1; on.b1 = q.b1; on.t1 = q.t1; } else out.push({ ...q });
-  }
-  return out;
-}
-
 /* ---------- The house in 3D ---------- */
 
 /** Walls with their doors and windows cut out, floors, ceilings, the roof, and what is built in, as surfaces at their real size. Furniture is left out. */
@@ -125,34 +135,30 @@ export function houseDxf(h: House, lookup: Lookup): string {
   }
   for (const o of h.openings) { const w = h.walls.find((q) => q.id === o.wall); if (w) opening3d(d, h, o, w); }
 
+  // Each floor is one plane, under the walls between its rooms and out through each outside door. The patio stops at the walls around it.
+  for (const f of floorsOf(h.rooms)) d.plane('FLOORS', f.rooms.flatMap((r) => [...(r.sky ? [] : floorCells({ ...h, walls: [] }, r)), ...floorPieces(h, r)]), 0);
   for (const r of h.rooms) {
-    for (const c of floorPieces(h, r)) d.face('FLOORS', [c.x0, c.y1, 0], [c.x1, c.y1, 0], [c.x1, c.y0, 0], [c.x0, c.y0, 0]);
     for (const c of ceilingCells(h, r, holes)) d.face('CEILINGS', [c.x0, c.y0, c.z0], [c.x1, c.y0, c.z1], [c.x1, c.y1, c.z1], [c.x0, c.y1, c.z0]);
   }
 
   // The roof, a little above the ceiling so the two surfaces stay apart.
   const under = (x: number) => roofAt(h.roof, x) + 0.4;
-  for (const q of [ROOFS.house, ROOFS.porch]) roofSlab(d, h, q, under, ROOFS.house.thick - 1, holes);
-  for (const q of ROOFS.garage) roofSlab(d, h, q, () => ROOFS.garageTop + 0.4, ROOFS.garageThick - 0.1, []);
+  const high = [ROOFS.house, ROOFS.porch].map((q): Slab => ({ ...q, low: under, thick: ROOFS.house.thick - 1 })), flat = ROOFS.garage.map((q): Slab => ({ ...q, low: () => ROOFS.garageTop + 0.4, thick: ROOFS.garageThick - 0.1 }));
+  for (const q of high) roofSlab(d, h, q, [...high, ...flat], holes);
+  for (const q of flat) roofSlab(d, h, q, [...high, ...flat], []);
 
   for (const t of blocks(h, lookup)) thing3d(d, h, t, lookup);
   return d.toString();
 }
 
-function roofSlab(d: Dxf, h: House, b: Box, low: (x: number) => number, thick: number, all: Box[]) {
-  const holes = all.filter((l) => l.x1 > b.x0 && l.x0 < b.x1 && l.y1 > b.y0 && l.y0 < b.y1), between = (n: number[], lo: number, hi: number) => [...new Set([lo, ...n.filter((v) => v > lo && v < hi), hi])].sort((p, q) => p - q);
-  const xs = between([h.roof.x, ...holes.flatMap((l) => [l.x0, l.x1])], b.x0, b.x1), ys = between(holes.flatMap((l) => [l.y0, l.y1]), b.y0, b.y1), top = (x: number) => low(x) + thick;
-  for (let i = 0; i + 1 < xs.length; i++) for (let j = 0; j + 1 < ys.length; j++) {
-    const [x0, x1, y0, y1] = [xs[i], xs[i + 1], ys[j], ys[j + 1]];
-    if (holes.some((l) => (x0 + x1) / 2 > l.x0 && (x0 + x1) / 2 < l.x1 && (y0 + y1) / 2 > l.y0 && (y0 + y1) / 2 < l.y1)) continue;
-    d.face('ROOF', [x0, y1, top(x0)], [x1, y1, top(x1)], [x1, y0, top(x1)], [x0, y0, top(x0)]);
-    d.face('ROOF', [x0, y0, low(x0)], [x1, y0, low(x1)], [x1, y1, low(x1)], [x0, y1, low(x0)]);
-  }
-  // Its edges, and the sides of each hole.
-  for (const [q, out] of [[b, true], ...holes.map((l) => [l, false] as const)] as [Box, boolean][]) {
-    const c = between([h.roof.x], q.x0, q.x1), put = (...p: P3[]) => d.face('ROOF', ...(out ? p : p.reverse()));
-    for (let i = 0; i + 1 < c.length; i++) { const [x0, x1] = [c[i], c[i + 1]]; put([x0, q.y1, low(x0)], [x1, q.y1, low(x1)], [x1, q.y1, top(x1)], [x0, q.y1, top(x0)]); put([x1, q.y0, low(x1)], [x0, q.y0, low(x0)], [x0, q.y0, top(x0)], [x1, q.y0, top(x1)]); }
-    put([q.x1, q.y1, low(q.x1)], [q.x1, q.y0, low(q.x1)], [q.x1, q.y0, top(q.x1)], [q.x1, q.y1, top(q.x1)]); put([q.x0, q.y0, low(q.x0)], [q.x0, q.y1, low(q.x0)], [q.x0, q.y1, top(q.x0)], [q.x0, q.y0, top(q.x0)]);
+function roofSlab(d: Dxf, h: House, slab: Slab, all: Slab[], holes: Box[]) {
+  for (const { corners } of slabSides(slab, h.roof.x, all, holes)) d.face('ROOF', ...corners);
+  // The sides of each hole.
+  const { low } = slab, top = (x: number) => low(x) + slab.thick;
+  for (const q of holes.filter((l) => l.x1 > slab.x0 && l.x0 < slab.x1 && l.y1 > slab.y0 && l.y0 < slab.y1)) {
+    const c = [q.x0, ...(q.x0 < h.roof.x && q.x1 > h.roof.x ? [h.roof.x] : []), q.x1];
+    for (let i = 0; i + 1 < c.length; i++) { const [x0, x1] = [c[i], c[i + 1]]; d.face('ROOF', [x0, q.y1, top(x0)], [x1, q.y1, top(x1)], [x1, q.y1, low(x1)], [x0, q.y1, low(x0)]); d.face('ROOF', [x1, q.y0, top(x1)], [x0, q.y0, top(x0)], [x0, q.y0, low(x0)], [x1, q.y0, low(x1)]); }
+    d.face('ROOF', [q.x1, q.y1, top(q.x1)], [q.x1, q.y0, top(q.x1)], [q.x1, q.y0, low(q.x1)], [q.x1, q.y1, low(q.x1)]); d.face('ROOF', [q.x0, q.y0, top(q.x0)], [q.x0, q.y1, top(q.x0)], [q.x0, q.y1, low(q.x0)], [q.x0, q.y0, low(q.x0)]);
   }
 }
 

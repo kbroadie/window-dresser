@@ -1,26 +1,23 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { Compass } from '../../components/Compass';
-import { ROOM_TYPES } from '../../components/icons';
-import { Icon, IconButton, useMedia } from '../../components/ui';
-import { camera, lookOf } from '../../dialogs/Looks';
+import { IconButton, useMedia } from '../../components/ui';
 import { asTurn } from '../../render/turn';
 import { sayPace } from '../../model/legs';
 import { clockAt } from '../../model/sun';
-import { EDITING } from '../../config';
-import type { RoomType } from '../../model/types';
 import { lastPose, savePose, useStore } from '../../store';
 import { World, type Step } from '../../world/World';
 import { Loading } from '../../components/Loading';
 import { Bar } from './Bar';
 import { Hands } from './hands';
+import { lamps } from './lamps';
 import { ListDrawer } from './ListDrawer';
 import { Patterns } from './Patterns';
 import { RigContext, useRig, type Rig } from './rig';
 
-/** The last trip that was asked for, so coming back from Buy doesn't repeat it. */
+/** The last trip that was asked for, so coming back from the drawings doesn't repeat it. */
 let been = 0;
 
-/** The house in 3D. Build and Show are the same place, with and without tools. */
+/** The house in 3D, to look around or, with editing on, to change. */
 export default function Stage() {
   const host = useRef<HTMLDivElement>(null);
   const [rig, setRig] = useState<Rig | null>(null);
@@ -31,7 +28,7 @@ export default function Stage() {
   const [turned, setTurned] = useState<number>(useStore.getState().turn);
   const menu = useStore((s) => s.menu), sel = useStore((s) => s.sel), tool = useStore((s) => s.tool), mode = useStore((s) => s.mode), view = useStore((s) => s.view), goto = useStore((s) => s.goto), shared = useStore((s) => s.shared), list = useStore((s) => s.list);
   const doors = useStore((s) => s.doors), bare = useStore((s) => s.bare), shade = useStore((s) => s.shade), sun = useStore((s) => s.sun), eye = useStore((s) => s.eye), field = useStore((s) => s.field), live = useStore((s) => s.live), flySpeed = useStore((s) => s.flySpeed), dialog = useStore((s) => s.dialogs.length > 0), detail = useStore((s) => s.detail), framing = useStore((s) => s.framing);
-  const build = mode === 'build' && !shared, touch = !useMedia('(hover: hover) and (pointer: fine)');
+  const build = mode === 'edit' && !shared, touch = !useMedia('(hover: hover) and (pointer: fine)');
 
   useEffect(() => {
     const s = useStore.getState(), pose = lastPose();
@@ -49,14 +46,13 @@ export default function Stage() {
     // The first picture already has the doors and the light as they should be.
     world.setDoors(s.doors); world.setBare(s.bare); world.setBody(s.eye, s.field); world.setLight(s.sun, s.shade);
     hands = new Hands(world, setProblem);
-    camera.shot = () => { const url = world.shot(); hands!.see(); return url; };
-    camera.lights = (on) => world.allLights(on);
+    lamps.all = (on) => world.allLights(on);
     if (!pose) world.goto(s.roomId);
     world.turn(s.turn);
     world.setView(s.view);
     setRig({ world, hands });
     if (import.meta.env.DEV) Object.assign(window, { rig: { world, hands }, store: useStore });
-    return () => { camera.shot = undefined; camera.lights = undefined; hands!.stop(); world.dispose(); setRig(null); };
+    return () => { lamps.all = undefined; hands!.stop(); world.dispose(); setRig(null); };
   }, []);
 
   useEffect(() => { rig?.world.setView(view); }, [rig, view]);
@@ -65,7 +61,7 @@ export default function Stage() {
   useEffect(() => { rig?.world.setBody(eye, field); }, [rig, eye, field]);
   useEffect(() => { rig?.world.controls?.setFlySpeed(flySpeed); }, [rig, flySpeed]);
   useEffect(() => { rig?.world.hold('dialog', dialog); }, [rig, dialog]);
-  // In Build the numbers are your favorites.
+  // While editing, the numbers are your favorites.
   useEffect(() => { if (rig?.world.controls) rig.world.controls.cardinalKeys = !build; }, [rig, build]);
   useEffect(() => { rig?.world.setDetail(detail); }, [rig, detail]);
   useEffect(() => { rig?.world.setFraming(framing); }, [rig, framing]);
@@ -84,13 +80,12 @@ export default function Stage() {
     <main className={`world${build ? ' building' : ''}`} data-view={view}>
       <div className="world-view" ref={host} role="img" aria-label={view === 'walk' ? 'The house in 3D, from where you are standing' : view === 'orbit' ? 'The house in 3D' : 'The house from above, with the roof off'} />
       {!open && !failed && <Loading steps={steps} />}
-      {failed && <div className="no-world"><h2>3D isn't available here</h2><p>This browser or device has 3D graphics turned off. Try another browser, or turn on hardware acceleration in its settings. Your project is safe, and Buy still works.</p></div>}
+      {failed && <div className="no-world"><h2>3D isn't available here</h2><p>This browser or device has 3D graphics turned off. Try another browser, or turn on hardware acceleration in its settings. Your project is safe, and the drawings still work.</p></div>}
       {rig && (
         <RigContext value={rig}>
           {shared && <SharedBar />}
           <MenuButton />
           {build && <RoomName />}
-          {!build && <RoomButtons />}
           {view === 'over' && <Compass turn={turned} letter={build} onTurn={(d) => rig.world.turn(d)} />}
           {view === 'walk' && <Stick />}
           <Patterns />
@@ -112,43 +107,12 @@ function RoomName() {
   return <p className={`hud room-flash${shown ? ' on' : ''}`} aria-live="polite">{room}</p>;
 }
 
-/** Show: a button for every room, which cuts straight to it. The room you are in is lit and named; the others say their name on hover. On a phone they are all icons. */
-function RoomButtons() {
-  const rooms = useStore((s) => (s.shared?.project ?? s.project).rooms), at = useStore((s) => s.roomId);
-  const icon = (t: RoomType) => ROOM_TYPES.find((x) => x.value === t)?.icon ?? 'box', bar = useRef<HTMLElement>(null);
-  // Where the bar scrolls, keep the room you are in on screen.
-  useEffect(() => { bar.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [at]);
-  return (
-    <nav className="hud room-buttons" aria-label="Rooms" ref={bar}>
-      {rooms.filter((r) => r.shape.length).map((r) => (
-        <button key={r.id} type="button" title={r.name} aria-label={r.name} aria-pressed={r.id === at} onClick={() => useStore.getState().openRoom(r.id, true)}>
-          <Icon name={icon(r.type)} size={18} /><span>{r.name}</span>
-        </button>
-      ))}
-    </nav>
-  );
-}
-
 function SharedBar() {
   const shared = useStore((s) => s.shared)!;
-  const { edit, say } = useStore.getState();
   const close = () => { useStore.setState({ shared: null }); history.replaceState(null, '', location.pathname + location.search); };
   return (
     <div className="hud shared-bar" role="region" aria-label="Shared house">
       <span><strong>{shared.name}</strong> Someone shared this with you. Yours hasn't changed.</span>
-      {EDITING && <button className="btn primary" onClick={() => {
-        const theirs = shared.project, kept: string[] = [];
-        edit((p) => {
-          for (const o of theirs.catalog) if (!p.catalog.some((x) => x.id === o.id)) p.catalog.push(o);
-          for (const r of p.rooms) {
-            if (!theirs.rooms.some((x) => x.id === r.id)) continue;
-            const a = lookOf(theirs, r.id, shared.name), b = lookOf(p, r.id, ''), key = (c: typeof a) => JSON.stringify([c.cover, c.trimId, c.extras, c.things]);
-            if (key(a) !== key(b)) { p.combos.push(a); kept.push(r.name); }
-          }
-        });
-        close();
-        say(kept.length ? `Saved to your looks for ${kept.length > 3 ? `${kept.length} rooms` : kept.join(', ')}.` : 'It is the same as yours.', kept.length > 0);
-      }}>Save to my looks</button>}
       <IconButton icon="close" label="Back to my house" size={20} onClick={close} />
     </div>
   );
@@ -184,7 +148,7 @@ const HELD = new Set(['ShiftLeft', 'ShiftRight', 'PageUp', 'PageDown']);
 const ARROWS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 
 let escAt = 0, rigNow: Rig | undefined;
-/** Esc: shut what is open, then put down what is in hand, then let go of what is picked, then put the build menu away, and only then Options. */
+/** Esc: shut what is open, then put down what is in hand, then let go of what is picked, then put the edit menu away, and only then Options. */
 function escape() {
   if (Date.now() - escAt < 300) return;
   escAt = Date.now();
@@ -194,7 +158,7 @@ function escape() {
   else if (s.list) useStore.setState({ list: false });
   else if (s.tool) rigNow?.hands.cancel();
   else if (s.sel) s.select(null);
-  else if (s.menu && s.mode === 'build') useStore.setState({ menu: false });
+  else if (s.menu && s.mode === 'edit') useStore.setState({ menu: false });
   else s.open({ kind: 'options' });
 }
 
@@ -215,7 +179,7 @@ function keyboard(rig: Rig) {
     if (s.dialogs.length || (slider ? !/^(Key|Shift)/.test(e.code) : on.closest?.('input, textarea'))) return;
     // Ctrl is for undo, the browser, and picking more than one.
     if (e.metaKey || e.ctrlKey) return;
-    const build = s.mode === 'build' && !s.shared, button = on.closest?.('button, a, summary, [role="button"]');
+    const build = s.mode === 'edit' && !s.shared, button = on.closest?.('button, a, summary, [role="button"]');
     // While you look around, Esc only gives the pointer back. The browser mostly does that itself, but leaves it to the app in full screen.
     if (e.code === 'Escape') { e.preventDefault(); if (world.controls?.isPointerLocked) document.exitPointerLock(); else escape(); return; }
     if (HELD.has(e.code)) {
@@ -228,7 +192,7 @@ function keyboard(rig: Rig) {
       e.preventDefault();
       const nudge = build && e.shiftKey && (s.sel || s.tool) && { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.code];
       if (nudge) { hands.nudge(nudge[0], nudge[1]); return; }
-      // In Build the arrows go through the menu. Elsewhere they move and turn.
+      // While editing, the arrows go through the menu. Elsewhere they move and turn.
       if (!build || s.view === 'over') { held.add(e.code); steer(); return; }
       if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') hands.cycle(e.code === 'ArrowLeft' ? -1 : 1);
       else hands.kind(e.code === 'ArrowUp' ? -1 : 1, e.altKey);
@@ -246,13 +210,13 @@ function keyboard(rig: Rig) {
     if (button && (e.code === 'Enter')) return;
     switch (e.code) {
       case 'KeyE': if (build) hands.workshop(e.shiftKey); else hands.grab(); return;
-      case 'Delete': case 'Backspace': if (!build) { hands.takeOut(); return; } break;
-      case 'KeyV': if (EDITING && !s.shared) s.setMode(build ? 'showroom' : 'build'); return;
+      case 'Delete': case 'Backspace': hands.takeOut(); return;
+      case 'KeyV': if (!s.shared) s.setMode(build ? 'view' : 'edit'); return;
       case 'KeyJ': useStore.setState({ framing: !s.framing }); return;
       case 'KeyM': s.open({ kind: 'rooms' }); return;
       case 'KeyK': hands.tapeMeasure(); return;
       case 'KeyO': s.setDoors(!s.doors); return;
-      case 'KeyI': camera.lights?.(!s.lightsOn); return;
+      case 'KeyI': lamps.all?.(!s.lightsOn); return;
       case 'KeyH': s.setShade(!s.shade); return;
     }
     if (!build) return;
@@ -264,7 +228,6 @@ function keyboard(rig: Rig) {
       case 'KeyL': hands.relay(); break;
       case 'KeyC': hands.copy(); break;
       case 'KeyQ': hands.swap(); break;
-      case 'KeyP': s.open({ kind: 'looks', roomId: s.roomId }); break;
     }
   };
   const up = (e: KeyboardEvent) => { held.delete(e.code); if (!e.shiftKey) { held.delete('ShiftLeft'); held.delete('ShiftRight'); } showSizes(); if (ARROWS.has(e.code) || HELD.has(e.code)) steer(); };
@@ -286,7 +249,7 @@ function pad({ world, hands }: Rig) {
     frame = requestAnimationFrame(tick);
     const g = navigator.getGamepads?.().find((x) => x && x.mapping === 'standard');
     if (!g) return;
-    const s = useStore.getState(), build = s.mode === 'build' && !s.shared, held = (b: number) => !!g.buttons[b]?.pressed, hit = (b: number) => held(b) && !was[b];
+    const s = useStore.getState(), build = s.mode === 'edit' && !s.shared, held = (b: number) => !!g.buttons[b]?.pressed, hit = (b: number) => held(b) && !was[b];
     if (s.dialogs.length) { if (hit(B.B) || hit(B.Start)) s.close(); was = g.buttons.map((b) => b.pressed); return; }
     if (hit(B.A)) { if (build) hands.workshop(); else hands.grab(); }
     if (hit(B.B)) escape();

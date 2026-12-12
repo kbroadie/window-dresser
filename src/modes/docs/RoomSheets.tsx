@@ -111,7 +111,7 @@ function planSheet(p: Project, lookup: Lookup, tags: Map<string, string>, room: 
   const part = new Set(opens.filter((q) => q.cut).map((q) => q.o.id)), tag = (o: string) => partly(tags.get(o), part.has(o));
   // Doors that swing out of the room need paper past its walls.
   const swings = opens.filter(({ o }) => o.kind === 'door').map(({ o }) => { const z = p.walls.find((q) => q.id === o.wall)!, out = (o.swing === '+' ? 1 : -1) * (z.t / 2 + (o.opens === 'pair' ? o.w / 2 : o.w)), to = wallLine(z) + out; return isFlat(z) ? { top: b.y0 - to, bottom: to - b.y1, left: 0, right: 0 } : { top: 0, bottom: 0, left: b.x0 - to, right: to - b.x1 }; });
-  const only = WALLS_ONLY.has(room.id), old = takenOutOf(p, lookup, room, runs);
+  const only = WALLS_ONLY.has(room.id), old = markedIn(p, lookup, room, runs);
   const mine = only ? [] : p.things.filter((t) => isBuiltIn(t) && roomOf(p, t, lookup) === room.id), over = mine.filter((t) => mountOf(t) === 'ceiling');
   /** Everything about the drawing at one scale: where each string goes, and how much room they take. */
   const at = (k: number) => {
@@ -131,7 +131,7 @@ function planSheet(p: Project, lookup: Lookup, tags: Map<string, string>, room: 
   const { v, side } = PLAN_SCALES.map(at).map((v) => ({ v, side: v.w + GAP + T <= WIDE && Math.max(v.h, beside) <= HIGH, under: v.w <= WIDE && v.h + GAP + below <= HIGH })).find((q) => q.side || q.under) ?? { v: at(1), side: true };
   return {
     id, title: `${room.name}: plan`, room: room.id, scale: v.k / 8,
-    aside: () => <PlanAside p={p} room={room} guess={mine.some(isGuess)} gone={takenOutNote(takenOutOf(p, lookup, room, runs))} />,
+    aside: () => <PlanAside p={p} room={room} guess={mine.some(isGuess)} gone={markedNote(markedIn(p, lookup, room, runs))} />,
     body: (c) => {
       const { k, used, placed } = v, s = 1 / k, left = side ? AREA.x0 + Math.max(0, (WIDE - T - GAP - v.w) / 2) : AREA.x0 + (WIDE - v.w) / 2, top = side ? AREA.y0 + (HIGH - v.h) / 2 : AREA.y0;
       const X = (x: number) => (x - b.x0) * k, Y = (y: number) => (y - b.y0) * k, take = spacer();
@@ -204,38 +204,47 @@ function planSheet(p: Project, lookup: Lookup, tags: Map<string, string>, room: 
 /** How tall an opening is, at its lower end when its top follows the roof. */
 const tallOf = ({ o, top0, top1 }: RunOpening) => Math.min(top0, top1) - o.sill;
 
-/* ---------- What was taken out ---------- */
+/* ---------- The kitchen's appliances ---------- */
 
-/** What the house had that the remodel has taken out, and its name on the notes. */
-const TAKEN_OUT: [string, string][] = [['fridge', 'Refrigerator'], ['range', 'Range'], ['sink', 'Sink'], ['dishwasher', 'Dishwasher']];
+/** What the kitchen's walls are marked with, by id, and its name on the notes. */
+const APPLIANCES: [string, string][] = [['fridge', 'Refrigerator'], ['range', 'Range'], ['sink', 'Sink'], ['dishwasher', 'Dishwasher']];
 
-/** Rooms drawn as their walls alone, with only the places the old appliances stood marked on them. */
+/** Rooms drawn as their walls alone, with only the places of the appliances marked on them, whether they are there or taken out. */
 const WALLS_ONLY = new Set(['kitchen']);
 
-/** The old things this room has had taken out, as they stood, to mark where. Their elevation is set, since what they stood on is gone too. */
-function oldOf(p: Project, lookup: Lookup, room: Room): { name: string; t: Thing }[] {
+/** The appliances of a room where they stand, or where they stood if they are taken out. Their elevation is set, since what they stand on may be gone too. */
+function appliancesOf(p: Project, lookup: Lookup, room: Room): { name: string; out: boolean; t: Thing }[] {
   const house = defaultHouse();
-  return TAKEN_OUT.flatMap(([id, name]) => {
-    const t = house.things.find((q) => q.id === id);
-    if (!t || p.things.some((q) => q.id === id) || roomOf(house, t, lookup) !== room.id) return [];
+  return APPLIANCES.flatMap(([id, name]) => {
+    const now = p.things.find((q) => q.id === id), t = now ?? house.things.find((q) => q.id === id);
+    if (!t || roomOf(now ? p : house, t, lookup) !== room.id || !WALLS_ONLY.has(room.id)) return [];
     const { on, ...rest } = t;
-    return [{ name, t: { ...rest, elev: shapeOf(t) === 'sink' ? 36 : t.elev } }];
+    return [{ name, out: !now, t: { ...rest, elev: shapeOf(t) === 'sink' ? 36 : t.elev } }];
   });
 }
 
-/** The walls each of those stood against, by letter, for whoever plans what goes there next. */
-function takenOutOf(p: Project, lookup: Lookup, room: Room, runs: Run[]): { name: string; letter: string; t: Thing }[] {
-  return oldOf(p, lookup, room).flatMap(({ name, t }) => {
+/** The walls each of those is against, by letter, for whoever plans what goes there next. */
+function markedIn(p: Project, lookup: Lookup, room: Room, runs: Run[]): Marked[] {
+  return appliancesOf(p, lookup, room).flatMap(({ name, out, t }) => {
     const near = runs.filter((q) => { const c = q.flat ? t.x : t.y; return c >= q.c0 - 1 && c <= q.c1 + 1; }).map((q) => ({ q, d: Math.abs((q.flat ? t.y : t.x) - q.at) })).sort((a, b) => a.d - b.d)[0];
-    return near ? [{ name, letter: near.q.letter, t }] : [];
+    return near ? [{ name, out, letter: near.q.letter, t }] : [];
   });
 }
-/** "Refrigerator on wall I. Range on wall E. Sink and dishwasher on wall F." */
-const takenOutNote = (gone: { name: string; letter: string }[]) => {
+interface Marked { name: string; out: boolean; letter: string; t: Thing }
+/** "refrigerator on wall I; range on wall E; sink and dishwasher on wall F" */
+const wallsOf = (list: Marked[]) => {
   const by = new Map<string, string[]>();
-  for (const g of gone) by.set(g.letter, [...(by.get(g.letter) ?? []), g.name.toLowerCase()]);
-  const list = [...by].map(([letter, names]) => `${names.join(' and ')} on wall ${letter}`).join('; ');
-  return gone.length ? `Old ${gone.map((g) => g.name.toLowerCase()).join(', ')} taken out. They stood: ${list}. Check the supply, drain, gas and outlets there.` : '';
+  for (const g of list) by.set(g.letter, [...(by.get(g.letter) ?? []), g.name.toLowerCase()]);
+  return [...by].map(([letter, names]) => `${names.join(' and ')} on wall ${letter}`).join('; ');
+};
+const markedNote = (all: Marked[]) => {
+  const out = all.filter((g) => g.out), here = wallsOf(all.filter((g) => !g.out));
+  return [here && `${here[0].toUpperCase()}${here.slice(1)}.`, out.length && `Old ${out.map((g) => g.name.toLowerCase()).join(', ')} taken out. They stood: ${wallsOf(out)}. Check the supply, drain, gas and outlets there.`].filter(Boolean).join(' ');
+};
+/** Under a wall's name: what is on it, and what was. */
+const onWall = (all: Marked[]) => {
+  const names = (out: boolean) => all.filter((g) => g.out === out).map((g) => g.name.toLowerCase()), here = names(false), old = names(true);
+  return [here.length && `The ${here.join(' and ')} ${here.length > 1 ? 'are' : 'is'} on this wall.`, old.length && `The old ${old.join(' and ')} stood on this wall and ${old.length > 1 ? 'are' : 'is'} taken out.`].filter(Boolean).join(' ');
 };
 
 /* ---------- The title block ---------- */
@@ -293,8 +302,8 @@ const PLAIN = 200, MOST = LEAST + 130;
 interface WallView { taken: boolean; ghosts: RunThing[]; run: Run; opens: RunOpening[]; things: RunThing[]; fixed: RunThing[]; len: number; high: number }
 const viewOf = (p: Project, lookup: Lookup, room: Room, run: Run, old: Thing[]): WallView => {
   const things = WALLS_ONLY.has(room.id) ? [] : runThings(p, run, room, lookup), ids = new Set(old.map((t) => t.id));
-  // The old appliances where they stood, as if they were still there.
-  const ghosts = old.length ? runThings({ ...p, things: [...p.things, ...old] }, run, room, lookup).filter((q) => ids.has(q.t.id)) : [];
+  // The appliances, taken out or not.
+  const ghosts = old.length ? runThings({ ...p, things: [...p.things.filter((t) => !ids.has(t.id)), ...old] }, run, room, lookup).filter((q) => ids.has(q.t.id)) : [];
   return { taken: ghosts.length > 0, ghosts, run, opens: runOpenings(p, run), things, fixed: things.filter((q) => isBuiltIn(q.t)), len: run.c1 - run.c0, high: Math.max(...runTops(p, run).map((t) => t.z)) };
 };
 /** Cabinets and machines side by side, on the floor or up on the wall, which get a string of widths. */
@@ -331,7 +340,7 @@ function Height({ u, y0, y1, text }: { u: number; y0: number; y1: number; text: 
   );
 }
 
-function WallDrawing({ p, lookup, tags, codes, room, v, k, w, taken }: Ctx & { room: Room; v: WallView; k: number; w: number; taken: string[] }) {
+function WallDrawing({ p, lookup, tags, codes, room, v, k, w, taken }: Ctx & { room: Room; v: WallView; k: number; w: number; taken: Marked[] }) {
   const { run, opens, things, fixed } = v, { over, under } = stringsOf(v, k, tags), cell = cellOf(v, k, tags), U = (c: number) => fromLeft(run, c) * k, Z = (z: number) => (v.high - z) * k;
   const len = v.len * k, x0 = Math.max(MARGIN, (w - len) / 2), right = facing(run) > 0, profile = runProfile(p, run), along = runTops(p, run).map((t) => ({ u: U(t.c), z: t.z })), tops = right ? along : along.reverse(), take = spacer();
   const topAt = (c: number) => { const q = profile.find((r) => c >= r.c0 - 0.1 && c <= r.c1 + 0.1); return q ? q.t0 + ((q.t1 - q.t0) * (c - q.c0)) / (q.c1 - q.c0) : v.high; };
@@ -372,7 +381,7 @@ function WallDrawing({ p, lookup, tags, codes, room, v, k, w, taken }: Ctx & { r
         {opens.map(({ o, c0, c1, bottom, top0, top1 }) => <polygon key={o.id} points={`${U(c0)},${Z(bottom)} ${U(c1)},${Z(bottom)} ${U(c1)},${Z(top1)} ${U(c0)},${Z(top0)}`} fill={o.kind === 'window' || o.kind === 'slider' ? 'hsl(200, 40%, 94%)' : 'hsl(0, 0%, 96%)'} stroke={INK} strokeWidth={0.8} />)}
         {/* Furniture is only dashed in, as it isn't part of the house. */}
         {things.map(({ t, c0, c1, z0, z1 }) => { const fix = isBuiltIn(t); return <rect key={t.id} x={Math.min(U(c0), U(c1))} y={Z(z1)} width={(c1 - c0) * k} height={(z1 - z0) * k} fill={fix ? 'hsla(200, 30%, 90%, 0.6)' : 'none'} stroke={fix ? INK : THIN} strokeWidth={0.6} strokeDasharray={fix ? undefined : '3 2'} />; })}
-        {v.ghosts.map(({ t, c0, c1, z0, z1 }) => { const a = Math.min(U(c0), U(c1)), name = TAKEN_OUT.find(([id]) => id === t.id)![1]; return <g key={t.id}><rect x={a} y={Z(z1)} width={(c1 - c0) * k} height={(z1 - z0) * k} fill="none" stroke={INK} strokeWidth={0.8} strokeDasharray="5 3" /><text x={a + ((c1 - c0) * k) / 2} y={Z((z0 + z1) / 2)} fontSize={9} fontWeight={700} textAnchor="middle" fill={INK} {...HALO}>{name.toUpperCase()}</text></g>; })}
+        {v.ghosts.map(({ t, c0, c1, z0, z1 }) => { const a = Math.min(U(c0), U(c1)), name = APPLIANCES.find(([id]) => id === t.id)![1]; return <g key={t.id}><rect x={a} y={Z(z1)} width={(c1 - c0) * k} height={(z1 - z0) * k} fill="none" stroke={INK} strokeWidth={0.8} strokeDasharray="5 3" /><text x={a + ((c1 - c0) * k) / 2} y={Z((z0 + z1) / 2)} fontSize={9} fontWeight={700} textAnchor="middle" fill={INK} {...HALO}>{name.toUpperCase()}</text></g>; })}
         {opens.map(({ o, c0, c1, bottom, top0, top1 }) => {
           // Heights up the opening: from what is under it, across it, and on up to the ceiling or the next one.
           const a = Math.min(U(c0), U(c1)), u = a + Math.min(16, (c1 - c0) * k * 0.4), c = right ? run.c0 + u / k : run.c1 - u / k, head = top0 + ((top1 - top0) * (c - c0)) / (c1 - c0 || 1);
@@ -394,7 +403,7 @@ function WallDrawing({ p, lookup, tags, codes, room, v, k, w, taken }: Ctx & { r
       <g transform={`translate(0 ${cell.top + ground + 8 + cell.dims + 14})`}>
         <WallLetter x={9} y={-4} text={run.letter} /><text x={24} y={0} fontSize={11} fontWeight={700} fill={INK}>{`${room.name.toUpperCase()}, WALL ${run.letter}`}</text>
         <text x={24} y={11} fontSize={8.5} fill={INK}>{`${code ? `${code}: ` : ''}${cover ? short(lookup(cover)?.name ?? '', 34) : 'As it is now, painted'}, ${sqFt(area)}${on.length ? `. Runs on past the ${on.join(' and ')} end` : ''}`}</text>
-        {taken.length > 0 && <text x={24} y={22} fontSize={8.5} fontWeight={700} fill={INK}>{`The old ${taken.join(' and ')} stood on this wall and ${taken.length > 1 ? 'are' : 'is'} taken out.`}</text>}
+        {taken.length > 0 && <text x={24} y={22} fontSize={8.5} fontWeight={700} fill={INK}>{onWall(taken)}</text>}
         {rows.length > 0 && <Table x={0} y={taken.length ? 32 : 20} title="" cols={ITEMS.map((c, i) => (i === 1 ? { ...c, w: c.w + Math.min(w, Math.max(MOST, leastOf(v))) - LEAST } : c))} rows={rows} />}
       </g>
     </g>
@@ -421,14 +430,14 @@ function rowsAt(views: WallView[], k: number, tags: Map<string, string>): { fits
 
 /** Every wall of a room, at 1/2 in. = 1 ft., or 3/8 in. when that takes fewer sheets, or smaller only when a wall wouldn't fit. */
 function wallSheets(p: Project, lookup: Lookup, tags: Map<string, string>, room: Room, runs: Run[], id: () => string): Sheet[] {
-  const gone = takenOutOf(p, lookup, room, runs), views = runs.map((r) => viewOf(p, lookup, room, r, gone.filter((g) => g.letter === r.letter).map((g) => g.t))), tries = WALL_SCALES.map((k) => ({ k, ...rowsAt(views, k, tags) })), fit = tries.filter((q) => q.fits), big = fit.filter((q) => q.k >= 3);
+  const gone = markedIn(p, lookup, room, runs), views = runs.map((r) => viewOf(p, lookup, room, r, gone.filter((g) => g.letter === r.letter).map((g) => g.t))), tries = WALL_SCALES.map((k) => ({ k, ...rowsAt(views, k, tags) })), fit = tries.filter((q) => q.fits), big = fit.filter((q) => q.k >= 3);
   const { k, pages } = (big.length ? big : fit.slice(0, 1)).reduce<(typeof tries)[number] | undefined>((a, b) => (a && a.pages.length <= b.pages.length ? a : b), undefined) ?? tries[tries.length - 1];
   return pages.map((page) => {
     const on = page.map((q) => q.v.run.letter), guess = page.some((q) => q.v.fixed.some((f) => isGuess(f.t)));
     return {
       id: id(), title: `${room.name}: ${on.length > 1 ? `walls ${on[0]} to ${on[on.length - 1]}` : `wall ${on[0]}`}`, room: room.id, scale: k / 8,
-      aside: () => <WallsAside room={room} runs={runs} on={new Set(on)} guess={guess} gone={takenOutNote(takenOutOf(p, lookup, room, runs))} />,
-      body: (c: Ctx) => <>{page.map((q) => <g key={q.v.run.letter} transform={`translate(${AREA.x0 + q.x} ${AREA.y0 + q.y})`}><WallDrawing {...c} room={room} v={q.v} k={k} w={q.w} taken={gone.filter((g) => g.letter === q.v.run.letter).map((g) => g.name.toLowerCase())} /></g>)}</>,
+      aside: () => <WallsAside room={room} runs={runs} on={new Set(on)} guess={guess} gone={markedNote(markedIn(p, lookup, room, runs))} />,
+      body: (c: Ctx) => <>{page.map((q) => <g key={q.v.run.letter} transform={`translate(${AREA.x0 + q.x} ${AREA.y0 + q.y})`}><WallDrawing {...c} room={room} v={q.v} k={k} w={q.w} taken={gone.filter((g) => g.letter === q.v.run.letter)} /></g>)}</>,
     };
   });
 }

@@ -1,21 +1,12 @@
-import { memo, useId, useState } from 'react';
+import { memo, useId } from 'react';
 import { categoryDef, isCovering } from '../model/categories';
 import type { Option } from '../model/types';
 import { covering } from '../render/Covering';
 import { frontView } from '../render/shapes';
 import { useStore } from '../store';
 
-/** Product photo if it loads, otherwise a scale drawing from the texture or swatch. */
-export const OptionThumb = memo(function OptionThumb({ option, drawnOnly }: { option: Option; drawnOnly?: boolean }) {
-  const [broken, setBroken] = useState<string>();
-  const photo = option.imageUrl;
-  if (photo && broken !== photo && !drawnOnly) {
-    return <img className="thumb photo" src={photo} alt="" loading="lazy" decoding="async" draggable={false} referrerPolicy="no-referrer" onError={() => setBroken(photo)} />;
-  }
-  return <Drawn option={option} />;
-});
-
-function Drawn({ option }: { option: Option }) {
+/** A scale drawing of a product, from its texture or swatch. */
+export const OptionThumb = memo(function OptionThumb({ option }: { option: Option }) {
   const uid = useId().replace(/[^\w-]/g, '_');
   const textures = useStore((s) => s.textures);
   if (option.isNone) {
@@ -45,4 +36,4 @@ function Drawn({ option }: { option: Option }) {
     );
   }
   return <svg className="thumb" viewBox="0 0 40 30" aria-hidden="true"><rect width="40" height="30" fill="var(--thumb)" /><rect x="11" y="6" width="18" height="18" rx="2" fill={option.swatch} stroke="hsla(165, 25%, 14%, 0.4)" strokeWidth="0.5" /></svg>;
-}
+});

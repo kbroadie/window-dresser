@@ -1,11 +1,13 @@
 import { categoryDef } from './categories';
-import { cellsArea, ceilingAt, floorCells, OUTSIDE, roomAt, type Solid } from './structure';
+import { ceilingAt, OUTSIDE, roomAt, type Solid } from './structure';
 import type { Box } from './structure';
-import type { House, Lookup, Mount, Option, Room, Shape, Thing } from './types';
+import type { House, Lookup, Mount, Option, Shape, Thing } from './types';
 
 /** Sizes and positions of everything that stands, hangs or sits in the house. */
 
 export const shapeOf = (t: Pick<Thing, 'category'>): Shape => categoryDef(t.category).shape ?? 'box';
+/** What gives light. */
+export const LAMPS = new Set<Shape>(['ceilingLight', 'ceilingFan', 'sconce', 'heatLamp', 'floorLamp', 'tableLamp']);
 export const mountOf = (t: Pick<Thing, 'category'>): Mount => categoryDef(t.category).mount ?? 'floor';
 
 /** How far apart the two shelves hung from the ceiling are, for a given drop to the lowest one: about a foot, as in the kitchen the remodel follows. */
@@ -93,18 +95,3 @@ export function roomOf(h: House, t: Thing, lookup: Lookup): string {
 }
 
 export const family = (h: Pick<House, 'things'>, id: string) => h.things.filter((t) => t.on === id);
-
-/** Flooring usually stops at these. */
-const ON_SUBFLOOR = new Set<Shape>(['tub', 'vanity', 'cabinetBase', 'cabinetTall']);
-
-/** Square feet of floor to cover. */
-export function floorSqFt(h: House, room: Room, lookup: Lookup): number {
-  if (room.floorSqFt !== undefined) return room.floorSqFt;
-  let area = cellsArea(floorCells(h, room));
-  for (const t of h.things) {
-    if (!ON_SUBFLOOR.has(shapeOf(t)) || roomOf(h, t, lookup) !== room.id) continue;
-    const s = thingSize(t, lookup(t.optionId));
-    area -= s.w * s.d;
-  }
-  return Math.max(0, area) / 144;
-}

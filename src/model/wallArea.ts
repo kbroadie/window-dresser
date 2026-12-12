@@ -30,8 +30,6 @@ export function piecesOf(f: Face, a: Area): Piece[] {
   return out;
 }
 
-/** Square inches a finish covers. */
-export const areaIn = (f: Face, a: Area) => piecesOf(f, a).reduce((s, p) => s + ((p.t0 - p.b0 + p.t1 - p.b1) / 2) * (p.c1 - p.c0), 0);
 
 export type Edge = 'left' | 'right' | 'up' | 'down';
 

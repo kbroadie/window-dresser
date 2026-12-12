@@ -153,6 +153,7 @@ export class RoomCameraController {
   constructor(config: RoomCameraConfig) {
     this.config = config;
     this.camera = config.camera; this.dom = config.domElement; this.targets = config.raycastTargets;
+    for (const l of config.raycastLayers ?? []) this.ray.layers.enable(l);
     this.doc = this.dom.ownerDocument; this.win = this.doc.defaultView as Window;
     this.unit = config.unitsPerMeter ?? 1;
     this.floorY = config.floorY ?? 0;

@@ -55,7 +55,6 @@ export const PIECES: Piece[] = [
 ];
 
 export const pieceById = (id: string | undefined) => (id ? PIECES.find((p) => p.id === id) : undefined);
-export const piecesFor = (shape: Shape) => PIECES.filter((p) => p.shape === shape);
 
 /** How it is drawn: as its piece, or else as a corner one or a plain one. */
 export function formOf(t: Pick<Thing, 'piece' | 'corner'>, shape: Shape): Form {
@@ -86,6 +85,3 @@ export function pieceOf(t: Pick<Thing, 'piece' | 'corner' | 'size' | 'deep'>, sh
   if (shape === 'cabinetTall') return pieceById(d < 18 ? 'tall-utility' : 'tall-pantry');
   return undefined;
 }
-
-/** The id a piece is switched off by in the library, apart from products. */
-export const pieceKey = (p: Piece) => `piece:${p.id}`;

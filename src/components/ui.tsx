@@ -25,8 +25,8 @@ export function useMedia(query: string): boolean {
 }
 export const useNarrow = () => useMedia('(max-width: 799px)');
 
-export function Dialog({ title, onClose, children, footer, size = 'side' }: {
-  title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; size?: 'side' | 'wide' | 'menu';
+export function Dialog({ title, onClose, onBack, children, footer, size = 'side' }: {
+  title: string; onClose: () => void; /** Back to what it was opened from. */ onBack?: () => void; children: ReactNode; footer?: ReactNode; size?: 'side' | 'wide' | 'menu';
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -43,6 +43,7 @@ export function Dialog({ title, onClose, children, footer, size = 'side' }: {
     >
       <div className="dialog-in">
         <header>
+          {onBack && <IconButton icon="left" label="Back" size={20} onClick={onBack} />}
           <h2 id={titleId}>{title}</h2>
           <IconButton icon="close" label="Close" size={20} onClick={onClose} />
         </header>

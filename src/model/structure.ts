@@ -150,6 +150,16 @@ function buildFaces(h: House): Face[] {
   return out;
 }
 
+/** Joins pieces of wall that carry straight on from one another, so there are no more lines than the wall has edges. */
+export function joined(strips: Strip[]): Pick<Strip, 'c0' | 'c1' | 'b0' | 'b1' | 't0' | 't1'>[] {
+  const out: Strip[] = [], near = (a: number, b: number) => Math.abs(a - b) < 0.02, slope = (a: number, b: number, q: Strip) => (b - a) / (q.c1 - q.c0);
+  for (const q of [...strips].sort((a, b) => a.b0 - b.b0 || a.c0 - b.c0)) {
+    const on = out.find((r) => near(r.c1, q.c0) && near(r.b1, q.b0) && near(r.t1, q.t0) && Math.abs(slope(r.b0, r.b1, r) - slope(q.b0, q.b1, q)) < 0.002 && Math.abs(slope(r.t0, r.t1, r) - slope(q.t0, q.t1, q)) < 0.002);
+    if (on) { on.c1 = q.c1; on.b1 = q.b1; on.t1 = q.t1; } else out.push({ ...q });
+  }
+  return out;
+}
+
 /** The end of a wall that stops short, or the part of it that sticks out past the next one. */
 export interface End {
   wall: Wall;
@@ -251,6 +261,58 @@ export function floorPieces(h: House, room: Room): Box[] {
   return out;
 }
 
+/** Rooms that aren't on the house floor, and whose floor each is on. The laundry opens onto the patio, and its floor is the patio's. The garage and the storage room walled off from it have their own. */
+const OTHER_FLOOR: Record<string, string> = { patio: 'patio', laundry: 'patio', garage: 'garage', storage: 'storage' };
+/** Which floor a room stands on. A floor is one thing, in however many rooms: it is picked as a whole and has one finish. */
+export const floorOf = (r: Room): string | undefined => (!r.shape.length ? undefined : OTHER_FLOOR[r.id] ?? (r.sky ? r.id : 'house'));
+export const onHouseFloor = (r: Room) => floorOf(r) === 'house';
+/** The house's floors, with the rooms on each. */
+export function floorsOf(rooms: Room[]): { id: string; rooms: Room[] }[] {
+  const all = new Map<string, Room[]>();
+  for (const r of rooms) { const id = floorOf(r); if (id) all.set(id, [...(all.get(id) ?? []), r]); }
+  return [...all].map(([id, on]) => ({ id, rooms: on }));
+}
+/** What a floor is called when it is picked. */
+export const floorName = (r: Room) => ({ house: 'House floor', patio: 'Patio and laundry floor' })[floorOf(r) ?? ''] ?? 'Floor';
+
+/** The edge of the ground some boxes cover together, as loops with the ground on the left as the plan is drawn. Where boxes meet there is no edge. */
+export function outlineOf(boxes: Box[]): Pt[][] {
+  const xs = uniq(boxes.flatMap((b) => [b.x0, b.x1])), ys = uniq(boxes.flatMap((b) => [b.y0, b.y1])), nx = xs.length - 1;
+  const on = new Set<number>();
+  for (let j = 0; j + 1 < ys.length; j++) for (let i = 0; i < nx; i++) {
+    const x = (xs[i] + xs[i + 1]) / 2, y = (ys[j] + ys[j + 1]) / 2;
+    if (boxes.some((b) => x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1)) on.add(j * nx + i);
+  }
+  const has = (i: number, j: number) => i >= 0 && i < nx && j >= 0 && on.has(j * nx + i);
+  // One step per side of a cell with nothing past it, kept by where it starts.
+  type Step = { from: [number, number]; to: [number, number]; dir: number };
+  const steps = new Map<string, Step[]>(), add = (dir: number, from: [number, number], to: [number, number]) => { const k = from.join(); steps.set(k, [...(steps.get(k) ?? []), { from, to, dir }]); };
+  for (const c of on) {
+    const i = c % nx, j = Math.floor(c / nx);
+    if (!has(i, j - 1)) add(0, [i + 1, j], [i, j]);
+    if (!has(i - 1, j)) add(1, [i, j], [i, j + 1]);
+    if (!has(i, j + 1)) add(2, [i, j + 1], [i + 1, j + 1]);
+    if (!has(i + 1, j)) add(3, [i + 1, j + 1], [i + 1, j]);
+  }
+  const loops: Pt[][] = [];
+  while (steps.size) {
+    const loop: Step[] = [];
+    let at = steps.keys().next().value as string;
+    for (;;) {
+      const here = steps.get(at);
+      if (!here) break;
+      // Two cells that only touch at a corner stay apart: turn toward the ground just walked around.
+      const was = loop.at(-1)?.dir, k = was === undefined ? 0 : Math.max(0, here.findIndex((s) => s.dir === (was + 1) % 4)), [s] = here.splice(k, 1);
+      if (!here.length) steps.delete(at);
+      loop.push(s);
+      at = s.to.join();
+      if (at === loop[0].from.join()) break;
+    }
+    loops.push(loop.filter((s, i) => s.dir !== loop.at(i - 1)!.dir).map((s): Pt => [xs[s.from[0]], ys[s.from[1]]]));
+  }
+  return loops;
+}
+
 export const cellsArea =(cells: Box[]) => cells.reduce((s, c) => s + (c.x1 - c.x0) * (c.y1 - c.y0), 0);
 
 /** The biggest clear rectangle in a room, as a good place to stand or to put a label. */
@@ -277,6 +339,53 @@ export function middleOf(h: House, room: Room): Pt {
 /** A rectangle of ceiling, with its height at each end along x. */
 export interface CeilingCell extends Box { z0: number; z1: number; /** Under a lowered ceiling rather than the roof. */ low: boolean }
 
+/** Joins cells that lie beside each other in one plane, so a ceiling or roof is made of as few pieces as it can be. */
+function fewest<T extends Box & { z0: number; z1: number }>(cells: T[], like: (a: T, b: T) => boolean = () => true): T[] {
+  const near = (a: number, b: number) => Math.abs(a - b) < 0.001, slope = (c: T) => (c.z1 - c.z0) / (c.x1 - c.x0), out: T[] = [];
+  const down: T[] = [];
+  for (const c of [...cells].sort((a, b) => a.x0 - b.x0 || a.y0 - b.y0)) {
+    const on = down.find((q) => near(q.x0, c.x0) && near(q.x1, c.x1) && near(q.y1, c.y0) && near(q.z0, c.z0) && near(q.z1, c.z1) && like(q, c));
+    if (on) on.y1 = c.y1; else down.push({ ...c });
+  }
+  for (const c of down) {
+    const on = out.find((q) => near(q.y0, c.y0) && near(q.y1, c.y1) && near(q.x1, c.x0) && near(q.z1, c.z0) && Math.abs(slope(q) - slope(c)) < 0.0005 && like(q, c));
+    if (on) { on.x1 = c.x1; on.z1 = c.z1; } else out.push(c);
+  }
+  return out;
+}
+
+/** Part of a roof: a slab whose underside can follow the slope. */
+export interface Slab extends Box { low: (x: number) => number; thick: number }
+/** One flat side of a slab, with its corners as x and y on the plan and height, anticlockwise from outside. An edge also has where it runs from and to. */
+export interface SlabSide { corners: [number, number, number][]; run?: [number, number] }
+
+/** The sides of a slab that can be seen: none over a skylight, and none buried in another slab. */
+export function slabSides(s: Slab, ridge: number, all: Slab[] = [], lights: Box[] = []): SlabSide[] {
+  const { x0, x1, y0, y1, low } = s, top = (x: number) => low(x) + s.thick, out: SlabSide[] = [], cuts = [x0, ...(x0 < ridge && x1 > ridge ? [ridge] : []), x1];
+  const holes = lights.filter((l) => l.x1 > x0 && l.x0 < x1 && l.y1 > y0 && l.y0 < y1), between = (n: number[], from: number, to: number) => uniq([from, ...n.filter((v) => v > from && v < to), to]);
+  const xs = between([...cuts, ...holes.flatMap((l) => [l.x0, l.x1])], x0, x1), ys = between(holes.flatMap((l) => [l.y0, l.y1]), y0, y1), cells: (Box & { z0: number; z1: number })[] = [];
+  for (let i = 0; i + 1 < xs.length; i++) for (let j = 0; j + 1 < ys.length; j++) {
+    const [a, b, c, d] = [xs[i], xs[i + 1], ys[j], ys[j + 1]], mx = (a + b) / 2, my = (c + d) / 2;
+    if (!holes.some((l) => mx > l.x0 && mx < l.x1 && my > l.y0 && my < l.y1)) cells.push({ x0: a, x1: b, y0: c, y1: d, z0: low(a), z1: low(b) });
+  }
+  for (const c of fewest(cells)) {
+    out.push({ corners: [[c.x0, c.y0, c.z0 + s.thick], [c.x0, c.y1, c.z0 + s.thick], [c.x1, c.y1, c.z1 + s.thick], [c.x1, c.y0, c.z1 + s.thick]] });
+    out.push({ corners: [[c.x0, c.y0, c.z0], [c.x1, c.y0, c.z1], [c.x1, c.y1, c.z1], [c.x0, c.y1, c.z0]] });
+  }
+  for (let i = 0; i + 1 < cuts.length; i++) {
+    const [a, b] = [cuts[i], cuts[i + 1]];
+    out.push({ corners: [[a, y1, low(a)], [b, y1, low(b)], [b, y1, top(b)], [a, y1, top(a)]], run: [a, b] }, { corners: [[b, y0, low(b)], [a, y0, low(a)], [a, y0, top(a)], [b, y0, top(b)]], run: [b, a] });
+  }
+  out.push({ corners: [[x0, y0, low(x0)], [x0, y1, low(x0)], [x0, y1, top(x0)], [x0, y0, top(x0)]], run: [y0, y1] }, { corners: [[x1, y1, low(x1)], [x1, y0, low(x1)], [x1, y0, top(x1)], [x1, y1, top(x1)]], run: [y1, y0] });
+  // A side is buried when just past all of it is another slab.
+  return out.filter(({ corners: q }) => {
+    const u = [0, 1, 2].map((i) => q[1][i] - q[0][i]), v = [0, 1, 2].map((i) => q[3][i] - q[0][i]), n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], long = Math.hypot(...n) || 1;
+    // The plan's y runs the other way from x and height, so out is against this.
+    const mid = [0, 1, 2].map((i) => q.reduce((t, p) => t + p[i] / 4, 0)), spots = [mid, ...q].map((p) => p.map((c, i) => c + (mid[i] - c) * 0.001 - (n[i] / long) * 0.02));
+    return !all.some((o) => o !== s && spots.every(([x, y, z]) => x > o.x0 && x < o.x1 && y > o.y0 && y < o.y1 && z > o.low(x) && z < o.low(x) + o.thick && !holes.some((l) => x > l.x0 && x < l.x1 && y > l.y0 && y < l.y1)));
+  });
+}
+
 /** The ceiling, which stops at the faces of the walls that reach it, like the floor, and at any holes through it. */
 export function ceilingCells(h: House, r: Room, holes: Box[] = []): CeilingCell[] {
   if (r.sky || !r.shape.length) return [];
@@ -291,7 +400,7 @@ export function ceilingCells(h: House, r: Room, holes: Box[] = []): CeilingCell[
     const low = h.low.some((l) => mx > l.x0 && mx < l.x1 && my > l.y0 && my < l.y1), c = ceilingAt(h, mx, my)!;
     out.push({ x0, x1, y0, y1, z0: low ? c : roofAt(h.roof, x0), z1: low ? c : roofAt(h.roof, x1), low });
   }
-  return out;
+  return fewest(out, (a, b) => a.low === b.low);
 }
 
 export interface Solid extends Box { id: string; kind: 'wall' | 'thing' | 'opening'; z0: number; z1: number }

@@ -3,10 +3,10 @@ import { categoryIcon, GROUP_ICONS, OPENING_ICONS } from '../../components/icons
 import { OptionThumb } from '../../components/OptionThumb';
 import { Icon, IconButton, Segmented, useMedia, useNarrow, type Choice, type IconName } from '../../components/ui';
 import { affected, categoriesFor, chosenOn, cover, coverOf, type Scope } from '../../model/apply';
-import { makeLookup } from '../../model/budget';
+import { makeLookup } from '../../model/lookup';
 import { categoryDef, RAISED_BAR, WALL_AREA, type CategoryGroup } from '../../model/categories';
 import { canFlip, canTurn, nameOf, OPENING_NAMES } from '../../model/place';
-import { cellsArea, facesOf, floorCells, formatIn, shapeArea, shapeBox } from '../../model/structure';
+import { cellsArea, facesOf, floorCells, floorName, floorsOf, formatIn, shapeArea, shapeBox } from '../../model/structure';
 import { thingSize } from '../../model/things';
 import type { Cover, Layout, Option, Project, Room, Target } from '../../model/types';
 import { layoutChoices } from '../../textures/pattern';
@@ -29,7 +29,7 @@ export function Bar({ problem }: { problem?: string }) {
     return () => { seen.disconnect(); root.removeProperty('--bar'); };
   }, []);
   return (
-    <section className={`build-bar${tool && !touch ? ' held' : ''}`} aria-label="Build" ref={box}>
+    <section className={`build-bar${tool && !touch ? ' held' : ''}`} aria-label="Edit" ref={box}>
       {tool ? (touch ? <HandRow tool={tool} problem={problem} /> : <Held tool={tool} problem={problem} />) : sel ? <PickedRow key={JSON.stringify(sel)} sel={sel} /> : <MenuRow />}
       {strip && <Strip category={category} />}
     </section>
@@ -40,8 +40,8 @@ function MenuRow() {
   const { hands } = useRig();
   const category = useStore((s) => s.category), group = useStore((s) => s.group), project = useStore((s) => s.project);
   const { setCategory, setGroup } = useStore.getState();
-  const narrow = useNarrow(), inside = kindsIn(project, group), favorites = useStore((s) => s.favorites), all = [...project.catalog, ...SAMPLES];
-  const pickGroup = (g: CategoryGroup | null) => { setGroup(g); if (g === 'Other' && kindsIn(project, g).length < 2) setCategory('Other'); };
+  const narrow = useNarrow(), inside = kindsIn(group), favorites = useStore((s) => s.favorites), all = [...project.catalog, ...SAMPLES];
+  const pickGroup = (g: CategoryGroup | null) => { setGroup(g); if (g === 'Other' && kindsIn(g).length < 2) setCategory('Other'); };
   return (
     <div className="bar-row">
       {!(narrow && group) && <div className="bar-set groups" role="group" aria-label="Kinds of thing">
@@ -75,7 +75,7 @@ function describe(p: Project, t: Target): { name: string; note?: string } {
   switch (t.kind) {
     case 'thing': { const x = p.things.find((q) => q.id === t.id); if (!x) return { name: '' }; const z = thingSize(x, lookup(x.optionId)); return { name: nameOf(x, lookup), note: `${formatIn(z.w)} wide, ${formatIn(z.d)} deep, ${formatIn(z.h)} ${x.category === 'Skylight' ? 'up to the dome' : 'high'}` }; }
     case 'opening': { const o = p.openings.find((q) => q.id === t.id); return o ? { name: lookup(o.optionId)?.name ?? OPENING_NAMES[o.kind], note: `${formatIn(o.w)} wide, ${formatIn(o.h)} high` } : { name: '' }; }
-    default: { const c = room && coverOf(room, t), at = t.kind === 'wall' ? 'Wall' : t.kind === 'floor' ? 'Floor' : 'Ceiling'; return { name: lookup(c?.optionId)?.name ?? `${at} as it is now`, note: room ? `${at}, ${planeSize(p, t, room)}` : at }; }
+    default: { const c = room && coverOf(room, t), at = t.kind === 'wall' ? 'Wall' : t.kind === 'floor' ? (room ? floorName(room) : 'Floor') : 'Ceiling'; return { name: lookup(c?.optionId)?.name ?? `${at} as it is now`, note: room ? `${at}, ${planeSize(p, t, room)}` : at }; }
   }
 }
 
@@ -88,13 +88,17 @@ function planeSize(p: Project, t: Target, room: Room): string {
     const long = Math.max(...f.strips.map((s) => s.c1)) - Math.min(...f.strips.map((s) => s.c0)), high = Math.max(...f.strips.flatMap((s) => [s.t0, s.t1])) - Math.min(...f.strips.flatMap((s) => [s.b0, s.b1]));
     return `${formatIn(long)} long, ${formatIn(high)} high, ${sqFt(f.area)}`;
   }
+  // A floor in several rooms has one area, and no one length or width that would mean much.
+  const floor = t.kind === 'floor' ? floorsOf(p.rooms).find((f) => f.rooms.some((r) => r.id === room.id))?.rooms ?? [] : [];
+  if (floor.length > 1) return sqFt(floor.reduce((s, r) => s + cellsArea(floorCells(p, r)), 0));
   const cells = floorCells(p, room), b = cells.length ? { x0: Math.min(...cells.map((c) => c.x0)), x1: Math.max(...cells.map((c) => c.x1)), y0: Math.min(...cells.map((c) => c.y0)), y1: Math.max(...cells.map((c) => c.y1)) } : shapeBox(room.shape);
   return `${formatIn(b.x1 - b.x0)} by ${formatIn(b.y1 - b.y0)}, ${sqFt(cells.length ? cellsArea(cells) : shapeArea(room.shape))}`;
 }
 
 const SCOPES: Record<Target['kind'], Partial<Record<Scope, [string, IconName]>>> = {
   wall: { one: ['Only this wall', 'one'], room: ['Every wall in this room', 'walls'], house: ['Every wall in the house', 'house'] },
-  floor: { one: ['Only this room', 'one'], house: ['Every room', 'house'] },
+  // A floor is the same in every room it is in.
+  floor: {},
   ceiling: { one: ['Only this room', 'one'], house: ['Every room', 'house'] },
   opening: { one: ['Only this one', 'one'], room: ['All of these in this room', 'walls'], house: ['All of these in the house', 'house'] },
   thing: { one: ['Only this one', 'one'], room: ['All of these in this room', 'walls'], house: ['All of these in the house', 'house'] },
@@ -171,7 +175,7 @@ function SecondTile({ sel, option, altId }: { sel: Target; option: Option; altId
   if (!fits.length) return null;
   return (
     <button type="button" className="icon-btn second-tile" aria-label={`Second tile: ${fits[now]?.name ?? 'darker'}. Change`} title={`Second tile: ${fits[now]?.name ?? 'darker'}`} onClick={() => edit((p) => cover(p, sel, scope, (was) => { const n: Cover = { ...was!, altOptionId: next?.id }; if (!next) delete n.altOptionId; return n; }))}>
-      {fits[now] ? <OptionThumb option={fits[now]} drawnOnly /> : <Icon name="checker" size={22} />}
+      {fits[now] ? <OptionThumb option={fits[now]} /> : <Icon name="checker" size={22} />}
     </button>
   );
 }
@@ -188,7 +192,7 @@ function HandRow({ tool, problem }: { tool: Tool; problem?: string }) {
     <div className="bar-row hand-row">
       <IconButton size={22} icon="close" label={brush ? 'Put it away' : 'Cancel'} onClick={() => hands.cancel()} />
       <span className="bar-name" role="status"><strong>{name}</strong><small className={problem && !away ? 'bad' : ''}>{problem ?? (brush ? 'Tap where it goes' : 'Tap or drag')}</small></span>
-      {brush && <ScopePicker kind={categoryDef(tool.category).kind === 'surface' && tool.category !== 'Floor' && tool.category !== 'Ceiling' ? 'wall' : 'floor'} />}
+      {brush && <ScopePicker kind={tool.category === 'Floor' ? 'floor' : categoryDef(tool.category).kind === 'surface' && tool.category !== 'Ceiling' ? 'wall' : 'ceiling'} />}
       <span className="spacer" />
       <div className="bar-set actions" role="toolbar" aria-label="Actions">
         {tool.kind === 'wall' && <Lengths tool={tool} />}
@@ -222,15 +226,15 @@ function Lengths({ tool }: { tool: Extract<Tool, { kind: 'wall' }> }) {
 
 function Strip({ category }: { category: string }) {
   const { hands } = useRig();
-  const project = useStore((s) => s.project), sel = useStore((s) => s.sel), tool = useStore((s) => s.tool), roomId = useStore((s) => s.roomId);
+  const project = useStore((s) => s.project), sel = useStore((s) => s.sel), tool = useStore((s) => s.tool);
   const { open } = useStore.getState();
   const box = useRef<HTMLDivElement>(null), kind = categoryDef(category).kind;
   const all = Hands.options(project, category), onSel = !!sel && categoriesFor(project, sel).includes(category);
   const list = kind === 'object' && !onSel && all.some((o) => o) ? all.filter((o) => o) : all;
-  const extras = project.rooms.find((r) => r.id === roomId)?.extras ?? [], asked = category === WALL_AREA ? 'Accent wallpaper' : category === RAISED_BAR ? 'Countertop' : category;
+  const asked = category === WALL_AREA ? 'Accent wallpaper' : category === RAISED_BAR ? 'Countertop' : category;
   const now = tool ? (tool.kind === 'brush' ? tool.optionId : tool.kind === 'thing' ? tool.thing.optionId : undefined) : onSel ? chosenOn(project, sel!, category) : undefined;
-  const isOn = (o: Option | null) => (kind === 'item' ? extras.some((e) => e.optionId === o?.id) : now !== undefined && (o?.id ?? null) === now);
-  const at = list.findIndex(isOn);
+  const isOn = (o: Option | null) => now !== undefined && (o?.id ?? null) === now;
+  const at = list.findIndex(isOn), mine = new Set(project.catalog.map((o) => o.id));
   useEffect(() => { if (at >= 0) box.current?.children[at]?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' }); }, [at, category]);
   useEffect(() => { if (at < 0) box.current?.scrollTo({ left: 0 }); }, [category]);
   // A mouse wheel moves the strip sideways.
@@ -242,12 +246,15 @@ function Strip({ category }: { category: string }) {
   return (
     <div className="strip-box" ref={box} role="group" aria-label={category}>
       {list.map((o) => (
-        <button key={o?.id ?? 'now'} type="button" className="swatch" aria-pressed={isOn(o)} title={o ? (o.sample ? `${o.name} (sample)` : o.name) : 'As it is now'} onClick={() => hands.use(category, o)}>
-          {o ? <OptionThumb option={o} /> : <span className="thumb as-is"><Icon name="undo" size={22} /></span>}
-          <span>{o?.name ?? 'As it is now'}</span>
-        </button>
+        <div key={o?.id ?? 'now'} className="swatch-cell">
+          <button type="button" className="swatch" aria-pressed={isOn(o)} title={o?.name ?? 'As it is now'} onClick={() => hands.use(category, o)}>
+            {o ? <OptionThumb option={o} /> : <span className="thumb as-is"><Icon name="undo" size={22} /></span>}
+            <span>{o?.name ?? 'As it is now'}</span>
+          </button>
+          {o && mine.has(o.id) && <button type="button" className="swatch-edit" aria-label={`Change ${o.name}`} title={`Change ${o.name}`} onClick={() => open({ kind: 'edit', id: o.id })}><Icon name="edit" size={13} /></button>}
+        </div>
       ))}
-      <button type="button" className="swatch" onClick={() => open({ kind: 'import' })}><span className="thumb as-is"><Icon name="import" size={24} /></span><span>Import</span></button>
+      {(asked === 'Wall paint' || asked === 'Ceiling') && <button type="button" className="swatch" onClick={() => open({ kind: 'mixer' })}><span className="thumb as-is"><Icon name="mixer" size={24} /></span><span>Mix a paint</span></button>}
       <button type="button" className="swatch" onClick={() => open({ kind: 'edit', id: null, category: asked })}><span className="thumb as-is"><Icon name="plus" size={22} /></span><span>Add a product</span></button>
     </div>
   );

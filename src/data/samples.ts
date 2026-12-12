@@ -1,7 +1,6 @@
-import { categoryDef } from '../model/categories';
 import type { GenTexture, Option } from '../model/types';
 
-/** Furniture, fixtures, doors and the floors and tile most people are choosing, to try before you have found a real product. They are always in Build, never in the catalog, and have no price. */
+/** Furniture, fixtures, doors and the floors and tile most people are choosing, to try before you have found a real product. They are always offered while editing, apart from your own products. */
 
 /** Kinds and samples that were called something else when they got their ids, so saved projects still find them. */
 const WAS_CALLED: Record<string, string> = { Cabinets: 'Base cabinets', Cupboards: 'Upper cabinets' };
@@ -16,7 +15,7 @@ export const sampleId = (category: string, name: string) => `sample-${WAS_CALLED
 
 const sample = (category: string, name: string, swatch: string, more: Partial<Option> = {}): Option => ({
   id: sampleId(category, name),
-  category, name, swatch, store: 'Sample', sample: true, price: 0, unit: categoryDef(category).unit, qty: 1, status: 'considering', priceAsOf: '', ...more,
+  category, name, swatch, ...more,
 });
 
 const gen = (kind: GenTexture['kind'], widthIn: number, featureIn: number, ...colors: string[]): GenTexture => ({ kind, colors, widthIn, featureIn, seed: 3 });
@@ -169,7 +168,7 @@ export const SAMPLES: Option[] = [
   door('Plank barn-style door, oak', 'barn', OAK, oak), door('Mid-century grooved door, walnut', 'grooved', WALNUT, walnut), door('Black shaker door', 'shaker1', BLACK), door('Walnut slab door', 'flush', WALNUT, walnut),
   sample('Closet door', 'Louvered closet doors', 'hsl(45, 16%, 95%)', { form: 'louver' }), sample('Closet door', 'Shaker closet doors', 'hsl(45, 16%, 95%)', { form: 'shaker1' }), sample('Closet door', 'Five-panel closet doors', 'hsl(45, 16%, 95%)', { form: 'shaker5' }), sample('Closet door', 'Grooved walnut closet doors', WALNUT, { ...walnut, form: 'grooved' }),
 
-  // Paints and finishes the whole-house presets are made of. The paints are colors sold by the gallon; the rest come in finishes that go together.
+  // More paints, and fixtures in finishes that go together.
   sample('Wall paint', 'BEHR Swiss Coffee', 'hsl(42, 30%, 89%)'), sample('Wall paint', 'BEHR Polar Bear', 'hsl(45, 35%, 92%)'), sample('Wall paint', 'BEHR Ultra Pure White', 'hsl(48, 20%, 96%)'),
   sample('Wall paint', 'BEHR Blank Canvas', 'hsl(42, 34%, 90%)'), sample('Wall paint', 'BEHR Breezeway', 'hsl(150, 18%, 84%)'), sample('Wall paint', 'BEHR Silver Drop', 'hsl(75, 9%, 83%)'),
   sample('Wall paint', 'BEHR Light French Gray', 'hsl(60, 4%, 76%)'),
@@ -187,102 +186,7 @@ export const SAMPLES: Option[] = [
   sized('Towel bar', 'Matte black towel bar', BLACK, 24, 3, 2), sized('Towel bar', 'Brushed nickel towel bar', BRUSHED, 24, 3, 2),
   sized('Toilet paper holder', 'Matte black holder', BLACK, 6.5, 3, 6), sized('Toilet paper holder', 'Brushed nickel holder', BRUSHED, 6.5, 3, 6),
   sized('Sconces', 'Matte black globe sconce', BLACK, 6, 7, 9), sized('Sconces', 'Brushed nickel globe sconce', BRUSHED, 6, 7, 9),
-  ...ACADEMIA(),
 ];
-
-/**
- * Dark academia: deep green, oxblood and ink walls, dark walnut floors and furniture, raised panels, damask and stripes, worn leather, Persian rugs and aged brass.
- * Every piece is the kind sold at home centers, by the gallon, roll, box or piece.
- */
-function ACADEMIA(): Option[] {
-  // Deep, quiet colors: a room lit by lamps shows them lighter than the chip.
-  const GREEN = 'hsl(152, 24%, 14%)', OXBLOOD = 'hsl(356, 38%, 18%)', INK = 'hsl(218, 28%, 13%)', TOBACCO = 'hsl(26, 30%, 18%)', PARCHMENT = 'hsl(38, 24%, 60%)', OCHRE = 'hsl(38, 40%, 34%)', MOSS = 'hsl(75, 14%, 26%)';
-  const IVORY = 'hsl(40, 26%, 84%)', CREAM = 'hsl(42, 22%, 76%)', BLUSH = 'hsl(14, 16%, 58%)', warm = (kelvin: number) => ({ kelvin });
-  const AGED = 'hsl(40, 42%, 44%)', COGNAC = 'hsl(24, 52%, 34%)', DARK_WALNUT = 'hsl(22, 34%, 22%)', dark = { gen: wood(DARK_WALNUT, 'hsl(18, 36%, 12%)') };
-  const paper = (name: string, swatch: string, g: GenTexture) => sample('Accent wallpaper', name, swatch, { sqFtPerUnit: 56, gen: g });
-  const panels = (name: string, color: string) => sample('Wainscoting', `Raised panel wainscoting, 40 in., ${name}`, color, { gen: gen('wainscot', 40, 20, color) });
-  const base = (name: string, color: string) => sample('Baseboard & trim', `Colonial baseboard, 7-1/4 in., and 5 in. crown, ${name}`, color, { sizeIn: { w: 96, h: 7.25 }, crown: 5 });
-  /** The seed picks the design: a medallion, flowers all over, a herati lattice or garden panels. Runners have a row of guls. */
-  const persian = (name: string, w: number, d: number, seed: number, field: string, border: string, motif: string, accent: string) =>
-    sample('Rug', name, field, { sizeIn: { w, h: 0.5 }, depthIn: d, gen: { ...gen('persian', w, d, field, border, motif, accent), seed } });
-  return [
-    sample('Wall paint', 'Library green', GREEN), sample('Wall paint', 'Oxblood', OXBLOOD), sample('Wall paint', 'Ink navy', INK), sample('Wall paint', 'Tobacco', TOBACCO),
-    sample('Wall paint', 'Parchment', PARCHMENT), sample('Wall paint', 'Aged ochre', OCHRE), sample('Wall paint', 'Moss', MOSS),
-    sample('Ceiling', 'Ceiling paint, old ivory', 'hsl(42, 26%, 78%)'), sample('Ceiling', 'Ceiling paint, parchment', 'hsl(40, 26%, 72%)'),
-    sample('Ceiling', 'Painted sky ceiling', 'hsl(204, 26%, 74%)', { gen: gen('clouds', 120, 30, 'hsl(204, 32%, 72%)', 'hsl(40, 26%, 90%)', 'hsl(220, 14%, 74%)') }),
-    // A skyspace in the hall bath: the skylight cut into a plain white ceiling with no frame, and a cove around the room that washes the ceiling violet at dusk.
-    sample('Ceiling', 'Ceiling paint, gallery white', 'hsl(40, 10%, 93%)'), sample('Skylight', 'Knife-edge skyspace skylight', 'hsl(40, 10%, 95%)', { form: 'skyspace' }),
-    sized('Strip light', 'Violet cove light', 'hsl(258, 85%, 58%)', 36, 4, 3, { form: 'cove' }),
-    sample('Wall paint', 'Ochre limewash', OCHRE, { gen: gen('plaster', 36, 7, 'hsl(38, 38%, 36%)', 'hsl(34, 36%, 29%)') }),
-    sample('Wall paint', 'Blush limewash', BLUSH, { gen: gen('plaster', 36, 7, 'hsl(14, 16%, 59%)', 'hsl(12, 14%, 53%)') }), sample('Wall paint', 'Bottle green', 'hsl(160, 30%, 12%)'),
-    paper('Forest damask wallpaper', GREEN, gen('damask', 20.5, 10.25, 'hsl(152, 26%, 11%)', 'hsl(150, 18%, 17%)')),
-    paper('Oxblood damask wallpaper', OXBLOOD, gen('damask', 20.5, 10.25, 'hsl(355, 40%, 14%)', 'hsl(352, 30%, 20%)')),
-    paper('Ink botanical wallpaper', INK, gen('palm', 20.5, 11, 'hsl(218, 30%, 10%)', 'hsl(160, 18%, 17%)', 'hsl(90, 10%, 20%)', 'hsl(40, 24%, 27%)')),
-    panels('library green', 'hsl(152, 22%, 14%)'), panels('tobacco', 'hsl(26, 28%, 17%)'), panels('ink navy', 'hsl(218, 24%, 13%)'), panels('parchment', 'hsl(40, 26%, 66%)'),
-    base('library green', 'hsl(152, 22%, 13%)'), base('tobacco', 'hsl(26, 28%, 16%)'), base('ink navy', 'hsl(218, 24%, 12%)'), base('oxblood', 'hsl(356, 36%, 16%)'), base('parchment', 'hsl(40, 26%, 66%)'),
-    plank('Dark walnut engineered hardwood', DARK_WALNUT, 'hsl(18, 36%, 13%)', 5, 48), plank('Smoked oak engineered hardwood', 'hsl(28, 28%, 32%)', 'hsl(22, 30%, 19%)', 7.5, 72),
-    tile('Charcoal slate tile, 12 x 24 in.', 'hsl(205, 6%, 20%)', 24, 12, gen('limestone', 24, 5, 'hsl(205, 6%, 21%)', 'hsl(200, 6%, 14%)')),
-    tile('Blush terrazzo, 24 x 24 in.', 'hsl(12, 24%, 78%)', 24, 24, gen('terrazzo', 24, 0.7, 'hsl(12, 24%, 78%)', 'hsl(40, 24%, 90%)', 'hsl(8, 26%, 60%)', 'hsl(40, 36%, 54%)')),
-    tile('Aged terracotta tile, 8 x 8 in.', 'hsl(18, 40%, 38%)', 8, 8, gen('plaster', 16, 4, 'hsl(18, 40%, 40%)', 'hsl(14, 36%, 30%)')),
-    tile('Bottle green glazed tile, 3 x 12 in.', 'hsl(160, 34%, 17%)', 12, 3, gen('plaster', 12, 3, 'hsl(160, 34%, 18%)', 'hsl(158, 30%, 12%)'), 'Wall tile'),
-    tile('Blush zellige tile, 4 x 4 in.', 'hsl(12, 20%, 64%)', 4, 4, gen('plaster', 8, 2, 'hsl(12, 22%, 66%)', 'hsl(10, 18%, 56%)'), 'Wall tile'),
-    sized('Cabinets', 'Cream inset shaker cabinets', CREAM, 36, 24, 36), sized('Cupboards', 'Cream inset shaker cupboards', CREAM, 36, 12, 30), sized('Tall cabinet', 'Cream inset shaker pantry', CREAM, 24, 24, 84),
-    // Stone without veins: soapstone dark and soft, limestone pale and chalky.
-    top('Honed soapstone', 'hsl(195, 6%, 19%)', gen('limestone', 48, 7, 'hsl(195, 6%, 20%)', 'hsl(190, 6%, 14%)')),
-    top('Honed limestone', 'hsl(40, 18%, 78%)', gen('limestone', 48, 7, 'hsl(40, 18%, 79%)', 'hsl(36, 14%, 70%)')),
-    sized('Range hood', 'Parchment plaster mantel hood', 'hsl(40, 20%, 70%)', 36, 20, 30, { form: 'mantel' }),
-    sized('Wall shelf', 'Aged brass bar shelf', AGED, 36, 10, 7),
-    sized('Vanity', 'Cream shaker vanity, 30 in.', CREAM, 30, 21, 34), sized('Vanity', 'Cream shaker vanity, 28 in.', CREAM, 28, 19, 34), sized('Mirror', 'Aged brass oval mirror', AGED, 22, 1.5, 30), sized('Mirror', 'Aged brass rectangular mirror', AGED, 24, 1.5, 32),
-    sized('Tub door', 'Sheer linen shower curtain, ivory', IVORY, 60, 2, 60, { form: 'curtain' }), sized('Tub door', 'Aged brass framed glass shower door', AGED, 60, 2, 58, { form: 'framed' }),
-    sized('Cabinets', 'Library green shaker cabinets', 'hsl(152, 22%, 24%)', 36, 24, 36), sized('Cupboards', 'Library green shaker cupboards', 'hsl(152, 22%, 24%)', 36, 12, 30), sized('Tall cabinet', 'Library green shaker pantry', 'hsl(152, 22%, 24%)', 24, 24, 84),
-    tile('Aged cream subway tile, 3 x 6 in.', 'hsl(42, 30%, 86%)', 6, 3, gen('plaster', 12, 3, 'hsl(42, 30%, 87%)', 'hsl(38, 26%, 78%)'), 'Backsplash'),
-    tile('Aged cream subway tile, 3 x 6 in.', 'hsl(42, 30%, 86%)', 6, 3, gen('plaster', 12, 3, 'hsl(42, 30%, 87%)', 'hsl(38, 26%, 78%)'), 'Wall tile'),
-    sized('Vanity', 'Dark walnut shaker vanity, 30 in.', DARK_WALNUT, 30, 21, 34, dark), sized('Vanity', 'Dark walnut shaker vanity, 29 in.', DARK_WALNUT, 29, 19, 34, dark), sized('Mirror', 'Aged brass arched mirror', AGED, 24, 1.5, 34),
-    sized('Kitchen sink', 'White fireclay sink', 'hsl(45, 16%, 95%)', 30, 21, 9, { form: 'single' }),
-    // Warm light to live and sleep by, a little whiter where people work or need to see colors true.
-    sized('Ceiling light', 'Aged brass schoolhouse pendant', AGED, 12, 12, 18, warm(3000)), sized('Ceiling light', 'Aged brass flush light', AGED, 14, 14, 6, warm(3500)), sized('Ceiling light', 'Aged brass globe chandelier', AGED, 26, 26, 26, warm(2700)),
-    sized('Ceiling light', 'Alabaster bowl pendant', 'hsl(40, 24%, 78%)', 16, 16, 14, { form: 'bowl', ...warm(2700) }), sample('Ceiling light', 'No ceiling light', 'hsl(0, 0%, 60%)', { isNone: true }),
-    sized('Sconces', 'Aged brass globe sconce', AGED, 6, 7, 9, warm(3000)), sized('Sconces', 'Alabaster uplight sconce', AGED, 10, 7, 9, { form: 'uplight', ...warm(2700) }),
-    sized('Strip light', 'Warm LED strip under cupboards', 'hsl(210, 4%, 70%)', 36, 1.2, 0.6, warm(3000)), sized('Strip light', 'Warm LED uplight strip', 'hsl(210, 4%, 70%)', 34, 1.2, 0.6, { form: 'up', ...warm(2700) }),
-    sized('Picture light', 'Aged brass picture light, 16 in.', AGED, 16, 6, 5, warm(2700)), sized('Picture light', 'Aged brass picture light, 24 in.', AGED, 24, 6, 5, warm(2700)),
-    sized('Uplight', 'Bronze floor uplight', 'hsl(30, 14%, 20%)', 6, 6, 5, warm(2700)), sized('Wall shelf', 'Dark walnut shelf on brass brackets', DARK_WALNUT, 36, 10, 7, dark),
-    sized('Hanging shelf', 'Dark walnut shelf on brass rods', DARK_WALNUT, 48, 12, 30, { ...dark, form: 'single' }),
-    door('Dark walnut six-panel door', 'panel6', DARK_WALNUT, dark), sample('Closet door', 'Dark walnut five-panel closet doors', DARK_WALNUT, { ...dark, form: 'shaker5' }),
-
-    // Slim pieces up on legs, so the floor shows under them and the rooms stay open.
-    sized('Sofa', 'Leather camelback sofa, oxblood', 'hsl(356, 48%, 22%)', 78, 33, 31, { form: 'chesterfield' }), sized('Sofa', 'Leather camelback sofa, cognac', COGNAC, 78, 33, 31, { form: 'chesterfield' }),
-    sized('Armchair', 'Leather club chair, cognac', COGNAC, 28, 30, 30, { form: 'chesterfield' }), sized('Armchair', 'Velvet wingback chair, forest green', 'hsl(152, 26%, 24%)', 27, 29, 40), sized('Armchair', 'Velvet wingback chair, oxblood', 'hsl(356, 40%, 28%)', 27, 29, 40),
-    sized('Coffee table', 'Dark walnut coffee table, 44 in.', DARK_WALNUT, 44, 22, 16, dark), sized('Coffee table', 'Dark walnut round side table', DARK_WALNUT, 16, 16, 22, { ...dark, form: 'round' }),
-    sized('Dining table', 'Dark walnut dining table, 60 x 36 in.', DARK_WALNUT, 60, 36, 30, dark), sized('Chair', 'Dark walnut dining chair', DARK_WALNUT, 18, 19, 34, dark),
-    sized('Bed', 'Dark walnut panel bed, king, green bedding', DARK_WALNUT, 78, 84, 46, { ...dark, bedding: 'hsl(152, 20%, 30%)' }),
-    sized('Bed', 'Dark walnut panel bed, queen, oxblood bedding', DARK_WALNUT, 62, 84, 46, { ...dark, bedding: 'hsl(356, 34%, 32%)' }),
-    sized('Nightstand', 'Dark walnut nightstand', DARK_WALNUT, 18, 14, 25, dark), sized('Dresser', 'Dark walnut tall chest of drawers', DARK_WALNUT, 34, 17, 50, dark),
-    sized('Dresser', 'Dark walnut sideboard', DARK_WALNUT, 56, 16, 32, dark), sized('Dresser', 'Dark walnut console table', DARK_WALNUT, 44, 13, 30, dark),
-    sized('Bookcase', 'Dark walnut library bookcase, 84 in.', DARK_WALNUT, 32, 12, 84, dark), sized('Desk', 'Dark walnut writing desk, 48 in.', DARK_WALNUT, 48, 22, 30, dark),
-    persian('Oxblood Persian rug, 9 x 6 ft', 108, 72, 0, 'hsl(356, 42%, 26%)', 'hsl(218, 32%, 17%)', 'hsl(40, 40%, 60%)', 'hsl(26, 28%, 13%)'),
-    persian('Oxblood Persian rug, 8 x 5 ft', 96, 60, 1, 'hsl(356, 40%, 25%)', 'hsl(218, 32%, 17%)', 'hsl(40, 40%, 60%)', 'hsl(26, 28%, 13%)'),
-    persian('Navy Persian rug, 8 x 5 ft', 96, 60, 2, 'hsl(218, 32%, 19%)', 'hsl(356, 36%, 26%)', 'hsl(40, 36%, 58%)', 'hsl(30, 20%, 62%)'),
-    persian('Green Persian rug, 8 x 5 ft', 96, 60, 3, 'hsl(152, 22%, 20%)', 'hsl(356, 32%, 24%)', 'hsl(42, 38%, 58%)', 'hsl(26, 26%, 15%)'),
-    persian('Blush Persian rug, 6 x 4 ft', 72, 48, 1, 'hsl(352, 22%, 54%)', 'hsl(218, 20%, 26%)', 'hsl(40, 34%, 76%)', 'hsl(350, 28%, 30%)'),
-    persian('Rust Persian runner, 8 x 2.5 ft', 96, 30, 0, 'hsl(14, 44%, 32%)', 'hsl(218, 30%, 17%)', 'hsl(40, 40%, 60%)', 'hsl(26, 28%, 13%)'),
-    sized('Floor lamp', 'Aged brass floor lamp', AGED, 15, 15, 62, warm(2700)), sized('Table lamp', 'Aged brass column lamp', AGED, 12, 12, 24, warm(2700)),
-    sized('Table lamp', 'Brass desk lamp', AGED, 10, 10, 18, warm(3000)), sized('Table lamp', 'Crystal table lamp', 'hsl(200, 10%, 88%)', 11, 11, 20, warm(3000)),
-    sized('TV', 'Picture-frame 55 in. TV on a walnut easel', DARK_WALNUT, 49, 24, 62, { ...dark, form: 'easel' }),
-    sized('Dresser', 'Dark walnut record console, 56 in.', DARK_WALNUT, 56, 15, 24, dark), sized('Bookcase', 'Dark walnut record shelf, 44 in.', DARK_WALNUT, 44, 14, 34, dark),
-    sized('Speaker', 'Walnut floor-standing speaker', DARK_WALNUT, 8, 10, 40, dark), sized('Decor', 'Walnut turntable', DARK_WALNUT, 17, 14, 5, { ...dark, form: 'turntable' }),
-    sized('Decor', 'Decanter and bottles on a brass tray', AGED, 12, 12, 13, { form: 'bottles' }), sized('Decor', 'Coupe glasses on a brass tray', AGED, 12, 12, 5, { form: 'glasses' }),
-    sized('Ottoman', 'Tufted leather ottoman, cognac', COGNAC, 22, 16, 15), sized('Ottoman', 'Blush velvet tufted stool, round', 'hsl(350, 26%, 58%)', 17, 17, 18, { form: 'round' }),
-    sized('Bar cart', 'Aged brass bar cart', AGED, 30, 17, 32),
-    sized('Closet system', 'Ivory closet, double hanging', IVORY, 36, 24, 84, { form: 'hanging', ...warm(3000) }), sized('Closet system', 'Ivory closet, long hanging', IVORY, 30, 24, 84, { form: 'long', ...warm(3000) }),
-    sized('Closet system', 'Ivory closet, shoe shelves', IVORY, 30, 16, 84, { form: 'shoes', ...warm(3000) }), sized('Closet system', 'Ivory closet, bags and sweaters', IVORY, 48, 16, 84, { form: 'shelves', ...warm(3000) }),
-    sized('Desk', 'Ivory dressing table, 38 in.', IVORY, 38, 18, 30), sized('Dresser', 'Ivory closet island, 42 x 20 in.', IVORY, 42, 20, 36),
-    sized('Floor mirror', 'Brass full-length floor mirror', AGED, 30, 1.5, 68), sized('Floor mirror', 'Gilded oval mirror', AGED, 24, 1.5, 32),
-    sized('Hanging plant', 'Hanging Boston fern', 'hsl(100, 32%, 28%)', 18, 18, 34), sized('Hanging plant', 'Hanging pothos', 'hsl(90, 36%, 30%)', 14, 14, 40),
-    sized('Curtains', 'Velvet curtains, blush', 'hsl(352, 24%, 50%)', 84, 4, 90),
-    sized('Curtains', 'Velvet curtains, forest green', 'hsl(152, 26%, 22%)', 84, 4, 90), sized('Curtains', 'Velvet curtains, oxblood', 'hsl(356, 40%, 26%)', 84, 4, 90), sized('Curtains', 'Velvet curtains, ink navy', 'hsl(218, 30%, 20%)', 84, 4, 90),
-    sized('Wall art', 'Landscape oil painting, 40 x 28 in.', 'hsl(90, 18%, 30%)', 40, 1.5, 28), sized('Wall art', 'Portrait oil painting, 24 x 30 in.', 'hsl(26, 30%, 24%)', 24, 1.5, 30), sized('Wall art', 'Botanical print, 14 x 18 in.', 'hsl(100, 18%, 38%)', 14, 1.2, 18),
-  ];
-}
 
 function top(name: string, swatch: string, g?: GenTexture): Option {
   return sample('Countertop', name, swatch, g ? { gen: g } : {});
@@ -309,7 +213,7 @@ export const PHOTO_TILES: Option[] = [
   shot('Terracotta fluted tile, 8 x 24 in.', 'tile-terracotta-flutes', 'hsl(32, 22%, 65%)', { w: 24, h: 8 }, 23.6, 23.64, true),
   shot('Sage leaf print tile, 24 x 48 in.', 'tile-leaf-print', 'hsl(54, 7%, 72%)', { w: 24, h: 48 }, 23.6, 47.25),
 // Yours, not samples, so their names don't start like the samples' that are gone.
-].map((o) => ({ ...o, id: o.id.replace(/^sample-/, 'mine-'), sample: false, store: '', notes: 'From your photo of a panel in a store.' }));
+].map((o) => ({ ...o, id: o.id.replace(/^sample-/, 'mine-'), notes: 'From your photo of a panel in a store.' }));
 
 function bed(size: string, w: number, d: number, bedding = 'white', swatch = 'hsl(44, 18%, 95%)'): Option {
   return sized('Bed', `${size} mattress on a metal platform, ${bedding} bedding`, swatch, w, d, 24, { form: 'platform' });

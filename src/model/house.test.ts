@@ -1,22 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { asItIs, defaultProject, ENTRY_CABINET, KITCHEN_MARK, plannedLook, SEED_OPTIONS, SLAB, withKitchen, withRemodel } from '../data/defaultProject';
-import { PRESETS } from '../data/presets';
+import { defaultProject, ENTRY_CABINET, SEED_OPTIONS, SLAB } from '../data/defaultProject';
+import { plannedProject } from '../data/planned.fixture';
 import { PHOTO_TILES, SAMPLES } from '../data/samples';
-import { lookOf } from '../dialogs/Looks';
-import { hasFree } from '../io/free';
 import { sheetCell, tileCell } from '../textures/pattern';
-import { affected, categoriesFor, newThing, put, putInRoom, usedIn } from './apply';
-import { computeBudget, computeRoomAlone, floorBoxes, makeLookup, withCombo } from './budget';
-import { guessCategory, WALL_AREA } from './categories';
+import { affected, categoriesFor, newThing, oneFloor, put, sameTarget, usedIn } from './apply';
+import { makeLookup } from './lookup';
 import { formatHsl, parseColor, toHsl, toInputColor } from './color';
 import { blockedBy, fitIssues, flipThing, measures, measuresIn, movedTo, moveWall, placeAt, placeOpening, placeWall, removeWall, rotFrom, turnThing, walkSolids, walkTo } from './place';
-import { withLook } from './presets';
-import { ceilingAt, faces, facesOf, isFlat, middleOf, opensHow, roomAt, shapeArea, wallEnds, wallLine } from './structure';
+import { ceilingAt, faces, facesOf, floorPieces, isFlat, middleOf, onHouseFloor, opensHow, outlineOf, roomAt, shapeArea, wallEnds, wallLine } from './structure';
 import { middle, roomOf, skylights, thingSize, thingSolid } from './things';
 import type { Project } from './types';
 
 /** The house with what is planned for the primary bath in it. */
-const start = () => { const p = withCombo(defaultProject(), plannedLook()); return { p, lookup: makeLookup(p.catalog), at: (id: string, q: Project = p) => q.things.find((t) => t.id === id)!, room: (id: string, q: Project = p) => q.rooms.find((r) => r.id === id)! }; };
+const start = () => { const p = plannedProject(); return { p, lookup: makeLookup(p.catalog), at: (id: string, q: Project = p) => q.things.find((t) => t.id === id)!, room: (id: string, q: Project = p) => q.rooms.find((r) => r.id === id)! }; };
 const sofa = () => ({ ...newThing('Sofa', null, 'sofa'), size: { w: 84, d: 36, h: 32 } });
 
 describe('scale', () => {
@@ -69,44 +65,6 @@ describe('wall ends', () => {
     expect(of('kitchen-notch')).toMatchObject([{ dir: 1, at: 339.125, bottom: 0 }]);
     expect(of('bar-end')).toMatchObject([{ dir: -1, at: 376.375, bottom: 0 }]);
     for (const id of ['back', 'bath-2', 'hall-back', 'kitchen-living', 'bar', 'closet-3']) expect(of(id), id).toEqual([]);
-  });
-});
-
-describe('quantities and cost', () => {
-  it('rounds floor boxes up after waste', () => {
-    expect(floorBoxes(62, 10, 20.1)).toBe(4);
-    expect(floorBoxes(20, 0, 20)).toBe(1);
-  });
-  it('adds up, with every dollar in a room', () => {
-    const { p } = start(), b = computeBudget(p);
-    expect(b.subtotal).toBeCloseTo(b.lines.reduce((s, l) => s + l.cost, 0), 2);
-    expect(Object.values(b.byRoom).reduce((s, n) => s + n, 0)).toBeCloseTo(b.subtotal, 1);
-    expect(b.total).toBeCloseTo(b.subtotal + b.tax, 2);
-    expect(b.lines.find((l) => l.option.id === 'toilet-cadet3')!.qty).toBe(1);
-  });
-  it('totals shared flooring before rounding', () => {
-    const { p } = start(), floor = { optionId: 'floor-champagne-limestone' };
-    p.settings.wastePct = 0;
-    const alone = ['hall-bath', 'laundry', 'entry'].map((id) => { p.rooms.forEach((r) => delete r.cover.floor); p.rooms.find((r) => r.id === id)!.cover.floor = floor; return computeRoomAlone(p, id).lines.find((l) => l.option.category === 'Floor')!.qty; });
-    for (const id of ['hall-bath', 'laundry', 'entry']) p.rooms.find((r) => r.id === id)!.cover.floor = floor;
-    const all = computeBudget(p).lines.find((l) => l.option.category === 'Floor')!.qty;
-    expect(all).toBeLessThanOrEqual(alone.reduce((a, b) => a + b));
-    expect(all).toBeGreaterThan(Math.max(...alone));
-  });
-  it('splits a two-color checkerboard between both tiles', () => {
-    const { p, room } = start();
-    for (const id of ['a', 'b']) p.catalog.push({ ...SEED_OPTIONS[0], id, sizeIn: { w: 12, h: 12 }, sqFtPerUnit: 1, price: 10 });
-    room('laundry').cover.floor = { optionId: 'a', altOptionId: 'b', layout: 'checker' };
-    const [a, b] = ['a', 'b'].map((id) => computeBudget(p).lines.find((l) => l.option.id === id)!.qty);
-    expect(Math.abs(a - b)).toBeLessThanOrEqual(1);
-  });
-  it('charges nothing for "none" and honors quantities set by hand', () => {
-    const { p, at } = start();
-    at('primary-accent').optionId = 'wallpaper-none';
-    p.qtyOverrides['paint-reef-green'] = 5;
-    const b = computeBudget(p);
-    expect(b.lines.some((l) => l.option.isNone)).toBe(false);
-    expect(b.lines.find((l) => l.option.id === 'paint-reef-green')!.cost).toBe(229.9);
   });
 });
 
@@ -208,6 +166,39 @@ describe('finishes', () => {
     expect(every.rooms.filter((r) => r.cover.walls?.optionId === 'paint-reef-green').length).toBeGreaterThan(8);
     expect(p.rooms.find((r) => r.id === 'living')!.cover.walls?.optionId).not.toBe('paint-reef-green');
   });
+  it('treats the house floor as one, and the laundry as part of the patio', () => {
+    const { p, lookup } = start(), limestone = lookup('floor-champagne-limestone')!, at = (room: string) => ({ kind: 'floor' as const, room });
+    const own = ['garage', 'storage'], house = p.rooms.filter(onHouseFloor).map((r) => r.id), having = (q: Project) => q.rooms.filter((r) => r.cover.floor?.optionId === limestone.id).map((r) => r.id);
+    expect(p.rooms.filter((r) => r.shape.length && !onHouseFloor(r)).map((r) => r.id).sort()).toEqual([...own, 'laundry', 'patio'].sort());
+    for (const scope of ['one', 'room', 'house'] as const) {
+      expect(affected(p, at('living'), scope)).toEqual(house.map(at));
+      for (const id of ['laundry', 'patio']) expect(affected(p, at(id), scope)).toEqual(['laundry', 'patio'].map(at));
+      for (const id of own) expect(affected(p, at(id), scope)).toEqual([at(id)]);
+    }
+    const laid = put(p, at('hall-bath'), 'one', 'Floor', limestone.id)!;
+    expect(having(laid)).toEqual(house);
+    expect(having(put(laid, at('kitchen'), 'one', 'Floor', null)!)).toEqual([]);
+    expect(having(put(p, at('garage'), 'house', 'Floor', limestone.id)!)).toEqual(['garage']);
+    expect([sameTarget(p, at('living'), at('kitchen')), sameTarget(p, at('patio'), at('laundry')), sameTarget(p, at('living'), at('laundry')), sameTarget(p, at('living'), { kind: 'ceiling', room: 'living' }), sameTarget(p, null, null)]).toEqual([true, true, false, false, false]);
+    // A house with a floor for each room gets the one there is most of.
+    const mixed = { ...laid, rooms: laid.rooms.map((r) => (r.id === 'primary-bath' || r.id === 'garage' ? { ...r, cover: { ...r.cover, floor: { optionId: SLAB } } } : r)) }, even = oneFloor(mixed);
+    expect(having(even)).toEqual(house);
+    expect(even.rooms.find((r) => r.id === 'garage')!.cover.floor?.optionId).toBe(SLAB);
+    expect(oneFloor(even)).toBe(even);
+    // A laundry with a floor of its own gets the patio's, which is as it is now.
+    const apart = oneFloor({ ...p, rooms: p.rooms.map((r) => (r.id === 'laundry' ? { ...r, cover: { ...r.cover, floor: { optionId: SLAB } } } : r)) });
+    expect(apart.rooms.find((r) => r.id === 'laundry')!.cover.floor).toBeUndefined();
+    expect(having(put(p, at('laundry'), 'one', 'Floor', limestone.id)!)).toEqual(['laundry', 'patio']);
+  });
+  it('draws one line around a floor made of many pieces', () => {
+    const { p } = start(), size = (l: [number, number][]) => l.reduce((s, [x, y], i) => { const [u, v] = l[(i + 1) % l.length]; return s + (y * u - x * v) / 2; }, 0);
+    expect(outlineOf([{ x0: 0, x1: 4, y0: 0, y1: 2 }, { x0: 2, x1: 6, y0: 2, y1: 4 }])).toHaveLength(1);
+    // Two that only touch at a corner, and one around a hole.
+    expect(outlineOf([{ x0: 0, x1: 1, y0: 0, y1: 1 }, { x0: 1, x1: 2, y0: 1, y1: 2 }]).map((l) => l.length)).toEqual([4, 4]);
+    expect(outlineOf([{ x0: 0, x1: 3, y0: 0, y1: 1 }, { x0: 0, x1: 3, y0: 2, y1: 3 }, { x0: 0, x1: 1, y0: 1, y1: 2 }, { x0: 2, x1: 3, y0: 1, y1: 2 }]).map(size).sort()).toEqual([-1, 9]);
+    const pieces = p.rooms.filter(onHouseFloor).flatMap((r) => floorPieces(p, r)), area = pieces.reduce((s, b) => s + (b.x1 - b.x0) * (b.y1 - b.y0), 0);
+    expect(outlineOf(pieces).reduce((s, l) => s + size(l), 0)).toBeCloseTo(area, 0);
+  });
   it('knows what can go on what', () => {
     const { p } = start();
     expect(categoriesFor(p, { kind: 'floor', room: 'living' })).toContain('Floor');
@@ -215,109 +206,48 @@ describe('finishes', () => {
     expect(categoriesFor(p, { kind: 'thing', id: 'primary-toilet' })).toEqual(['Toilet']);
     expect(affected(p, { kind: 'thing', id: 'primary-toilet' }, 'house')).toHaveLength(2);
   });
-  it('drops a product on a room where it belongs', () => {
-    const { p, at, room, lookup } = start(), toilet = lookup('toilet-cadet3')!, floor = lookup('floor-champagne-limestone')!, couch = SAMPLES.find((o) => o.category === 'Sofa')!;
-    expect(at('hall-toilet', putInRoom(p, toilet, 'hall-bath', 'x')!.project).optionId).toBe('toilet-cadet3');
-    expect(room('family', putInRoom(p, floor, 'family', 'x')!.project).cover.floor?.optionId).toBe(floor.id);
-    const q = putInRoom({ ...p, catalog: [...p.catalog, couch] }, couch, 'family', 'x')!.project, added = at('x', q);
-    expect(roomOf(q, added, makeLookup(q.catalog))).toBe('family');
-    expect(blockedBy(q, added, makeLookup(q.catalog))).toBeUndefined();
-    expect(usedIn(q).get(couch.id)).toEqual(new Set(['family']));
-  });
 });
 
-describe('looks', () => {
-  it('puts a room back the way it was saved, and leaves the rest alone', () => {
-    const { p, at, room } = start(), look = lookOf(p, 'primary-bath', 'Before'), q = structuredClone(p);
-    at('primary-vanity', q).optionId = null;
-    q.things = q.things.filter((t) => t.id !== 'primary-mirror');
-    room('primary-bath', q).cover.walls = { optionId: 'paint-mother-nature' };
-    at('hall-toilet', q).optionId = 'toilet-cadet3';
-    const back = withCombo(q, look);
-    expect(at('primary-vanity', back).optionId).toBe(at('primary-vanity').optionId);
-    expect(at('primary-mirror', back)).toEqual(at('primary-mirror'));
-    expect(room('primary-bath', back).cover).toEqual(room('primary-bath').cover);
-    expect(at('hall-toilet', back).optionId).toBe('toilet-cadet3');
+describe('the stripped house', () => {
+  const now = defaultProject('now'), p = defaultProject(), lookup = makeLookup(p.catalog);
+  it('is the one to start with, and the one as it is now has nothing picked', () => {
+    expect(defaultProject('stripped')).toEqual(p);
+    expect([...usedIn(now)]).toEqual([]);
+    expect([...usedIn(p)]).toEqual([SLAB]);
   });
-});
-
-describe('starting over', () => {
-  it('starts with the house as it is, with nothing picked or paid for', () => {
-    const p = defaultProject();
-    expect([...usedIn(p)]).toEqual([]);
-    expect(computeBudget(p).total).toBe(0);
-    expect(withCombo(p, plannedLook()).things.filter((t) => t.optionId)).toHaveLength(10);
+  it('keeps every wall, with the half wall cut down, and the ceilings and roof', () => {
+    expect(p.walls.map((w) => ({ ...w, h: 0 }))).toEqual(now.walls.map((w) => ({ ...w, h: 0 })));
+    expect(p.walls.filter((w, i) => w.h !== now.walls[i].h).map((w) => [w.id, w.h])).toEqual([['bar', 34.5], ['bar-end', 34.5]]);
+    expect([p.low, p.roof, p.rooms.map((r) => r.shape)]).toEqual([now.low, now.roof, now.rooms.map((r) => r.shape)]);
   });
-  it('puts the house back and keeps products, saved looks, budgets and notes', () => {
-    const { p, at, room } = start(), fresh = defaultProject(), mine = { ...SEED_OPTIONS[0], id: 'mine', status: 'considering' as const };
-    p.catalog.push(mine);
-    p.combos = [{ ...lookOf(p, 'hall-bath', 'Mine') }];
-    at('fridge').x += 12;
-    p.things = p.things.filter((t) => t.id !== 'range');
-    p.openings.pop();
-    Object.assign(room('living'), { budget: 900, notes: 'Keep the beam', name: 'Den', cover: { floor: { optionId: 'mine' } } });
-    const back = asItIs(p);
-    expect([back.things, back.walls, back.openings]).toEqual([fresh.things, fresh.walls, fresh.openings]);
-    expect(back.rooms).toEqual(fresh.rooms.map((r) => (r.id === 'living' ? { ...r, budget: 900, notes: 'Keep the beam' } : r)));
-    expect(back.catalog).toEqual(p.catalog);
-    expect(back.combos.map((c) => c.name)).toEqual(['Mine']);
-    expect(asItIs(back).combos).toHaveLength(1);
-  });
-});
-
-describe('the remodel', () => {
-  it('seals the slab in every room inside, keeps the patio, and still shows the house as it is now', () => {
-    const fresh = defaultProject(), p = withRemodel(fresh), slab = SAMPLES.find((o) => o.id === SLAB);
-    expect(slab?.look?.maps?.color).toBe('surfaces/slab-sealed.webp');
-    const inside = p.rooms.filter((r) => r.shape.length && !r.sky);
-    expect(inside.length).toBeGreaterThan(10);
-    expect(inside.every((r) => r.cover.floor?.optionId === SLAB)).toBe(true);
-    expect(p.rooms.find((r) => r.id === 'patio')?.cover.floor).toBeUndefined();
-    expect(withRemodel(p)).toBe(p);
-    const before = asItIs(p);
-    expect(before.rooms.map((r) => r.cover)).toEqual(fresh.rooms.map((r) => r.cover));
-    expect(before.things).toEqual(fresh.things);
-  });
-
-  it('clears the old cabinets, appliances and sink out of the kitchen, and keeps the entry cabinet for later', () => {
-    const p = withRemodel(defaultProject()), at = (id: string) => p.things.find((t) => t.id === id), lookup = makeLookup(p.catalog);
-    const kitchen = p.things.filter((t) => roomOf(p, t, lookup) === 'kitchen');
-    // No cabinet, cupboard, appliance, hood or sink is left, and none of the pieces that only went with them.
-    for (const t of kitchen) expect(['Cabinets', 'Cupboards', 'Tall cabinet', 'Range', 'Range hood', 'Microwave', 'Refrigerator', 'Dishwasher', 'Kitchen sink', 'Kitchen faucet'], t.id).not.toContain(t.category);
-    for (const id of ['base-1', 'base-2', 'range', 'fridge', 'sink', 'dishwasher', 'kitchen-hood', 'upper-1', 'family-side-cabinets', 'coffee-station', 'kitchen-side-lip', KITCHEN_MARK, 'entry-cabinet', 'microwave', 'kitchen-fan']) expect(at(id), id).toBeUndefined();
-    // The house as it is now still has them.
-    expect(['range', 'fridge', 'sink', 'dishwasher'].every((id) => asItIs(p).things.some((t) => t.id === id))).toBe(true);
-    // The counters over the half wall and the pendant are still there, and no tile is.
-    expect(kitchen.filter((t) => t.name === 'Backsplash')).toEqual([]);
-    for (const id of ['kitchen-pendant', 'counter-over-half-wall']) expect(at(id), id).toBeDefined();
-    // No shelf is left, and none comes back from a project saved with them.
-    expect(kitchen.filter((t) => t.category === 'Wall shelf' || t.category === 'Hanging shelf')).toEqual([]);
-    expect(p.catalog.find((o) => o.id === ENTRY_CABINET.id)?.sizeIn).toEqual({ w: 63, h: 36 });
-    for (const o of PHOTO_TILES) expect(p.catalog.find((q) => q.id === o.id)?.sample).toBe(false);
-    expect(hasFree(p)).toBe(false);
+  it('has nothing in it but the skylight, and nothing is in the way', () => {
+    expect(p.things.map((t) => t.category)).toEqual(['Skylight']);
     expect(fitIssues(p, p.things, lookup)).toEqual([]);
-    // A project saved with the old kitchen is cleared once.
-    const again = withKitchen(defaultProject());
-    expect(again.things.some((t) => t.id === 'range' || t.id === 'base-1')).toBe(false);
-    expect(again.catalog.filter((o) => o.id === ENTRY_CABINET.id)).toHaveLength(1);
-    expect(withKitchen(again)).toBe(again);
-    // A kitchen saved with the shelves has them taken out too.
-    const shelved = withKitchen({ ...p, things: [...p.things, { ...at('counter-over-half-wall')!, id: 'kitchen-shelf-1', category: 'Wall shelf' }] });
-    expect(shelved.things.some((t) => t.id === 'kitchen-shelf-1')).toBe(false);
-    // One saved with the tile loses only the tile. Anything else put in since stays, with tile put up by hand.
-    const area = (id: string) => ({ ...at('counter-over-half-wall')!, id, category: WALL_AREA, name: 'Backsplash' });
-    const tiled = withKitchen({ ...p, things: [...p.things, area('kitchen-splash-1'), area('kitchen-splash-4-2'), area('t-mine')] });
-    expect(tiled.things.map((t) => t.id)).toEqual([...p.things.map((t) => t.id), 't-mine']);
-    // The kitchen of a preset has some of the same names, and is left alone.
-    const made = withLook(p, PRESETS[0].look(p)).project;
-    expect(made.things.some((t) => t.id === 'range')).toBe(true);
-    expect(withKitchen(made)).toBe(made);
+    expect(fitIssues(now, now.things, lookup)).toEqual([]);
+  });
+  it('takes off the doors inside and leaves their openings, the windows and the doors outside', () => {
+    expect(p.openings.map((o) => [o.id, o.wall, o.at, o.w, o.h, o.sill])).toEqual(now.openings.map((o) => [o.id, o.wall, o.at, o.w, o.h, o.sill]));
+    const kinds = (q: Project) => Object.fromEntries(q.openings.map((o) => [o.id, o.kind])), was = kinds(now), is = kinds(p);
+    for (const id of ['hall-bath-door', 'linen-door']) expect([was[id], is[id]], id).toEqual(['door', 'cased']);
+    expect(is['front-door']).toBe('door');
+    for (const [id, kind] of Object.entries(was)) if (kind === 'window' || kind === 'slider' || kind === 'garage') expect(is[id], id).toBe(kind);
+    expect(p.openings.some((o) => o.kind === 'closet')).toBe(false);
+  });
+  it('seals the slab in every room of the house, and leaves the walls bare', () => {
+    expect(SAMPLES.find((o) => o.id === SLAB)?.look?.maps?.color).toBe('surfaces/slab-sealed.webp');
+    for (const r of p.rooms) expect(r.cover, r.id).toEqual(onHouseFloor(r) ? { floor: { optionId: SLAB } } : now.rooms.find((q) => q.id === r.id)!.cover);
+    expect(p.rooms.filter(onHouseFloor)).toHaveLength(10);
+  });
+  it('comes with your products, like the cabinet from the entry and the tile from your photos', () => {
+    expect(p.catalog.find((o) => o.id === ENTRY_CABINET.id)?.sizeIn).toEqual({ w: 63, h: 36 });
+    expect(p.catalog.map((o) => o.id)).toEqual(expect.arrayContaining(PHOTO_TILES.map((o) => o.id)));
+    expect(now.catalog).toEqual(p.catalog);
   });
 });
 
 describe('plates on the walls', () => {
   it('hangs every switch, outlet and vent flat against a wall, clear of doors and windows', () => {
-    const p = defaultProject(), all = faces(p);
+    const p = defaultProject('now'), all = faces(p);
     for (const t of p.things.filter((x) => ['Light switch', 'Power outlet', 'Air vent'].includes(x.category))) {
       const f = all.find((q) => rotFrom(q) === t.rot && Math.abs((isFlat(q.wall) ? t.y : t.x) - q.at) < 0.01 && q.strips.some((s) => s.c0 <= (isFlat(q.wall) ? t.x : t.y) && s.c1 >= (isFlat(q.wall) ? t.x : t.y) && s.b0 <= t.elev && s.t0 >= t.elev + t.size.h));
       expect(f, t.id).toBeTruthy();
@@ -325,11 +255,8 @@ describe('plates on the walls', () => {
       for (const o of p.openings.filter((q) => q.wall === f!.wall.id)) expect(c + t.size.w / 2 <= o.at - 1.5 || c - t.size.w / 2 >= o.at + o.w + 1.5 || t.elev >= o.sill + o.h + 1.5 || t.elev + t.size.h <= o.sill, `${t.id} and ${o.id}`).toBe(true);
     }
   });
-  it('knows them by their names', () => {
-    expect(['Decora 15 Amp Single-Pole Rocker Light Switch, White', '20 Amp GFCI Receptacle', '15A Tamper-Resistant Duplex Outlet', 'Walnut ceiling fan with wall switch', 'LED mirror with touch switch'].map(guessCategory)).toEqual(['Light switch', 'Power outlet', 'Power outlet', 'Ceiling fan', 'Mirror']);
-  });
   it('opens plain windows, and not the high or frosted ones', () => {
-    const how = Object.fromEntries(defaultProject().openings.map((o) => [o.id, opensHow(o)]));
+    const how = Object.fromEntries(defaultProject('now').openings.map((o) => [o.id, opensHow(o)]));
     expect([how['end-window'], how['front-low-1'], how['front-window-1'], how.sidelight, how['high-1'], how['front-door']]).toEqual(['slide', 'pair', 'fixed', 'fixed', 'fixed', undefined]);
   });
 });

@@ -64,12 +64,6 @@ function fromFile(t: Thing, size: { w: number; d: number; h: number }, { files, 
   return out;
 }
 
-/** The color of light at a temperature in kelvin, as a lit lens or shade shows it: amber at 2200, warm at 2700, cooler and whiter toward 4000. */
-export function warmth(kelvin: number): string {
-  const t = Math.min(1, Math.max(0, (kelvin - 2000) / 2500));
-  return `hsl(${Math.round(28 + t * 22)}, ${Math.round(100 - t * 55)}%, ${Math.round(72 + t * 22)}%)`;
-}
-
 /** Cloth hung in folds from x0 to x1, from y0 up to y1, around z. */
 function drape(k: Kit, m: THREE.Material, x0: number, x1: number, y0: number, y1: number, z: number, deep: number) {
   const folds = Math.max(3, Math.round((x1 - x0) / 3.6)), n = Math.min(240, folds * 10), pos: number[] = [], at = (i: number, y: number): [number, number, number] => { const u = i / n; return [x0 + (x1 - x0) * u, y, z + Math.sin(u * Math.PI * 2 * folds) * deep * (y > y0 + 0.5 ? 0.8 : 1)]; };
@@ -117,20 +111,15 @@ export function buildThing(t: Thing, size: { w: number; d: number; h: number }, 
   if (!t.repeat || t.repeat.count < 2) return one;
   const out = new THREE.Group();
   if (one.userData.file) out.userData.file = true;
-  out.userData.aim = one.userData.aim;
   for (let i = 0; i < t.repeat.count; i++) { const c = i ? one.clone() : one; c.position.x = (i - (t.repeat.count - 1) / 2) * t.repeat.spacing; out.add(c); }
   return out;
 }
 
 function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mats, textures, option, top, holes, bays, well, gap, outer }: Stuff): THREE.Group {
   const k = new Kit(), shape = shapeOf(t), color = option?.swatch ?? t.now ?? TODAY[shape] ?? PORCELAIN;
-  let back: THREE.Group | undefined;
   if (option?.isNone) return new THREE.Group();
   const flat = (c: string, rough = 0.55, metal = 0) => mats.flat(c, rough, metal), both = { side: THREE.DoubleSide };
-  /** What lights up takes the warmth of the light the product gives, when it says. */
-  const glow = (c?: string, strength?: number, cloth?: boolean) => mats.glow(option?.kelvin ? warmth(option.kelvin) : c, strength, cloth);
-  /** How far above (or below) the lit part its light really comes from, for lights that shine one way. */
-  let aim = 0;
+  const glow = (c?: string, strength?: number, cloth?: boolean) => mats.glow(c, strength, cloth);
   const white = mats.flat(shape === 'toilet' || shape === 'tub' ? color : PORCELAIN, 0.14, 0, both), chrome = flat(CHROME, 0.16, 1), steel = flat(STEEL, 0.34, 0.9), dark = flat(DARK, 0.35), brass = flat(BRASS, 0.26, 0.95), black = flat(DARK, 0.08);
   const face = option && (option.gen || option.textureId || option.look?.maps) ? mats.product(option, textures, {}, undefined, 'plain') : METAL.has(shape) ? flat(color, 0.24, 0.95) : flat(color, 0.5);
   const body = flat(color, 0.5), deeper = flat(shade(color, -9), 0.6), legs = flat(option?.gen?.kind === 'wood' ? shade(color, -6) : 'hsl(24, 34%, 28%)', 0.5);
@@ -150,19 +139,6 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
     if (!framed || W < 7 || H < 5) return k.box(m, W, H, 0.75, x, y0, z + 0.37);
     return k.box(m, W - r * 2 + 0.2, H - r * 2 + 0.2, 0.4, x, y0 + r - 0.1, z + 0.2).box(m, r, H, 0.75, x - W / 2 + r / 2, y0, z + 0.37).box(m, r, H, 0.75, x + W / 2 - r / 2, y0, z + 0.37)
       .box(m, W - r * 2, r, 0.75, x, y0, z + 0.37).box(m, W - r * 2, r, 0.75, x, y0 + H - r, z + 0.37);
-  };
-  /** A few bottles of spirits, tall and short, around x, z. */
-  const bottles = (x: number, y: number, z: number) => {
-    const tints = ['hsl(140, 40%, 20%)', 'hsl(30, 70%, 38%)', 'hsl(200, 10%, 86%)', 'hsl(350, 50%, 28%)', 'hsl(40, 60%, 52%)'];
-    ([[-3, -1.2, 11.5], [0.2, 1.6, 9], [3.2, -0.8, 12.5], [-0.8, 3, 7]] as const).forEach(([dx, dz, tall], i) => {
-      const r = tall > 10 ? 1.45 : 1.8, g = flat(tints[i % tints.length], 0.08);
-      k.turned(g, [[0.1, 0], [r, 0], [r, tall * 0.62], [r * 0.45, tall * 0.78], [0.42, tall * 0.86], [0.42, tall], [0.1, tall]], x + dx, y, z + dz).post(dark, 0.5, 0.5, 0.9, x + dx, y + tall - 0.2, z + dz, 12);
-    });
-  };
-  /** Coupe glasses on their stems. */
-  const coupes = (x: number, y: number, z: number, n = 4) => {
-    const g = mats.glass(0.3, 'hsl(200, 12%, 80%)');
-    for (let i = 0; i < n; i++) k.turned(g, [[1.3, 0], [0.18, 0.25], [0.18, 3.4], [1.6, 3.7], [2.1, 4.6], [1.95, 4.6], [0.1, 3.9]], x + ((i % 2) - 0.5) * 4.6, y, z + (Math.floor(i / 2) - 0.5) * 4.6);
   };
   const knobs = !option && shape.startsWith('cabinet'), cream = flat('hsl(42, 30%, 85%)', 0.35);
   // Slab doors open with a push or from the gap above, so they have nothing to hold.
@@ -206,14 +182,7 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
       break;
     }
     case 'tubDoor': {
-      if (option?.form === 'curtain') {
-        // A curtain on a rod across the front of the tub, drawn back toward one end.
-        const cloth = mats.flat(color, 0.95, 0, { side: THREE.DoubleSide, transparent: true, opacity: 0.9, depthWrite: false });
-        drape(k, cloth, -w / 2 + 1, w * 0.18, 0.5, h - 1.4, d / 2, 1.2);
-        k.rod(brass, 0.4, [-w / 2, h - 0.8, d / 2], [w / 2, h - 0.8, d / 2]);
-        break;
-      }
-      const chrome = option?.form === 'framed' ? metal() : flat(CHROME, 0.16, 1), g = option?.form === 'framed' ? mats.glass(0.08) : mats.glass(0.12, option ? shade(option.swatch, -40) : undefined);
+      const chrome = flat(CHROME, 0.16, 1), g = mats.glass(0.12, option ? shade(option.swatch, -40) : undefined);
       k.box(chrome, w, 1.2, 2, 0, h - 1.2, d / 2).box(chrome, w, 0.7, 2, 0, 0, d / 2).box(chrome, 0.9, h, 1.6, -w / 2 + 0.45, 0, d / 2).box(chrome, 0.9, h, 1.6, w / 2 - 0.45, 0, d / 2);
       k.box(g, w * 0.53, h - 2, 0.3, -w * 0.23, 0.8, d / 2 - 0.5).box(g, w * 0.53, h - 2, 0.3, w * 0.23, 0.8, d / 2 + 0.5);
       k.rod(chrome, 0.4, [-w * 0.1, h * 0.52, d / 2 - 1.8], [-w * 0.4, h * 0.52, d / 2 - 1.8]).rod(chrome, 0.4, [w * 0.1, h * 0.52, d / 2 + 1.8], [w * 0.4, h * 0.52, d / 2 + 1.8]);
@@ -223,9 +192,7 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
       // Tile, when it has some, is laid to its real size over the kit.
       const m = top ? mats.product(top, textures) : option ? mats.product(option, textures) : flat(color, 0.3);
       const end = Math.max(0.35, gap);
-      // The back is its own mesh, so a room seen from above can leave it out while the ends stay.
-      back = new Kit().box(m, w, h, 0.35, 0, 0, 0.18).build();
-      back.userData.back = true;
+      k.box(m, w, h, 0.35, 0, 0, 0.18);
       for (const s of [-1, 1]) {
         k.box(m, end, h, d, s * (w / 2 - end / 2), 0, d / 2);
         // The wall beside a short tub comes forward as well.
@@ -255,13 +222,6 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
       break;
     }
     case 'sconce': {
-      if (option?.form === 'uplight') {
-        // An alabaster bowl open to the ceiling, on a short arm.
-        k.rod(face, Math.min(2.2, w * 0.3), [0, h * 0.3, 0], [0, h * 0.3, 0.6]).rod(face, 0.35, [0, h * 0.3, 0.5], [0, h * 0.3, d * 0.55]);
-        k.turned(glow('hsl(38, 50%, 86%)', 0.7, true), [[0.1, 0], [w * 0.18, 0.2], [w * 0.42, h * 0.4], [w / 2, h * 0.62], [w / 2 - 0.3, h * 0.62]], 0, h * 0.3, d * 0.55);
-        aim = 4;
-        break;
-      }
       if (!option && /panel/i.test(t.name ?? '')) {
         // A porcelain lampholder with a bulb that opens into three lit panels, folded back a little.
         const porcelain = flat('hsl(40, 18%, 88%)', 0.3), white = flat('hsl(0, 0%, 95%)', 0.5), y = h / 2, hub = Math.min(4, d * 0.4), len = Math.min(w, h) / 2 - 1.8, at = d - hub * 0.6;
@@ -385,8 +345,7 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
     }
     case 'skylight': {
       // A white shaft from the ceiling up through the roof, and a dome on a curb. The dome starts at h.
-      // A skyspace has no frame to see from under it: the ceiling turns up into a white shaft at a knife edge, and the glass on top is flat, so the sky looks set into the ceiling.
-      const sky = option?.form === 'skyspace', { along, across } = well ?? { along: 0, across: 0 }, frame = flat(option && !sky ? color : 'hsl(205, 4%, 74%)', 0.4, 0.6), shaft = mats.flat(sky ? color : 'hsl(45, 14%, 94%)', sky ? 1 : 0.9, 0, both), curb = flat('hsl(42, 8%, 84%)', 0.85);
+      const { along, across } = well ?? { along: 0, across: 0 }, frame = flat(option ? color : 'hsl(205, 4%, 74%)', 0.4, 0.6), shaft = mats.flat('hsl(45, 14%, 94%)', 0.9, 0, both), curb = flat('hsl(42, 8%, 84%)', 0.85);
       const c = ([[-1, 0], [1, 0], [1, 1], [-1, 1]] as const).map(([x, z]) => ({ x: (x * w) / 2, z: z * d, y: (along * x * w) / 2 + across * (z - 0.5) * d })), pos: number[] = [];
       c.forEach((a, i) => { const b = c[(i + 1) % 4]; pos.push(a.x, a.y, a.z, b.x, b.y, b.z, b.x, h, b.z, a.x, a.y, a.z, b.x, h, b.z, a.x, h, a.z); });
       const walls = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -394,7 +353,7 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
       k.add(shaft, walls);
       const ring = (m: THREE.Material, wide: number, y: number, tall: number) => k.slab(m, w + wide * 2, tall, d + wide * 2, 0, y, d / 2, 0.2, [{ x: 0, z: d / 2, w: w + 0.1, d: d + 0.1, r: 0.01 }]);
       ring(curb, 1.5, h - 6, 6); ring(frame, 2, h, 0.6);
-      const n = 16, rise = sky ? 0.2 : Math.min(w, d) * 0.26, dome = new THREE.PlaneGeometry(w + 2, d + 2, n, n).rotateX(-Math.PI / 2), at = dome.attributes.position;
+      const n = 16, rise = Math.min(w, d) * 0.26, dome = new THREE.PlaneGeometry(w + 2, d + 2, n, n).rotateX(-Math.PI / 2), at = dome.attributes.position;
       for (let i = 0; i < at.count; i++) { const u = Math.abs(at.getX(i)) / (w / 2 + 1), v = Math.abs(at.getZ(i)) / (d / 2 + 1); at.setY(i, rise * Math.sqrt(Math.max(0, (1 - u ** 4) * (1 - v ** 4)))); }
       dome.computeVertexNormals();
       k.add(mats.dome(), dome.translate(0, h + 0.6, d / 2));
@@ -610,12 +569,7 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
         g.computeVertexNormals();
         k.add(mat, g);
       };
-      if (option?.form === 'mantel') {
-        // Plaster that tapers up to the top from a walnut shelf along the bottom.
-        const band = 3;
-        k.box(flat('hsl(22, 34%, 22%)', 0.5), w + 2, band, d + 1, 0, 0, (d + 1) / 2);
-        canopy(flat(color, 0.92), band, h, w * 0.78, d * 0.62);
-      } else if (h < 12) {
+      if (h < 12) {
         // Under a cupboard: a low lip along the front with its push buttons, and a visor that slopes back up to the cupboard.
         const lip = Math.min(1.8, h * 0.3), back = Math.min(2.2, d * 0.12), side = new THREE.Shape([[0, 0], [d, 0], [d, lip], [d - back, h], [0, h]].map(([a, b]) => new THREE.Vector2(a, b)));
         k.add(m, new THREE.ExtrudeGeometry(side, { depth: w, bevelEnabled: false }).rotateY(-Math.PI / 2).translate(w / 2, 0, 0));
@@ -674,15 +628,6 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
         k.post(mats.brushed(color), r, r, h - lens, 0, lens, c).post(glow('hsl(42, 30%, 92%)', 0.8), r * 0.9, r * 0.9, lens, 0, 0, c);
         break;
       }
-      if (option?.form === 'bowl') {
-        // An alabaster bowl on three rods, open to the ceiling, so most of its light goes up and comes back down off the ceiling.
-        const deep = Math.min(h * 0.35, 5);
-        k.post(face, 2.2, 2.4, 0.8, 0, h - 0.8, c);
-        for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI * 2; k.rod(face, 0.16, [Math.cos(a) * 1.6, h - 0.8, c + Math.sin(a) * 1.6], [Math.cos(a) * r * 0.92, deep, c + Math.sin(a) * r * 0.92]); }
-        k.turned(glow('hsl(38, 50%, 86%)', 0.7, true), [[0.1, 0], [r * 0.5, 0.3], [r * 0.85, deep * 0.6], [r, deep]], 0, 0, c);
-        aim = 4;
-        break;
-      }
       if (!option || h < 9) k.post(option ? face : flat(color, 0.5), r, r, 0.8, 0, h - 0.8, c).turned(glow('hsl(42, 70%, 92%)', 0.8), [0, 0.14, 0.3, 0.45, 0.6, 0.75, 0.9, 1].map((q): [number, number] => [Math.max(0.1, r * 0.94 * Math.sin((q * Math.PI) / 2)), (h - 0.8) * (1 - Math.cos((q * Math.PI) / 2))]), 0, 0, c);
       else {
         const globe = /globe|ball|sphere/i.test(option.name), cord = h * (globe ? 0.42 : 0.5);
@@ -693,22 +638,6 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
       break;
     }
     case 'sofa': case 'armchair': {
-      if (option?.form === 'chesterfield') {
-        // Slim rolled arms lower than a buttoned back, one long seat cushion, and tall turned legs that show the floor under it.
-        const foot = 7, seat = Math.min(18, h * 0.6), back = 5, arm = Math.min(4, w * 0.12), roll = arm * 0.55, armTop = Math.min(h - 5, seat + 8), tuft = flat(shade(color, -14), 0.6);
-        for (const x of [-w / 2 + 2, w / 2 - 2]) for (const z of [2, d - 2]) k.post(legs, 1.1, 0.7, foot, x, 0, z);
-        k.soft(body, w, 4, d, 0, foot, d / 2, 1).soft(body, w - 1, h - foot - 1.6, back, 0, foot, back / 2, 1.2);
-        k.rod(body, 1.6, [-w / 2 + 1.6, h - 1.6, back / 2], [w / 2 - 1.6, h - 1.6, back / 2]);
-        for (const s of [-1, 1]) {
-          const x = s * (w / 2 - arm / 2);
-          k.soft(body, arm, armTop - foot - roll, d, x, foot, d / 2, 1).rod(body, roll, [x + s * 0.3, armTop - roll, back], [x + s * 0.3, armTop - roll, d - 0.4]);
-        }
-        const inner = w - arm * 2;
-        k.soft(deeper, inner - 0.3, seat - foot - 4, d - back - 0.5, 0, foot + 4, back + (d - back) / 2, 1.2);
-        // Buttons in diamonds across the back.
-        for (let r = 0; r < 2; r++) for (let x = -inner / 2 + 3 + (r % 2) * 2.5; x < inner / 2 - 2; x += 5) k.ball(tuft, 0.35, 0.35, 0.25, x, seat + 3 + r * ((h - seat - 5) / 2), back + 0.05);
-        break;
-      }
       // A thin frame on splayed legs, narrow arms, and wings on a tall chair.
       const foot = 7, arm = Math.min(3.5, w * 0.1), seat = Math.min(18, h * 0.47), back = 4, inner = w - arm * 2, armTop = Math.min(h * 0.65, seat + 8);
       fourLegs(foot + 0.5, 2.5, 2.5);
@@ -807,29 +736,9 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
       }
       break;
     }
-    case 'tv': if (option?.form === 'easel') {
-      // A screen standing on the ledge of a walnut easel: two legs in front leaning back to the top, and a third behind.
-      const sh = Math.min(28.5, h * 0.48), y0 = h - sh - 4, zb = d * 0.62, zt = d * 0.22, zs = d * 0.5;
-      for (const s of [-1, 1]) k.rod(face, 0.6, [s * w * 0.34, 0, zb], [s * w * 0.12, h, zt]);
-      k.rod(face, 0.6, [0, 0, 0.6], [0, h - 5, zt - 1]).box(face, w * 0.8, 1.2, 4, 0, y0 - 1.2, zs + 0.5);
-      k.soft(dark, w, sh, 1.4, 0, y0, zs + 0.7, 0.3).box(flat('hsl(215, 12%, 7%)', 0.1), w - 0.7, sh - 0.8, 0.1, 0, y0 + 0.4, zs + 1.45);
-      break;
-    } else k.soft(dark, w, h, 1.6, 0, 0, d - 0.9, 0.3).box(flat('hsl(215, 12%, 7%)', 0.1), w - 0.7, h - 0.8, 0.1, 0, 0.45, d - 0.06).box(dark, 10, 8, d - 1.5, 0, h / 2 - 4, (d - 1.5) / 2); break;
+    case 'tv': k.soft(dark, w, h, 1.6, 0, 0, d - 0.9, 0.3).box(flat('hsl(215, 12%, 7%)', 0.1), w - 0.7, h - 0.8, 0.1, 0, 0.45, d - 0.06).box(dark, 10, 8, d - 1.5, 0, h / 2 - 4, (d - 1.5) / 2); break;
     case 'rug': k.slab(option ? mats.product(option, textures, {}, undefined, 'plain', 1) : body, w, h, d, 0, 0, d / 2, 0.5); break;
     case 'plant': {
-      if (t.category === 'Hanging plant') {
-        // A pot on three chains with fronds spilling over its rim and trailing down.
-        const pot = Math.min(7, h * 0.2), r = Math.min(w * 0.28, 5), y0 = h * 0.42, c = d / 2, leaf = mats.flat(color, 0.65, 0, both), leaf2 = mats.flat(shade(color, 8), 0.65, 0, both), stem = flat('hsl(80, 24%, 30%)', 0.8);
-        for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI * 2; k.rod(brass, 0.08, [0, h, c], [Math.cos(a) * r, y0 + pot, c + Math.sin(a) * r]); }
-        k.turned(flat('hsl(28, 40%, 52%)', 0.85), [[0.1, 0], [r * 0.7, 0], [r, pot], [r * 0.92, pot], [0.1, pot * 0.85]], 0, y0, c);
-        for (let i = 0; i < 16; i++) {
-          const a = i * 2.4, out = r * (1.1 + (i % 3) * 0.25), fall = y0 * (0.35 + ((i * 7) % 5) * 0.14), m = i % 2 ? leaf : leaf2;
-          const rim: [number, number, number] = [Math.cos(a) * r * 0.8, y0 + pot + 0.5, c + Math.sin(a) * r * 0.8], tip: [number, number, number] = [Math.cos(a) * out * 1.6, y0 + pot - fall, c + Math.sin(a) * out * 1.6];
-          k.pipe(stem, 0.12, [rim, [Math.cos(a) * out * 1.3, y0 + pot + 2.5, c + Math.sin(a) * out * 1.3], [Math.cos(a) * out * 1.6, y0 + pot - fall * 0.4, c + Math.sin(a) * out * 1.6], tip]);
-          for (let q = 0; q < 6; q++) { const u = q / 5; k.ball(m, 1.3, 0.25, 0.8, Math.cos(a) * out * (1.2 + u * 0.4), y0 + pot + 1.5 - fall * u, c + Math.sin(a) * out * (1.2 + u * 0.4)); }
-        }
-        break;
-      }
       const pot = h * 0.24, r = Math.min(w * 0.26, pot * 0.6), leaf = mats.flat(color, 0.65, 0, both), leaf2 = mats.flat(shade(color, 8), 0.65, 0, both), c = d / 2;
       k.turned(flat('hsl(32, 26%, 78%)', 0.8), [[0.1, 0], [r * 0.8, 0], [r, pot * 0.94], [r, pot], [r * 0.86, pot], [r * 0.8, pot * 0.86], [0.1, pot * 0.86]], 0, 0, c);
       const blades = /snake/i.test(option?.name ?? ''), n = blades ? 13 : 17, tall = h - pot;
@@ -859,119 +768,20 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
       k.rod(brass, 0.45, [-w / 2 - 2, h - 0.8, d / 2], [w / 2 + 2, h - 0.8, d / 2]).ball(brass, 0.9, 0.9, 0.9, -w / 2 - 2, h - 0.8, d / 2).ball(brass, 0.9, 0.9, 0.9, w / 2 + 2, h - 0.8, d / 2);
       break;
     }
-    case 'strip': {
-      // Warm LEDs in an aluminum channel behind a milky lens, facing down under a cupboard or up along the top of a bookcase.
-      if (option?.form === 'cove') {
-        // A plaster ledge along the top of a wall, the light hidden behind its lip and washing the ceiling in its color.
-        const plaster = flat('hsl(40, 12%, 92%)', 0.9);
-        k.box(plaster, w, 0.75, d, 0, 0, d / 2).box(plaster, w, h, 0.75, 0, 0, d - 0.375).box(glow(color, 1.6), w - 0.4, 0.06, 0.6, 0, 0.8, d * 0.4);
-        aim = 3;
-        break;
-      }
-      const up = option?.form === 'up';
-      k.box(flat('hsl(210, 4%, 70%)', 0.35, 0.8), w, h, d, 0, 0, d / 2).box(glow('hsl(40, 90%, 88%)', 1.4), w - 0.4, 0.06, d * 0.6, 0, up ? h : -0.06, d / 2);
-      aim = up ? 3 : -3;
-      break;
-    }
-    case 'pictureLight': {
-      // A brass hood on an arm from a small plate, lighting the picture under it.
-      const m = mats.flat(color, 0.3, 0.75, both), y = h - 1.6;
-      k.box(m, 2.6, 3.4, 0.4, 0, 0, 0.2).rod(m, 0.25, [0, 1.7, 0.4], [0, y + 0.4, d - 1.4]);
-      k.add(m, new THREE.CylinderGeometry(1.3, 1.3, w, 24, 1, true, 0, Math.PI).rotateZ(Math.PI / 2).translate(0, y + 0.4, d - 1.4));
-      k.box(glow(), w - 1, 0.1, 1.6, 0, y - 0.2, d - 1.4);
-      aim = -4;
-      break;
-    }
-    case 'uplight': k.post(flat(DARK, 0.4, 0.3), w / 2, (w / 2) * 0.92, h - 0.2, 0, 0, d / 2, 24).post(glow(), w / 2 - 0.6, w / 2 - 0.6, 0.2, 0, h - 0.2, d / 2, 24); aim = 4; break;
-    case 'speaker': {
-      // A wood cabinet with a cloth grille over its front, on brass spikes when it stands on the floor.
-      const foot = h > 24 ? 1.5 : 0, cloth = flat('hsl(30, 6%, 17%)', 0.95);
-      if (foot) for (const x of [-w / 2 + 1.5, w / 2 - 1.5]) for (const z of [1.5, d - 1.5]) k.post(brass, 0.45, 0.1, foot, x, 0, z, 12);
-      k.box(face, w, h - foot, d - 0.4, 0, foot, (d - 0.4) / 2).box(cloth, w - 1, h - foot - 1, 0.4, 0, foot + 0.5, d - 0.2);
-      break;
-    }
-    case 'ottoman': {
-      // Buttoned upholstery on short turned feet, round or long.
-      const foot = 3.5, top = h - foot, tuft = flat(shade(color, -14), 0.6);
-      if (option?.form === 'round') {
-        const r = w / 2;
-        for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2 + 0.785; k.post(legs, 0.9, 0.6, foot, Math.cos(a) * r * 0.7, 0, d / 2 + Math.sin(a) * r * 0.7, 12); }
-        k.turned(body, [[0.1, 0], [r - 0.5, 0], [r, 1], [r, top - 2], [r - 1.5, top], [0.1, top + 0.4]], 0, foot, d / 2);
-        k.ball(tuft, 0.5, 0.3, 0.5, 0, foot + top + 0.3, d / 2);
-        for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; k.ball(tuft, 0.5, 0.3, 0.5, Math.cos(a) * r * 0.5, foot + top + 0.1, d / 2 + Math.sin(a) * r * 0.5); }
-      } else {
-        for (const x of [-w / 2 + 2.5, w / 2 - 2.5]) for (const z of [2.5, d - 2.5]) k.post(legs, 0.9, 0.6, foot, x, 0, z, 12);
-        k.soft(body, w, top, d, 0, foot, d / 2, 1.6);
-        const cols = Math.max(2, Math.round(w / 9)), rows = Math.max(1, Math.round(d / 9));
-        for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) k.ball(tuft, 0.5, 0.3, 0.5, -w / 2 + ((i + 0.5) * w) / cols, foot + top, ((j + 0.5) * d) / rows);
-      }
-      break;
-    }
-    case 'barCart': {
-      // A brass frame on wheels with two mirrored shelves, bottles and glasses on them.
-      const m = metal(), shelfM = flat('hsl(200, 8%, 82%)', 0.05, 1), wheel = 2.4, lower = wheel + 6, upper = h - 1.2;
-      for (const x of [-w / 2 + 1, w / 2 - 1]) for (const z of [1, d - 1]) k.rod(m, 0.35, [x, wheel, z], [x, h, z]).ball(dark, wheel / 2, wheel / 2, 0.8, x, wheel / 2, z);
-      for (const y of [lower, upper]) k.box(m, w - 1, 0.6, d - 1, 0, y, d / 2).box(shelfM, w - 2, 0.05, d - 2, 0, y + 0.6, d / 2);
-      k.pipe(m, 0.35, [[w / 2 - 1, h, 1], [w / 2 + 2, h + 2.5, 1.5], [w / 2 + 2, h + 2.5, d - 1.5], [w / 2 - 1, h, d - 1]]);
-      bottles(-w * 0.22, upper + 0.65, d / 2); coupes(w * 0.22, upper + 0.65, d / 2); bottles(w * 0.1, lower + 0.65, d / 2);
-      break;
-    }
-    case 'closet': {
-      // An open unit for a walk-in closet: sides, a hat shelf with a light under its front, and clothes on rails, shoes on shelves, or bags and sweaters.
-      const kind = option?.form ?? 'hanging', plinth = 3, inner = w - 1.5, shelf = h - 14;
-      k.box(face, 0.75, h, d, -w / 2 + 0.375, 0, d / 2).box(face, 0.75, h, d, w / 2 - 0.375, 0, d / 2).box(face, w, 1, d, 0, h - 1, d / 2).box(face, inner, plinth, d - 1, 0, 0, d / 2 - 0.5).box(face, inner, h, 0.4, 0, 0, 0.2);
-      k.box(face, inner, 0.75, d - 1, 0, shelf, d / 2).box(glow(), inner - 1, 0.06, 0.8, 0, shelf - 0.06, d - 2);
-      aim = -3;
-      const palette = ['hsl(30, 30%, 70%)', 'hsl(0, 0%, 10%)', 'hsl(40, 30%, 92%)', 'hsl(350, 40%, 76%)', 'hsl(152, 30%, 26%)', 'hsl(355, 46%, 30%)', 'hsl(218, 30%, 24%)', 'hsl(36, 40%, 82%)', 'hsl(24, 50%, 40%)'];
-      const pick = (i: number) => flat(palette[(i * 5 + 3) % palette.length], 0.9);
-      // Hat boxes on the shelf.
-      for (const x of [-inner * 0.3, inner * 0.05, inner * 0.32]) k.post(pick(Math.round(x)), 5, 5, 7, x, shelf + 0.75, d / 2, 24);
-      const rail = (y: number, long: number) => {
-        k.rod(brass, 0.35, [-inner / 2, y, d / 2], [inner / 2, y, d / 2]);
-        let x = -inner / 2 + 1.5;
-        for (let i = 0; x < inner / 2 - 2.5; i++) { const th = 0.9 + ((i * 7) % 5) * 0.35, len = long * (0.72 + ((i * 3) % 4) * 0.09); k.soft(pick(i), th, len, d - 6, x + th / 2, y - 1.2 - len, d / 2, 0.4); x += th + 0.4; }
-      };
-      if (kind === 'hanging') { rail(shelf - 2, 32); rail(shelf / 2 + 2, 30); }
-      else if (kind === 'long') rail(shelf - 2, 54);
-      else {
-        const n = kind === 'shoes' ? 7 : 4, step = (shelf - plinth) / n;
-        for (let s = 0; s < n; s++) {
-          const y = plinth + s * step + (s ? 0.75 : 0);
-          if (s) k.box(face, inner, 0.75, d - 1, 0, y - 0.75, d / 2);
-          for (let x = -inner / 2 + 1, i = 0; x < inner / 2 - (kind === 'shoes' ? 7 : 12); i++) {
-            const c = pick(i + s * 3);
-            if (kind === 'shoes') { for (const dx of [1.4, 4.4]) k.soft(c, 2.6, 2.2, 8.5, x + dx, y, d / 2 + 1, 0.8).rod(c, 0.18, [x + dx, y, d / 2 - 2.4], [x + dx, y + 2.8, d / 2 - 2.6]); x += 7.5; }
-            else if ((i + s) % 2) { for (let q = 0; q < 4; q++) k.soft(pick(i + q), 11, 1.5, 9, x + 5.5, y + q * 1.55, d / 2, 0.5); x += 12.5; }
-            else { k.soft(c, 10, 7, 4.5, x + 5, y, d / 2, 1).pipe(c, 0.22, [[x + 2.5, y + 7, d / 2], [x + 5, y + 10, d / 2], [x + 7.5, y + 7, d / 2]]); x += 12.5; }
-          }
-        }
-      }
-      break;
-    }
     case 'art': {
       const z = d + 0.02, inner = Math.min(w, h) * 0.12, aw = w - inner * 2, ah = h - inner * 2, paint = (c: string) => flat(c, 0.9), wide = w > h * 1.2;
       k.slabUp(flat('hsl(24, 34%, 28%)', 0.5), w, h, d, 0, 0, 0, 0.05).slabUp(paint('hsl(44, 26%, 94%)'), w - 1.2, h - 1.2, 0.05, 0, 0.6, d, 0.02);
       const put = (m: THREE.Material, s: THREE.Shape, lift: number) => k.add(m, new THREE.ShapeGeometry(s, 24).translate(0, h / 2, z + 0.05 + lift));
       const rect = (x: number, y: number, rw: number, rh: number) => roundAt(x, y, rw, rh);
-      if (option?.imageUrl || option?.textureId || option?.look?.maps) { if (option.textureId || option.look?.maps) k.add(mats.product(option, textures), new THREE.PlaneGeometry(aw, ah).translate(0, h / 2, z + 0.06)); else put(paint(color), rect(0, 0, aw, ah), 0); }
+      if (option?.textureId || option?.look?.maps) { if (option.textureId || option.look?.maps) k.add(mats.product(option, textures), new THREE.PlaneGeometry(aw, ah).translate(0, h / 2, z + 0.06)); else put(paint(color), rect(0, 0, aw, ah), 0); }
       else if (wide) { put(paint(shade(color, 26)), rect(0, 0, aw, ah), 0); put(paint(color), rect(0, -ah * 0.2, aw, ah * 0.6), 0.02); put(paint(shade(color, -16)), rect(0, -ah * 0.36, aw, ah * 0.28), 0.04); const sun = new THREE.Shape(); sun.absarc(aw * 0.2, ah * 0.22, ah * 0.13, 0, 7); put(paint('hsl(38, 76%, 62%)'), sun, 0.03); }
       else { const a = new THREE.Shape(), b = new THREE.Shape(); a.absarc(0, ah * 0.16, aw * 0.36, 0, 7); b.absarc(aw * 0.04, -ah * 0.26, aw * 0.4, Math.PI, 0); put(paint(color), a, 0.02); put(paint('hsl(184, 34%, 32%)'), b, 0.04); put(paint('hsl(42, 64%, 60%)'), rect(-aw * 0.26, -ah * 0.02, aw * 0.12, ah * 0.84), 0.03); }
       break;
     }
     default:
-      if (option?.form === 'bottles') { k.post(brass, 6, 6, 0.4, 0, 0, d / 2, 32); bottles(0, 0.4, d / 2); }
-      else if (option?.form === 'glasses') { k.post(brass, 6, 6, 0.4, 0, 0, d / 2, 32); coupes(0, 0.4, d / 2); }
-      else if (option?.form === 'turntable') {
-        // A wood plinth with a black platter, a record on it and a steel arm.
-        const top = Math.min(4, h * 0.6);
-        k.box(face, w, top, d, 0, 0, d / 2).post(dark, 5.9, 5.9, 0.6, -w * 0.12, top, d / 2, 48).post(flat('hsl(0, 0%, 8%)', 0.25), 5.8, 5.8, 0.08, -w * 0.12, top + 0.6, d / 2, 48).post(flat('hsl(355, 50%, 40%)', 0.6), 1.9, 1.9, 0.1, -w * 0.12, top + 0.65, d / 2, 24);
-        k.post(steel, 0.8, 0.9, 1.4, w * 0.36, top, d * 0.78).rod(steel, 0.18, [w * 0.36, top + 1.3, d * 0.78], [w * 0.02, top + 1, d * 0.46]);
-      } else if (option?.form === 'books') { let y = 0; for (let i = 0; i < 4; i++) { const bh = 1 + (i % 3) * 0.4; k.box(flat(['hsl(152, 26%, 24%)', 'hsl(356, 40%, 30%)', 'hsl(40, 30%, 80%)', 'hsl(218, 28%, 24%)'][i], 0.8), w - (i % 2) * 1.2, bh, d - (i % 3), (i % 2) * 0.5, y, d / 2); y += bh; } }
-      else k.box(face, w, h, d, 0, 0, d / 2);
+      k.box(face, w, h, d, 0, 0, d / 2);
   }
   const out = k.build(shape !== 'panel' && shape !== 'rug');
-  if (back) out.add(back);
-  if (aim) out.userData.aim = aim;
   return out;
 }
 

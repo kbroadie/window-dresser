@@ -1,14 +1,14 @@
 import { WALL_AREA } from '../../model/categories';
 import { useMemo } from 'react';
 import { Icon, IconButton, NumberField, Stepper } from '../../components/ui';
-import { makeLookup } from '../../model/budget';
+import { makeLookup } from '../../model/lookup';
 import { isStocked, toStock } from '../../model/stock';
 import { blockedBy } from '../../model/place';
 import { middle, mountOf, thingSize } from '../../model/things';
 import type { Opening, Thing } from '../../model/types';
 import { useStore } from '../../store';
 
-/** Exact numbers for whatever is picked, and its product's page. */
+/** Exact numbers for whatever is picked. */
 export function Details({ thing, opening, onClose }: { thing?: Thing; opening?: Opening; onClose: () => void }) {
   const catalog = useStore((s) => s.project.catalog), lookup = useMemo(() => makeLookup(catalog), [catalog]);
   const { open } = useStore.getState();
@@ -18,9 +18,7 @@ export function Details({ thing, opening, onClose }: { thing?: Thing; opening?: 
       <div className="details-head">
         <h2>Size</h2>
         <span className="icons">
-          {option?.url && <a className="icon-btn" href={option.url} target="_blank" rel="noopener noreferrer" aria-label={`Open at ${option.store}`} title={`Open at ${option.store}`}><Icon name="link" size={18} /></a>}
           {own && <IconButton icon="edit" label={`Edit ${option.name}`} onClick={() => open({ kind: 'edit', id: option.id })} />}
-          {own && <IconButton icon="rooms" label="Use in other rooms" onClick={() => open({ kind: 'apply', id: option.id })} />}
           <IconButton icon="close" label="Close" onClick={onClose} />
         </span>
       </div>

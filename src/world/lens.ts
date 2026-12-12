@@ -7,6 +7,8 @@ import { room, TONE } from './shade';
 
 /** Things that are see-through, the sky, and lines drawn over the picture. They are left out when looking for corners. */
 export const CLEAR = 1;
+/** Things that are only there to be pointed at. What you see in their place is drawn all at once. */
+export const POINT = 2;
 
 const FLAT = 'varying vec2 vUv;\nvoid main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 const pass = (uniforms: Record<string, THREE.IUniform>, fragmentShader: string, defines: Record<string, string | number> = {}) =>
@@ -100,14 +102,12 @@ void main() {
   // A little grain, so a smooth wall has no bands in it.
   gl_FragColor.rgb += (rand(gl_FragCoord.xy) + rand(gl_FragCoord.xy + 17.0) - 1.0) / 255.0;
 }`);
-    this.measure = pass({ tPicture: { value: this.picture.texture }, uSkip: { value: this.skip } }, `${TONE}
-uniform sampler2D tPicture; uniform vec4 uSkip; varying vec2 vUv;
+    this.measure = pass({ tPicture: { value: this.picture.texture } }, `${TONE}
+uniform sampler2D tPicture; varying vec2 vUv;
 void main() {
   float sum = 0.0, n = 0.0;
   for (int i = 0; i < 16; i ++) {
     vec3 c = texture2D(tPicture, vUv + (vec2(i & 3, i >> 2) / 4.0 - 0.375) / vec2(${W}.0, ${H}.0)).rgb;
-    // A plain backdrop behind the house says nothing about how bright the house is.
-    if (uSkip.a > 0.5 && all(lessThan(abs(c - uSkip.rgb), vec3(0.004)))) continue;
     n += 1.0;
     float peak = max(c.r, max(c.g, c.b));
     sum += log2(max(1e-5, dot(c, vec3(0.2126, 0.7152, 0.0722)) * unbend(min(peak, 0.9999)) / max(peak, 1e-5)));
@@ -175,9 +175,6 @@ void main() {
 
   private read(raw: Uint8Array, by: number) { return metered(Float32Array.from({ length: W * H }, (_, i) => (raw[i * 4] ? (raw[i * 4] / 255) * 25 - 18 - by : NaN)), W, H); }
 
-  /** A backdrop color to leave out of the metering, as linear red, green and blue, or null. */
-  private skip = new THREE.Vector4();
-  setSkip(c: THREE.Color | null) { if (c) this.skip.set(c.r, c.g, c.b, 1); else this.skip.set(0, 0, 0, 0); }
   private shrink() { const r = this.renderer; r.setRenderTarget(this.small); this.measure.render(r); r.setRenderTarget(null); }
 
   /** The right number of stops for the last picture, now. */

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { defaultProject } from '../data/defaultProject';
 import { newThing } from './apply';
-import { entriesIn } from './libraries';
 import { categoryOfPiece, pieceById, pieceOf, PIECES, usualFit } from './pieces';
 import { fitsOf, isReal, toStock } from './stock';
 import { shapeOf } from './things';
@@ -36,13 +35,9 @@ describe('stock pieces', () => {
   });
 
   it('knows which piece the cabinets from before pieces are', () => {
-    // The cabinets the house had before the remodel took them out, as they were saved.
-    const p = defaultProject(), byId = (id: string) => p.things.find((t) => t.id === id)!;
+    // The cabinets in the house as it is now.
+    const p = defaultProject('now'), byId = (id: string) => p.things.find((t) => t.id === id)!;
     const of = (id: string) => pieceOf(byId(id), shapeOf(byId(id)))?.id;
     expect([of('base-1'), of('base-2')]).toEqual(['base-blind', 'base']);
-  });
-
-  it('are listed in a library of their own, by kind', () => {
-    expect(entriesIn([], 'cabinets').map((k) => [k.category, k.entries.length])).toEqual([['Cabinets', 10], ['Cupboards', 7], ['Tall cabinet', 3]]);
   });
 });

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { defaultProject, withRemodel } from '../data/defaultProject';
+import { defaultProject } from '../data/defaultProject';
 import { eighths, feet, lengthsOf, nearestWalls, piecesAlong, planStrings, roomBox, roomRuns, runOpenings, runTops, tiersOf } from './roomDrawing';
 import { OUTSIDE } from './structure';
 
-const p = withRemodel(defaultProject()), rooms = p.rooms.filter((r) => r.shape.length && r.id !== OUTSIDE && !r.sky);
+const p = defaultProject('now'), bare = defaultProject(), rooms = p.rooms.filter((r) => r.shape.length && r.id !== OUTSIDE && !r.sky);
 const room = (id: string) => p.rooms.find((r) => r.id === id)!, runs = (id: string) => roomRuns(p, room(id));
 
 describe('writing lengths', () => {
@@ -35,7 +35,7 @@ describe('the walls of a room', () => {
     expect(runs('living').some((q) => q.open0 || q.open1)).toBe(true);
   });
   it('cuts a wall into lengths that cover it once, for each row of doors and windows', () => {
-    for (const r of rooms) for (const q of roomRuns(p, r)) for (const tier of tiersOf(runOpenings(p, q))) {
+    for (const h of [p, bare]) for (const r of rooms) for (const q of roomRuns(h, r)) for (const tier of tiersOf(runOpenings(h, q))) {
       const parts = piecesAlong(q, tier);
       expect(parts[0].a).toBeCloseTo(q.c0, 3); expect(parts[parts.length - 1].b).toBeCloseTo(q.c1, 3);
       parts.slice(1).forEach((s, i) => expect(s.a).toBeCloseTo(parts[i].b, 3));
@@ -45,10 +45,10 @@ describe('the walls of a room', () => {
 
 describe('the plan of a room', () => {
   it('gives every wall its length, and every door and window its width', () => {
-    for (const r of rooms) {
-      const all = roomRuns(p, r), segs = planStrings(p, r, all).flatMap((d) => d.segs);
+    for (const h of [p, bare]) for (const r of rooms) {
+      const all = roomRuns(h, r), segs = planStrings(h, r, all).flatMap((d) => d.segs);
       for (const q of all) expect(segs.some((s) => Math.abs(s.b - s.a - (q.c1 - q.c0)) < 0.1), `${r.name} ${q.letter}`).toBe(true);
-      for (const q of all) for (const { o } of runOpenings(p, q)) expect(segs.some((s) => s.id === o.id), `${r.name} ${o.id}`).toBe(true);
+      for (const q of all) for (const { o } of runOpenings(h, q)) expect(segs.some((s) => s.id === o.id), `${r.name} ${o.id}`).toBe(true);
     }
   });
   it('measures a spot to a wall each way, or to the line of one where the room is open', () => {

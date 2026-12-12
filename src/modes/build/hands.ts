@@ -1,11 +1,10 @@
-import { affected, categoriesFor, chosenOn, cover, coverOf, newThing, put } from '../../model/apply';
+import { affected, categoriesFor, chosenOn, cover, coverOf, newThing, put, sameTarget } from '../../model/apply';
 import { SAMPLES } from '../../data/samples';
 import { newId } from '../../io/schema';
 import { CATEGORIES, categoryDef, categoryRank, fits, pickableAs, RAISED_BAR, WALL_AREA, type CategoryGroup } from '../../model/categories';
 import { blockedBy, canFlip, canTurn, flipThing, measures, measuresIn, movedTo, moveWall, nameOf, OPENING_NAMES, OPENING_SIZE, placeAt, placeOpening, placeWall, removeWall, faceMeasures, roomMeasures, sizesOf, tape, type TapeEnd, turnThing, type Measure } from '../../model/place';
 import { CUT, gripAt, gripsOf, isStocked, stretch, toStock, type Grip } from '../../model/stock';
 import { categoryOfPiece, pieceById, usualFit } from '../../model/pieces';
-import { isOn } from '../../model/libraries';
 import { faces, formatIn, isFlat, opensHow, wallLine } from '../../model/structure';
 import { layoutChoices } from '../../textures/pattern';
 import { alongOf, elevOf, family, middle, mountOf, shapeOf, thingSize } from '../../model/things';
@@ -30,26 +29,20 @@ interface EdgePull { edge: Edge; room: string; face: string; area: Area; px: { x
 /** A handle on a cabinet being dragged: the cabinet as it was, and how many pixels on the screen an inch of pulling takes. */
 interface Pull { grip: Grip; thing: Thing; size: { w: number; d: number; h: number }; px: { x: number; y: number }; stamp: number }
 
-/** What can be added in the walk through: its kind, and whether it goes in a corner. */
-
 /** What a right click lands on: a wall or something standing up, a floor, or a counter. */
 export type Part = 'wall' | 'floor' | 'top';
 
 /** The buttons along the bottom, which are also the number keys. */
 export const MENU: CategoryGroup[] = ['Surfaces', 'Furniture', 'Bath', 'Kitchen & laundry', 'Lighting & air', 'Doors & windows', 'Other'];
 export const ADDS = ['door', 'slider', 'closet', 'window', 'cased', 'wall'] as const;
-/** The kinds of product in a group that you can put somewhere, and any of your own. */
-export function kindsIn(p: Project, group: CategoryGroup | null): string[] {
-  const own = group === 'Other' ? [...new Set(p.catalog.map((o) => o.category))].filter((c) => !CATEGORIES.some((d) => d.name === c)) : [];
-  return [...CATEGORIES.filter((c) => c.group === group && c.kind !== 'opening' && c.kind !== 'top').map((c) => c.name).sort((a, b) => categoryRank(a) - categoryRank(b)), ...own];
-}
+/** The kinds of product in a group that you can put somewhere. */
+export const kindsIn = (group: CategoryGroup | null): string[] => CATEGORIES.filter((c) => c.group === group && c.kind !== 'opening' && c.kind !== 'top').map((c) => c.name).sort((a, b) => categoryRank(a) - categoryRank(b));
 const WAYS: Pick<Opening, 'opens' | 'hinge' | 'swing'>[] = [{ opens: 'slide', hinge: 'lo' }, { opens: 'slide', hinge: 'hi' }, { opens: 'pair', swing: '+' }, { opens: 'pair', swing: '-' }, { opens: 'fixed' }];
 const nextWay = (o: Opening) => {
   const how = opensHow(o), at = how === 'slide' ? (o.hinge === 'hi' ? 1 : 0) : how === 'pair' ? (o.swing === '-' ? 3 : 2) : 4;
   return WAYS[(at + 1) % WAYS.length];
 };
 
-export { fullScreen } from '../../fullscreen';
 const optionOf = (t: Tool | null) => (t?.kind === 'thing' ? t.thing.category + t.thing.optionId : t?.kind === 'brush' ? t.category + t.optionId : t?.kind === 'opening' ? t.opening.kind : undefined);
 
 
@@ -106,17 +99,8 @@ export class Hands {
   }
   stop() { this.off.forEach((f) => f()); }
 
-  /** Build is on, or a cabinet is picked or in hand in the walk through, where cabinets can still be moved and resized. */
-  private get live() { const s = S(); return !s.shared && (s.mode === 'build' || (this.walkEdits && this.cabinetInPlay())); }
-  /** The walk through lets you pick up cabinets, and nothing else. */
-  private get walkEdits() { const s = S(); return s.mode === 'showroom' && !s.shared; }
-  private cabinetInPlay() {
-    const s = S(), t = s.tool, sel = s.sel;
-    if (t) return t.kind === 'thing' && isStocked(t.thing);
-    return sel?.kind === 'thing' && this.isCabinetId(sel.id);
-  }
-  /** Cabinets and the appliances that come in set sizes can be picked, moved and pulled in the walk through. */
-  private isCabinetId(id: string) { const t = S().project.things.find((x) => x.id === id); return !!t && isStocked(t); }
+  /** Editing is on. Otherwise you only look around, open doors and work the switches. */
+  private get live() { const s = S(); return !s.shared && s.mode === 'edit'; }
   private center() { const r = this.world.canvas.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height * (S().tool ? 0.56 : 0.5) }; }
 
   /* ---------- What you see ---------- */
@@ -138,10 +122,10 @@ export class Hands {
   private pointAt(x: number, y: number, ctrl: boolean) {
     const due = !this.pointing;
     this.pointing = { x, y, ctrl };
-    if (due) requestAnimationFrame(() => { const q = this.pointing; this.pointing = undefined; if (q && !this.presses.size && (this.live || this.walkEdits) && !S().tool) this.hoverAt(q.x, q.y, q.ctrl); });
+    if (due) requestAnimationFrame(() => { const q = this.pointing; this.pointing = undefined; if (q && !this.presses.size && this.live && !S().tool) this.hoverAt(q.x, q.y, q.ctrl); });
   }
   private hoverAt(x: number, y: number, ctrl: boolean) {
-    const { world } = this, at = world.at(x, y)?.target, t = S().mode === 'build' || (at?.kind === 'thing' && this.isCabinetId(at.id)) ? at : undefined, h = t && JSON.stringify(t);
+    const { world } = this, at = world.at(x, y)?.target, t = at, h = t && JSON.stringify(t);
     world.canvas.style.cursor = world.gripAt(x, y) ? 'grab' : h ? ((h === JSON.stringify(S().sel) || (t!.kind === 'thing' && S().also.includes(t!.id))) && (t!.kind === 'thing' || t!.kind === 'opening') && !ctrl ? 'grab' : 'pointer') : 'default';
     if (h !== this.hover) { this.hover = h; this.remark(); }
   }
@@ -235,7 +219,7 @@ export class Hands {
   /** Handles on a picked cabinet, appliance, fixture or shelf, to pull it to another real size. */
   private gripsOn(p: Project): { key: string; at: [number, number, number] }[] {
     const s = S(), sel = s.sel;
-    const face = (this.live || this.walkEdits) && !s.tool && sel?.kind === 'wall' ? this.areaOn(p, sel) : undefined;
+    const face = this.live && !s.tool && sel?.kind === 'wall' ? this.areaOn(p, sel) : undefined;
     if (face) return edgesOf(face.f, face.area).filter((g) => !this.pulled || g.key === this.pulled).map((g) => ({ key: g.key, at: g.at }));
     const t = this.live && !s.tool && sel?.kind === 'thing' ? p.things.find((x) => x.id === sel.id) : undefined;
     if (!t || t.locked || !isStocked(t)) return [];
@@ -249,14 +233,14 @@ export class Hands {
   private remark() {
     const s = S(), w = this.world;
     w.clearMarks();
-    if (!this.live && !this.walkEdits) return;
+    if (!this.live) return;
     const t = s.tool, on = this.pending?.on;
     if (t?.kind === 'brush') { if (on) w.mark(affected(s.project, on, s.scope, t.category), 'pick'); return; }
     const wall = this.wallIn(t);
     if (wall) { w.mark(faces(this.pending!.project).filter((f) => f.wall.id === wall).map((f) => ({ kind: 'wall', room: f.room, face: f.id })), 'good'); return; }
     if (t) { if (on) w.mark([on], this.pending?.problem ? 'bad' : 'good'); return; }
     if (s.sel) w.mark([...this.sweep(s.sel), ...s.also.map((id): Target => ({ kind: 'thing', id }))], 'pick');
-    if (this.hover) { const h = JSON.parse(this.hover) as Target; if (this.hover !== JSON.stringify(s.sel) && !(h.kind === 'thing' && s.also.includes(h.id))) w.mark([h], 'hover'); }
+    if (this.hover) { const h = JSON.parse(this.hover) as Target; if (!sameTarget(s.project, h, s.sel) && !(h.kind === 'thing' && s.also.includes(h.id))) w.mark([h], 'hover'); }
   }
 
   /** What a change to the selected thing would touch. */
@@ -316,7 +300,7 @@ export class Hands {
 
   private wants(category: string) {
     const d = categoryDef(category);
-    return { surface: category === 'Floor' ? 'a floor' : category === 'Ceiling' ? 'a ceiling' : 'a wall', trim: 'a wall', top: 'a counter', opening: category === 'Window' ? 'a window' : category === 'Closet door' ? 'a closet door' : 'a door', object: 'one to swap', item: '' }[d.kind];
+    return { surface: category === 'Floor' ? 'a floor' : category === 'Ceiling' ? 'a ceiling' : 'a wall', trim: 'a wall', top: 'a counter', opening: category === 'Window' ? 'a window' : category === 'Closet door' ? 'a closet door' : 'a door', object: 'one to swap', none: '' }[d.kind];
   }
 
   /** The nearest sensible thing a finish can go on: walls show through what hangs on them. */
@@ -349,7 +333,7 @@ export class Hands {
 
   /** A right click on a wall, a floor, a counter or a thing brings up the finishes that suit it and others of its kind to swap it for, where you clicked. Anywhere else it puts down what is in hand. */
   private right(x: number, y: number) {
-    const s = S(), hit = s.tool || s.shared ? undefined : this.world.at(x, y), at = hit?.target, part = at && partOf(s.project, at, hit.aim.z, this.world.lookup);
+    const s = S(), hit = s.tool || !this.live ? undefined : this.world.at(x, y), at = hit?.target, part = at && partOf(s.project, at, hit.aim.z, this.world.lookup);
     if (at && part) useStore.setState({ patterns: { target: at, part, x, y } });
     else this.cancel();
   }
@@ -415,7 +399,7 @@ export class Hands {
   grab() {
     const s = S(), m = this.aim ?? this.center(), hit = this.world.at(m.x, m.y), door = this.world.door(hit), t = hit?.target;
     if (door) { this.world.use(door); return; }
-    if (!this.live || s.tool || t?.kind !== 'thing' || (s.mode !== 'build' && !this.isCabinetId(t.id))) return;
+    if (!this.live || s.tool || t?.kind !== 'thing') return;
     if (JSON.stringify(t) !== JSON.stringify(s.sel)) this.choose(t);
     this.pickUp(m);
   }
@@ -428,7 +412,7 @@ export class Hands {
   /** Turn what is in hand now, and again and again while the button is held. */
 
   private tried = 0;
-  /** E in Build: set down what you hold, or pick up what you are looking at, or pick the wall, floor or ceiling there. With Shift, keep another in hand. E again soon after sets it down even where something is in the way. */
+  /** E while editing: set down what you hold, or pick up what you are looking at, or pick the wall, floor or ceiling there. With Shift, keep another in hand. E again soon after sets it down even where something is in the way. */
   workshop(again = false) {
     const s = S();
     if (!this.live) { this.grab(); return; }
@@ -439,22 +423,29 @@ export class Hands {
     this.choose(t);
   }
 
-  /** Delete in the walk through: take out what is picked, with anything picked along with it, or the finish picked on a wall. Something new in hand is let go. */
+  /** Delete: take out what is picked, with anything picked along with it, or the finish on part of a picked wall. Something new in hand is let go. */
   takeOut() {
     const s = S(), sel = s.sel;
-    if (s.tool) { if (s.tool.kind === 'thing' && !s.tool.from) s.hold(null); return; }
-    if (sel?.kind === 'wall') { this.remove(); return; }
-    if (sel?.kind !== 'thing' || !this.isCabinetId(sel.id)) return;
+    if (!this.live) return;
+    if (s.tool) { this.remove(); return; }
+    if (sel?.kind === 'wall') {
+      // The finish comes off, and the paint shows again.
+      if (!areaCover(s.project.rooms.find((r) => r.id === sel.room), sel.face)) return;
+      s.select(null);
+      s.edit((p) => { const r = p.rooms.find((q) => q.id === sel.room); if (r) delete r.cover[sel.face]; });
+      s.say('Took the finish off the wall.', true);
+      return;
+    }
+    if (sel?.kind === 'opening') { this.remove(); return; }
+    if (sel?.kind !== 'thing') return;
     const ids = [sel.id, ...s.also];
     s.select(null);
     for (const id of ids) this.drop(id);
   }
 
-  /** R in Build: put away what you hold or are looking at. */
+  /** R while editing: put away what you hold or are looking at. */
   store() {
     const s = S();
-    // In the walk through, a picked finish on a wall comes off.
-    if (!this.live && this.walkEdits && s.sel?.kind === 'wall' && !s.tool) { this.remove(); return; }
     if (!this.live) return;
     if (s.tool) { if ('from' in s.tool && s.tool.from) this.remove(); else this.cancel(); return; }
     const m = this.aim ?? this.center(), t = this.world.at(m.x, m.y)?.target;
@@ -498,7 +489,7 @@ export class Hands {
     if (!this.live) return;
     if (groups) { const i = s.group ? MENU.indexOf(s.group) : -1; s.setGroup(MENU[(i + by + MENU.length) % MENU.length]); s.setCategory(null); return; }
     if (!s.group) { s.setGroup(MENU[by > 0 ? 0 : MENU.length - 1]); return; }
-    const all = kindsIn(s.project, s.group);
+    const all = kindsIn(s.group);
     if (!all.length) return;
     const next = all[(all.indexOf(s.category ?? '') + by + all.length) % all.length];
     s.setCategory(next);
@@ -572,13 +563,6 @@ export class Hands {
     if (!sel) return;
     if (sel.kind === 'thing') this.drop(sel.id);
     else if (sel.kind === 'opening') { const o = s.project.openings.find((x) => x.id === sel.id)!; s.edit((p) => ({ ...p, openings: p.openings.filter((x) => x.id !== sel.id) })); s.say(`Took out the ${OPENING_NAMES[o.kind].toLowerCase()}.`, true); }
-    else if (sel.kind === 'wall' && s.mode !== 'build') {
-      // In the walk through, the finish comes off, and the paint shows again.
-      if (!areaCover(s.project.rooms.find((r) => r.id === sel.room), sel.face)) return;
-      s.select(null);
-      s.edit((p) => { const r = p.rooms.find((q) => q.id === sel.room); if (r) delete r.cover[sel.face]; });
-      s.say('Took the finish off the wall.', true);
-    }
     else if (sel.kind === 'wall') {
       const id = sel.face.slice(0, -1);
       s.select(null);
@@ -606,19 +590,7 @@ export class Hands {
   private tap(x: number, y: number, e: { shiftKey: boolean; altKey: boolean; ctrlKey: boolean; touch: boolean }) {
     if (this.taping) { this.tapeAt(x, y); return; }
     const s = S();
-    // In the walk through a click picks a cabinet, or lets it go, and otherwise opens and shuts doors and works switches. With Ctrl it adds one, or takes it out.
-    if (this.walkEdits && !s.tool) {
-      const hit = this.world.at(x, y), t = hit?.target;
-      if (t?.kind === 'thing' && this.isCabinetId(t.id)) { if (e.ctrlKey) s.pickToo(t.id); else this.choose(t); this.see(); return; }
-      // A finish on part of a wall is picked, to pull its edges.
-      if (t?.kind === 'wall' && !e.ctrlKey && areaCover(s.project.rooms.find((r) => r.id === t.room), t.face)) { this.choose(t); this.see(); return; }
-      if (e.ctrlKey) return;
-      if (s.sel) s.select(null);
-      const door = this.world.door(hit);
-      if (door) this.world.use(door);
-      return;
-    }
-    // With nothing to build, a tap opens and shuts things, and works the switches.
+    // While you only look around, a tap opens and shuts things, and works the switches.
     if (!this.live) { const door = this.world.door(this.world.at(x, y)); if (door) this.world.use(door); return; }
     if (s.tool) {
       this.aim = { x, y };
@@ -635,7 +607,7 @@ export class Hands {
 
   /** Pick something, or let it go if it is already picked. `keep` keeps anything else picked with Ctrl. */
   choose(t: Target | null, keep = false) {
-    const s = S(), same = !!t && JSON.stringify(t) === JSON.stringify(s.sel);
+    const s = S(), same = sameTarget(s.project, t, s.sel);
     s.select(same ? null : t, keep);
     if (!t || same) return;
     const all = categoriesFor(s.project, t);
@@ -654,7 +626,7 @@ export class Hands {
     if (mouse && e.button === 1) return;
     c.setPointerCapture(e.pointerId);
     const p: Press = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, moved: false, what: 'nothing' };
-    if ((this.live || (this.walkEdits && s.sel?.kind === 'wall')) && e.button === 0 && !(mouse && e.altKey) && !this.presses.size && !this.taping) {
+    if (this.live && e.button === 0 && !(mouse && e.altKey) && !this.presses.size && !this.taping) {
       const at = this.world.at(e.clientX, e.clientY)?.target, t = s.tool;
       p.target = at;
       // Take hold of what you are already holding, or of what is selected.
@@ -699,7 +671,7 @@ export class Hands {
       if (e.buttons) return;
       if (this.taping?.from) this.stretchTape();
       if (this.sizing && !S().sel) this.remeasure();
-      if (!this.live && !this.walkEdits) return;
+      if (!this.live) return;
       if (S().tool) { this.grip = { x: 0, y: 0, z: 0 }; this.see(); return; }
       this.pointAt(e.clientX, e.clientY, e.ctrlKey);
       return;
@@ -777,10 +749,10 @@ export class Hands {
   /** What the strip shows for a category: what is there now, your catalog, then samples. */
   static options(p: Project, category: string): (Option | null)[] {
     const at = (o: Option) => pickableAs(o, category) || (category === RAISED_BAR && o.category === 'Countertop') || (category === 'Ceiling' && o.category === 'Wall paint');
-    const kind = categoryDef(category).kind, seen = new Set<string>(), off = S().off;
-    // The same sample tile can be under more than one kind. Show it once. Anything switched off in its library isn't offered.
-    const samples = SAMPLES.filter((o) => at(o) && isOn(off, o) && !seen.has(o.name) && !!seen.add(o.name));
-    return [...(kind === 'item' ? [] : [null]), ...p.catalog.filter((o) => at(o) && isOn(off, o) && !(o.isNone && kind === 'object')), ...samples];
+    const kind = categoryDef(category).kind, seen = new Set<string>();
+    // The same sample tile can be under more than one kind. Show it once.
+    const samples = SAMPLES.filter((o) => at(o) && !seen.has(o.name) && !!seen.add(o.name));
+    return [null, ...p.catalog.filter((o) => at(o) && !(o.isNone && kind === 'object')), ...samples];
   }
 
   /** Use a product: on the selection if it fits there, or else take it in hand. */
@@ -829,15 +801,6 @@ export class Hands {
 
   use(category: string, option: Option | null) {
     const s = S(), kind = categoryDef(category).kind;
-    if (kind === 'item') {
-      if (!option) return;
-      const room = s.project.rooms.find((r) => r.id === s.roomId);
-      if (!room) return;
-      const has = room.extras.some((e) => e.optionId === option.id);
-      s.edit((p) => { const r = p.rooms.find((x) => x.id === s.roomId)!; r.extras = has ? r.extras.filter((e) => e.optionId !== option.id) : [...r.extras, { optionId: option.id }]; });
-      s.say(has ? `Took ${option.name} off the list for ${room.name}.` : `Added ${option.name} to the list for ${room.name}.`, true);
-      return;
-    }
     if (s.sel && categoriesFor(s.project, s.sel).includes(category)) { const next = put(s.project, s.sel, s.scope, category, option?.id ?? null); if (next) s.edit(() => next, `use-${JSON.stringify(s.sel)}`); return; }
     if (kind !== 'object') { s.hold({ kind: 'brush', category, optionId: option?.id ?? null }); return; }
     this.grip = { x: 0, y: 0, z: 0 };
@@ -850,7 +813,7 @@ export class Hands {
     const s = S(), t = s.tool, category = t?.kind === 'thing' && t.from ? t.thing.category : s.category;
     if (!category) return;
     const list = Hands.options(s.project, category), now = t ? (t.kind === 'thing' ? t.thing.optionId : t.kind === 'brush' ? t.optionId : null) : s.sel ? chosenOn(s.project, s.sel, category) : null;
-    if (!list.length || categoryDef(category).kind === 'item' || (t && t.kind !== 'thing' && t.kind !== 'brush')) return;
+    if (!list.length || (t && t.kind !== 'thing' && t.kind !== 'brush')) return;
     if (!t && !s.sel) { this.use(category, list.find((o) => o) ?? null); return; }
     const i = list.findIndex((o) => (o?.id ?? null) === now);
     this.use(category, list[(i + by + list.length) % list.length]);

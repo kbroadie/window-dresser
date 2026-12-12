@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom';
 import { download, Icon, IconButton, type IconName } from '../../components/ui';
 import { NORTH } from '../../data/house';
 import { coverOf, openingCategory, openingRooms } from '../../model/apply';
-import { makeLookup } from '../../model/budget';
+import { makeLookup } from '../../model/lookup';
 import { categoryDef, RAISED_BAR, WALL_AREA } from '../../model/categories';
 import { ASSUMED, frame, JOIST, type Member, type V3 } from '../../model/framing';
 import { nameOf, OPENING_NAMES } from '../../model/place';
@@ -13,7 +13,6 @@ import type { Lookup, Option, Project, Room, Wall } from '../../model/types';
 import { houseDxf, planDxf } from '../../io/dxf';
 import { today } from '../../io/schema';
 import { useStore } from '../../store';
-import { EDITING } from '../../config';
 import { AREA, BLOCK, bounds, CEILING, codeOf, Dim, ELECTRIC, FAINT, finishCodes, Fixture, H, INK, M, Notes, OpeningPlan, ROWS, scaleText, sqFt, Table, Tag, TAG, tagsFor, THIN, ThingPlan, W, type Col, type Ctx, type Sheet } from './pieces';
 import { roomSheets } from './RoomSheets';
 
@@ -351,7 +350,7 @@ export default function Docs() {
           <button className="btn" onClick={save}><Icon name="import" size={18} /> This sheet as SVG</button>
           <button className="btn" title="The house as a 3D model, for 2020 Design, SketchUp, AutoCAD and other design programs. One unit is one inch." onClick={() => dxf('House in 3D', houseDxf)}><Icon name="house" size={18} /> 3D house as DXF</button>
           <button className="btn" title="The floor plan as lines, to trace walls over in a design program. One unit is one inch." onClick={() => dxf('Floor plan', planDxf)}><Icon name="plans" size={18} /> Floor plan as DXF</button>
-          {EDITING && !shared && <button className="btn" onClick={() => useStore.getState().open({ kind: 'measured' })}><Icon name="ruler" size={18} /> Measured</button>}
+          {!shared && <button className="btn" onClick={() => useStore.getState().open({ kind: 'measured' })}><Icon name="ruler" size={18} /> Measured</button>}
         </div>
         <ol>{pages.map((s, i) => <li key={s.id}><button aria-current={s === page ? 'page' : undefined} onClick={() => setAt(i)}><strong>{s.id}</strong><span>{s.title}</span></button></li>)}</ol>
       </nav>

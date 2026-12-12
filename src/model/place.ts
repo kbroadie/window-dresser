@@ -447,11 +447,6 @@ export function walkTo(solids: Solid[], from: [number, number], to: [number, num
   return solids.some((s) => x > s.x0 && x < s.x1 && y > s.y0 && y < s.y1) ? from : [x, y];
 }
 
-/** What is over your head in a doorway, for anyone jumping through it. */
-export const overhead = (h: House): Solid[] => wallSolids(h).filter((s) => s.z0 >= 60);
-/** Doorways, for when a shut door stops you. */
-export const doorways = (h: House): Solid[] => openingSolids(h).filter((o) => o.way);
-
 /** Everything that stops you walking. */
 export const walkSolids = (h: House, lookup: Lookup): Solid[] => [
   ...wallSolids(h).filter((s) => s.z0 < 60 && s.z1 > 9),

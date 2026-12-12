@@ -17,6 +17,8 @@ export interface RoomCameraConfig {
   domElement: HTMLElement;
   /** Floor, walls and furniture, for zooming to the pointer. Anything not showing is passed over. */
   raycastTargets: THREE.Object3D[];
+  /** Layers to look for them on, besides the first. */
+  raycastLayers?: number[];
   /** Where the camera can go, in the scene's units. */
   roomBounds?: THREE.Box3;
   /** Default: 1.65 */
