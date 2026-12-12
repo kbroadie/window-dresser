@@ -54,6 +54,13 @@ describe('the 3D house for design programs', () => {
   });
 });
 
+it('says in both files that a unit is an inch', () => {
+  for (const dxf of [houseDxf(p, lookup), planDxf(p, lookup)]) {
+    const header = dxf.slice(0, dxf.indexOf('ENDSEC'));
+    expect(header).toContain('9\r\n$INSUNITS\r\n70\r\n1\r\n'); expect(header).toContain('9\r\n$MEASUREMENT\r\n70\r\n0\r\n');
+  }
+});
+
 describe('the floor plan to trace', () => {
   const { out, layers } = read(planDxf(p, lookup));
   it('lies flat and names every room', () => {

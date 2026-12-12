@@ -7,7 +7,7 @@ import type { House, Lookup, Opening, Pt, Shape, Thing, Wall } from '../model/ty
 
 /**
  * The house as DXF, which 2020 Design, AutoCAD, SketchUp, Chief Architect and most other design programs open.
- * It is written as DXF R12, the oldest version still read everywhere. That version has no place to say what a unit is, so it is always one inch.
+ * It is written as DXF R12, the oldest version still read everywhere. One unit is always one inch. That version has no place to say so, but the newer setting for it is written too, for the programs that look for it and the rest pass over.
  * Each kind of thing is on a layer of its own, to turn off what isn't needed. Plan y runs down the page and DXF y runs up it, so y is turned over.
  */
 
@@ -81,8 +81,8 @@ class Dxf {
     const v = (name: string, ...codes: (string | number)[]) => ['9', name, ...codes.map((c) => (typeof c === 'number' ? num(c) : c))], layers = [...this.used];
     return [
       '999', 'One drawing unit is one inch.',
-      // Architectural units, which are always inches.
-      '0', 'SECTION', '2', 'HEADER', ...v('$ACADVER', '1', 'AC1009'), ...v('$INSBASE', '10', 0, '20', 0, '30', 0), ...v('$EXTMIN', '10', this.lo[0], '20', this.lo[1], '30', this.lo[2]), ...v('$EXTMAX', '10', this.hi[0], '20', this.hi[1], '30', this.hi[2]), ...v('$LUNITS', '70', '4'), ...v('$LUPREC', '70', '4'), '0', 'ENDSEC',
+      // Architectural units, which are always inches. INSUNITS 1 is inches and MEASUREMENT 0 is not metric.
+      '0', 'SECTION', '2', 'HEADER', ...v('$ACADVER', '1', 'AC1009'), ...v('$INSBASE', '10', 0, '20', 0, '30', 0), ...v('$EXTMIN', '10', this.lo[0], '20', this.lo[1], '30', this.lo[2]), ...v('$EXTMAX', '10', this.hi[0], '20', this.hi[1], '30', this.hi[2]), ...v('$LUNITS', '70', '4'), ...v('$LUPREC', '70', '4'), ...v('$INSUNITS', '70', '1'), ...v('$MEASUREMENT', '70', '0'), '0', 'ENDSEC',
       '0', 'SECTION', '2', 'TABLES',
       '0', 'TABLE', '2', 'LTYPE', '70', '1', '0', 'LTYPE', '2', 'CONTINUOUS', '70', '0', '3', 'Solid line', '72', '65', '73', '0', '40', '0', '0', 'ENDTAB',
       '0', 'TABLE', '2', 'LAYER', '70', `${layers.length + 1}`, '0', 'LAYER', '2', '0', '70', '0', '62', '7', '6', 'CONTINUOUS', ...layers.flatMap((l) => ['0', 'LAYER', '2', l, '70', '0', '62', `${LAYERS[l]}`, '6', 'CONTINUOUS']), '0', 'ENDTAB',

@@ -282,7 +282,9 @@ Two buttons save the house as DXF, which 2020 Design, SketchUp Pro, AutoCAD, Chi
 - **3D house as DXF** is the whole house: walls with their openings, floors, ceilings, roof, doors, windows, and the cabinets, appliances, plumbing, outlets and lights as plain blocks at their real size. Furniture is left out.
 - **Floor plan as DXF** is flat, with dimensions and room names, to trace walls over.
 
-**One unit is one inch.** If the program asks, choose inches. In 2020 Design, use **File > Import > From Local Storage**. Each kind of thing is on its own layer, so turn off `ROOF` and `CEILINGS` to look in from above, or `CABINETS` and `APPLIANCES` to start a kitchen empty. The walls come in as a model to look at and measure from, so a designer may still need to draw their own over them. Bring the kitchen's printed sheets along too.
+**One unit is one inch.** The files say so, but not every program looks. If it asks, choose inches, and measure the whole house against the floor plan before drawing anything: about 25 times too small means it was read as millimeters. In 2020 Design, use **File > Import > From Local Storage**. Each kind of thing is on its own layer, so turn off `ROOF` and `CEILINGS` to look in from above, or `CABINETS` and `APPLIANCES` to start a kitchen empty. The walls come in as a model to look at and measure from, so a designer may still need to draw their own over them. Bring the kitchen's printed sheets along too.
+
+[Innerscene's free DXF viewer](https://www.innerscene.com/tools/dxf-viewer) always starts in millimeters. Choose **Tools > Source units > in (inches)** each time you open a file there.
 
 ## Presets
 
