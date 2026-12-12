@@ -59,11 +59,10 @@ describe('wall ends', () => {
   it('closes the ends that stand free, and only those', () => {
     const { p } = start(), ends = wallEnds(p), of = (id: string) => ends.filter((e) => e.wall.id === id);
     // The post above the bar, the step up to the ceiling by the kitchen, and the end of the low wall.
-    // The post is thicker than the low wall under it, so it stands out past it on the family room side all the way down.
-    expect(of('kitchen-family')).toMatchObject([{ dir: 1, bottom: 39.5 }, { dir: 1, bottom: 0 }]);
-    expect(of('kitchen-entry')).toMatchObject([{ dir: 1, at: 307.25, bottom: 81 }]);
-    expect(of('kitchen-notch')).toMatchObject([{ dir: 1, at: 339.125, bottom: 0 }]);
-    expect(of('bar-end')).toMatchObject([{ dir: -1, at: 376.375, bottom: 0 }]);
+    expect(of('kitchen-family')).toMatchObject([{ dir: 1, bottom: 39.5 }]);
+    expect(of('kitchen-entry')).toMatchObject([{ dir: 1, at: 307, bottom: 81 }]);
+    expect(of('kitchen-notch')).toMatchObject([{ dir: 1, at: 338.5, bottom: 0 }]);
+    expect(of('bar-end')).toMatchObject([{ dir: -1, at: 375.5, bottom: 0 }]);
     for (const id of ['back', 'bath-2', 'hall-back', 'kitchen-living', 'bar', 'closet-3']) expect(of(id), id).toEqual([]);
   });
 });
@@ -215,18 +214,20 @@ describe('the stripped house', () => {
     expect([...usedIn(now)]).toEqual([]);
     expect([...usedIn(p)]).toEqual([SLAB]);
   });
-  it('keeps every wall, with the half wall cut down, and the ceilings and roof', () => {
+  it('keeps every wall, with the half walls as tall as they are, and the ceilings and roof', () => {
     const not = (q: Project) => q.walls.filter((w) => w.id !== 'bar' && w.id !== 'bar-end');
     expect(not(p)).toEqual(not(now));
-    expect(p.walls.filter((w, i) => w.h !== now.walls[i].h).map((w) => [w.id, w.h])).toEqual([['bar', 34.5], ['bar-end', 34.5]]);
+    expect([p, now].map((q) => q.walls.filter((w) => w.id.startsWith('bar')).map((w) => [w.id, w.h]))).toEqual([[['bar', 39.5], ['bar-end', 39.5]], [['bar', 39.5], ['bar-end', 39.5]]]);
     expect(p.walls.map((w) => w.id)).toEqual(now.walls.map((w) => w.id));
     expect([p.low, p.roof, p.rooms.map((r) => r.shape)]).toEqual([now.low, now.roof, now.rooms.map((r) => r.shape)]);
   });
-  it('carries the half wall on from the wall beside the range, level with it on both sides, and leaves the one at its end as thick as it was', () => {
-    const at = (id: string) => wallBox(p.walls.find((w) => w.id === id)!, p.walls), range = at('kitchen-family'), bar = at('bar'), end = p.walls.find((w) => w.id === 'bar-end')!;
-    expect([bar.x0, bar.x1]).toEqual([range.x0, range.x1]);
-    expect(bar.y0).toBeLessThanOrEqual(range.y1);
-    expect([end.t, at('bar-end').x1]).toEqual([4.25, range.x1]);
+  it('in either house carries the half wall on from the wall beside the range, level with it on both sides, and leaves the one at its end as thick as it was', () => {
+    for (const h of [p, now]) {
+      const at = (id: string) => wallBox(h.walls.find((w) => w.id === id)!, h.walls), range = at('kitchen-family'), bar = at('bar'), end = h.walls.find((w) => w.id === 'bar-end')!;
+      expect([bar.x0, bar.x1]).toEqual([range.x0, range.x1]);
+      expect(bar.y0).toBeLessThanOrEqual(range.y1);
+      expect([end.t, at('bar-end').x1]).toEqual([4.5, range.x1]);
+    }
   });
   it('has nothing in it but the skylight and the two tubs, and nothing is in the way', () => {
     expect(p.things.map((t) => t.category).sort()).toEqual(['Skylight', 'Tub', 'Tub']);

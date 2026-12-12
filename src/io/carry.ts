@@ -19,6 +19,7 @@ import seventeenth from '../data/house-17.json';
 import eighteenth from '../data/house-18.json';
 import nineteenth from '../data/house-19.json';
 import twentieth from '../data/house-20.json';
+import twentyFirst from '../data/house-21.json';
 import { rotFrom } from '../model/place';
 import { faces, isFlat, wallSpan } from '../model/structure';
 import { remap } from '../model/remap';
@@ -31,7 +32,7 @@ import { asJson, diff, patch, same } from './change';
  */
 
 /** The starting house as it was. */
-export const houseAt = (plan: number): House => (plan >= PLAN ? defaultHouse() : (structuredClone([first, second, third, fourth, fifth, sixth, seventh, eighth, ninth, tenth, eleventh, twelfth, thirteenth, fourteenth, fifteenth, sixteenth, seventeenth, eighteenth, nineteenth, twentieth][plan - 1] ?? first) as unknown as House));
+export const houseAt = (plan: number): House => (plan >= PLAN ? defaultHouse() : (structuredClone([first, second, third, fourth, fifth, sixth, seventh, eighth, ninth, tenth, eleventh, twelfth, thirteenth, fourteenth, fifteenth, sixteenth, seventeenth, eighteenth, nineteenth, twentieth, twentyFirst][plan - 1] ?? first) as unknown as House));
 /** Which measurements something saved started from. The first ones weren't marked. */
 export const planOf = (plan: unknown) => (typeof plan === 'number' ? plan : 1);
 
@@ -99,8 +100,10 @@ export function thingsIn(list: Thing[], then: House, now: House): Thing[] {
   return [...kept, ...added].map((t) => { if (!t.on || [...kept, ...added].some((x) => x.id === t.on)) return t; const n = { ...t }; delete n.on; return n; });
 }
 
-/** Onto the latest measurements, from the ones it started with. */
-export const carry = (h: House, from = 1): House => (from >= PICKED ? step(h, from, PLAN) : step(step(h, from, PICKED), PICKED, PLAN));
+/** Onto the latest measurements, from the ones it started with. A house that didn't start as it was measured, like the stripped one, says how it did. */
+export const carry = (h: House, from = 1, started: Started = (q) => q): House => (from >= PICKED ? step(h, from, PLAN, started) : step(step(h, from, PICKED, started), PICKED, PLAN, started));
+/** How a house started, from the house as it was measured then. */
+type Started = (h: House, plan: number) => House;
 
 /** Doors and windows found since, in the order the house has them. */
 function added(mine: Opening[], was: House, now: House): Opening[] {
@@ -136,8 +139,8 @@ function joined<T extends { id: string }>(mine: T[], was: T[], now: T[]): T[] {
   return out;
 }
 
-function step(h: House, from: number, to: number): House {
-  const was = houseAt(from), now = houseAt(to), own = rebuilt(h, was, now, from), split = from === 1;
+function step(h: House, from: number, to: number, started: Started): House {
+  const was = started(houseAt(from), from), now = started(houseAt(to), to), own = rebuilt(h, was, now, from), split = from === 1;
   if (own && !split) return h;
   if (own) {
     // It's their own layout now, so it stays where they put it. The front wall still comes in three pieces.

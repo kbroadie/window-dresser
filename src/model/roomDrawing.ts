@@ -201,8 +201,10 @@ export function ceilingSpots(h: House, room: Room): { x: number; y: number; z: n
 /* ---------- Dimensions around the plan ---------- */
 
 export type Edge = 'top' | 'bottom' | 'left' | 'right';
-/** A string of dimensions: lengths end to end, measured from a wall. `at` is where the wall is, and `id` the door or window that length is the width of. */
-export interface DimString { edge: Edge; kind: 'parts' | 'walls' | 'overall'; segs: { a: number; b: number; at: number; id?: string }[] }
+/** A string of dimensions: lengths end to end, measured from a wall. `at` is where the wall is, `id` the door or window that length is the width of, and `way` an open way between two walls in line. */
+export interface DimString { edge: Edge; kind: 'parts' | 'walls' | 'overall'; segs: { a: number; b: number; at: number; id?: string; way?: boolean }[] }
+/** A gap between two walls at least this wide is somewhere to walk through. */
+const WAY = 18;
 /** Which edge of the plan a wall is measured along. */
 const edgeOf = (r: Run): Edge => (r.flat ? (r.side === '+' ? 'top' : 'bottom') : r.side === '+' ? 'left' : 'right');
 
@@ -239,7 +241,9 @@ export function planStrings(h: House, room: Room, runs: Run[]): DimString[] {
       // The lowest doors and windows first, then any over them.
       const tiers = row.map((r) => ({ r, tiers: tiersOf(runOpenings(h, r).sort((p, q) => p.bottom - q.bottom)) }));
       for (let i = 0; i < Math.max(0, ...tiers.map((q) => q.tiers.length)); i++) out.push({ edge, kind: 'parts', segs: tiers.flatMap(({ r, tiers: t }) => (t[i] ? piecesAlong(r, t[i]).map(({ a, b, part }) => ({ a, b, at: r.at, id: part?.o.id })) : [])) });
-      out.push({ edge, kind: 'walls', segs: row.map((r) => ({ a: r.c0, b: r.c1, at: r.at })) });
+      // Between two walls in line with nothing across the way is a way through.
+      const along = [...row].sort((p, q) => p.c0 - q.c0), ways = along.slice(1).flatMap((r, i) => { const a = along[i].c1, n = r.c0, m = (a + n) / 2; return n - a > WAY && !mine.some((q) => q.c0 < m && q.c1 > m) ? [{ a, b: n, at: far > 0 ? Math.min(r.at, along[i].at) : Math.max(r.at, along[i].at), way: true }] : []; });
+      out.push({ edge, kind: 'walls', segs: [...row.map((r) => ({ a: r.c0, b: r.c1, at: r.at })), ...ways] });
     }
     const [lo, hi, at] = edge === 'top' ? [b.x0, b.x1, b.y0] : edge === 'bottom' ? [b.x0, b.x1, b.y1] : edge === 'left' ? [b.y0, b.y1, b.x0] : [b.y0, b.y1, b.x1];
     // Once across and once along is enough, and only when no one wall already says it.

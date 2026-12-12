@@ -6,7 +6,7 @@ import { nameOf } from '../../model/place';
 import { eighths, faceWidths, facing, feet, fromLeft, isBuiltIn, lengthsOf, nearestWalls, piecesAlong, pieceSize, planStrings, roomBox, roomRuns, runOpenings, runProfile, runThings, runTops, tiersOf, wallPieces, type DimString, type Piece, type Run, type RunOpening, type RunThing } from '../../model/roomDrawing';
 import { cellsArea, floorCells, isFlat, middleOf, OUTSIDE, shapeBox, wallBox, wallLine } from '../../model/structure';
 import { corners, frontOf, mountOf, roomOf, shapeOf, thingSize } from '../../model/things';
-import type { Lookup, Opening, OpeningKind, Project, Room, Thing } from '../../model/types';
+import type { Lookup, Opening, OpeningKind, Project, Room, Thing, Wall } from '../../model/types';
 import { AREA, codeOf, ELECTRIC, FAINT, INK, Notes, OpeningPlan, sqFt, Table, Tag, TAG, THIN, type Col, type Ctx, type Sheet } from './pieces';
 
 /**
@@ -30,7 +30,7 @@ const SIZE = 'hsl(350, 65%, 34%)';
 
 interface Label { a: number; b: number; text: string; level: number }
 /** Lifts each length that is too wide for its place clear of the ones beside it. */
-function lift(segs: { a: number; b: number; text: string }[]): Label[] {
+export function lift(segs: { a: number; b: number; text: string }[]): Label[] {
   const ends: number[] = [];
   return [...segs].sort((p, q) => p.a - q.a).map((q) => {
     const w = wide(q.text), x0 = (q.a + q.b - w) / 2;
@@ -40,10 +40,10 @@ function lift(segs: { a: number; b: number; text: string }[]): Label[] {
     return { ...q, level };
   });
 }
-const depthOf = (labels: Label[]) => 17 + 10 * Math.max(0, ...labels.map((l) => l.level));
+export const depthOf = (labels: Label[]) => 17 + 10 * Math.max(0, ...labels.map((l) => l.level));
 
 /** Lengths end to end along a line, each with a slash at both ends. `from` is where the thin lines out to each end start. */
-function Chain({ labels, at, flat, from }: { labels: Label[]; at: number; flat: boolean; from: (i: number) => number }) {
+export function Chain({ labels, at, flat, from }: { labels: Label[]; at: number; flat: boolean; from: (i: number) => number }) {
   const P = (u: number, v: number) => (flat ? { x: u, y: v } : { x: v, y: u });
   return (
     <g>
@@ -69,7 +69,7 @@ const named = (tag: string | undefined, text: string) => (tag ? `${tag}: ${text}
 const partly = (tag: string | undefined, cut: boolean) => (tag && cut ? `${tag} part` : tag);
 /** Lengths along a string, rounded so the ones that run on from each other add up. */
 function textsOf(d: DimString, tag: (id: string) => string | undefined): string[] {
-  if (d.kind !== 'parts') return d.segs.map((s) => both(s.b - s.a));
+  if (d.kind !== 'parts') return d.segs.map((s) => (s.way ? `Opening: ${both(s.b - s.a)}` : both(s.b - s.a)));
   const out: string[] = [];
   for (let i = 0; i < d.segs.length;) {
     let j = i + 1;
@@ -92,10 +92,10 @@ function spacer() {
   return Object.assign(take, { isFree });
 }
 /** Which way along the page the room is from a wall: right or down is 1. */
-const sideOf = (r: Run) => (r.side === '+' ? 1 : -1);
+export const sideOf = (r: Run) => (r.side === '+' ? 1 : -1);
 const around = ([x, y]: Spot, d = 18): Spot[] => [[x, y], [x + d, y], [x - d, y], [x, y + d], [x, y - d], [x + d, y + d], [x - d, y - d], [x + d, y - d], [x - d, y + d]];
 
-const WallLetter = ({ x, y, text, r = 9, on = true }: { x: number; y: number; text: string; r?: number; on?: boolean }) =>
+export const WallLetter = ({ x, y, text, r = 9, on = true }: { x: number; y: number; text: string; r?: number; on?: boolean }) =>
   <g><circle cx={x} cy={y} r={r} fill={on ? INK : WHITE} stroke={INK} strokeWidth={0.7} /><text x={x} y={y + r * 0.42} fontSize={r * 1.25} fontWeight={700} textAnchor="middle" fill={on ? WHITE : INK}>{text}</text></g>;
 
 /* ---------- The plan of a room ---------- */
@@ -108,6 +108,16 @@ const WALLS: Col[] = [{ name: 'Wall', w: 36 }, { name: 'Length', w: 134 }, { nam
 const DOORS: Col[] = [{ name: 'Mark', w: 34 }, { name: 'Kind', w: 76 }, { name: 'Opening, W × H', w: 94 }, { name: 'Over the trim', w: 94 }, { name: 'Sill', w: 46 }];
 const OVER: Col[] = [{ name: 'Mark', w: 34 }, { name: 'Item', w: 122 }, { name: 'To a wall', w: 94 }, { name: 'And to', w: 94 }];
 
+/** The walls of a room with only the stretches that stand along it, out to the far side of the walls they meet at its corners, so what is behind them is left off. */
+export function ownWalls(p: Project, runs: Run[]): { q: Wall; z: ReturnType<typeof wallBox> }[] {
+  const all = runs.flatMap((r) => r.faces.map((f) => ({ q: f.wall, z: wallBox(f.wall, p.walls), flat: r.flat, c0: Math.min(...f.strips.map((s) => s.c0)), c1: Math.max(...f.strips.map((s) => s.c1)) })));
+  return all.map(({ q, z, flat, c0, c1 }) => {
+    const end = (c: number, dir: 1 | -1) => all.filter((o) => o.flat !== flat && (flat ? o.z.y0 < z.y1 && o.z.y1 > z.y0 : o.z.x0 < z.x1 && o.z.x1 > z.x0)).map((o) => (flat ? [o.z.x0, o.z.x1] : [o.z.y0, o.z.y1])).filter(([a, b]) => c + dir * 0.1 > a && c + dir * 0.1 < b).map(([a, b]) => (dir > 0 ? b : a)).reduce((m, n) => (dir > 0 ? Math.max(m, n) : Math.min(m, n)), c);
+    const a = end(c0, -1), b = end(c1, 1);
+    return { q, z: flat ? { ...z, x0: Math.max(z.x0, a), x1: Math.min(z.x1, b) } : { ...z, y0: Math.max(z.y0, a), y1: Math.min(z.y1, b) } };
+  });
+}
+
 function planSheet(p: Project, lookup: Lookup, tags: Map<string, string>, room: Room, runs: Run[], id: string): Sheet {
   const b = roomBox(p, room), w = b.x1 - b.x0, h = b.y1 - b.y0, strings = planStrings(p, room, runs);
   const opens = [...new Map(runs.flatMap((r) => runOpenings(p, r)).map((q) => [q.o.id, q])).values()];
@@ -115,8 +125,7 @@ function planSheet(p: Project, lookup: Lookup, tags: Map<string, string>, room: 
   const part = new Set(opens.filter((q) => q.cut).map((q) => q.o.id)), tag = (o: string) => partly(tags.get(o), part.has(o));
   // Doors that swing out of the room need paper past its walls.
   const swings = opens.filter(({ o }) => o.kind === 'door').map(({ o }) => { const z = p.walls.find((q) => q.id === o.wall)!, out = (o.swing === '+' ? 1 : -1) * (z.t / 2 + (o.opens === 'pair' ? o.w / 2 : o.w)), to = wallLine(z) + out; return isFlat(z) ? { top: b.y0 - to, bottom: to - b.y1, left: 0, right: 0 } : { top: 0, bottom: 0, left: b.x0 - to, right: to - b.x1 }; });
-  const only = WALLS_ONLY.has(room.id), old = markedIn(p, lookup, room, runs);
-  const mine = only ? [] : p.things.filter((t) => isBuiltIn(t) && roomOf(p, t, lookup) === room.id), over = mine.filter((t) => mountOf(t) === 'ceiling');
+  const only = WALLS_ONLY.has(room.id), mine = only ? [] : p.things.filter((t) => isBuiltIn(t) && roomOf(p, t, lookup) === room.id), over = mine.filter((t) => mountOf(t) === 'ceiling');
   /** Everything about the drawing at one scale: where each string goes, and how much room they take. */
   const at = (k: number) => {
     const used = { top: PAST * k + 8, bottom: PAST * k + 8, left: PAST * k + 8, right: PAST * k + 8 };
@@ -140,7 +149,7 @@ function planSheet(p: Project, lookup: Lookup, tags: Map<string, string>, room: 
       const { k, used, placed } = v, s = 1 / k, left = side ? AREA.x0 + Math.max(0, (WIDE - T - GAP - v.w) / 2) : AREA.x0 + (WIDE - v.w) / 2, top = side ? AREA.y0 + (HIGH - v.h) / 2 : AREA.y0;
       const X = (x: number) => (x - b.x0) * k, Y = (y: number) => (y - b.y0) * k, take = spacer();
       const r = { x0: b.x0 - PAST, x1: b.x1 + PAST, y0: b.y0 - PAST, y1: b.y1 + PAST };
-      const walls = p.walls.map((q) => ({ q, z: wallBox(q, p.walls) })).filter(({ z }) => z.x1 > r.x0 && z.x0 < r.x1 && z.y1 > r.y0 && z.y0 < r.y1).map(({ q, z }) => ({ q, x0: Math.max(z.x0, r.x0), x1: Math.min(z.x1, r.x1), y0: Math.max(z.y0, r.y0), y1: Math.min(z.y1, r.y1) }));
+      const walls = (only ? ownWalls(p, runs) : p.walls.map((q) => ({ q, z: wallBox(q, p.walls) }))).filter(({ z }) => z.x1 > r.x0 && z.x0 < r.x1 && z.y1 > r.y0 && z.y0 < r.y1).map(({ q, z }) => ({ q, x0: Math.max(z.x0, r.x0), x1: Math.min(z.x1, r.x1), y0: Math.max(z.y0, r.y0), y1: Math.min(z.y1, r.y1) }));
       // A window that runs on into the next room stops where the drawing does.
       const shown = (q: RunOpening): Opening => (q.cut ? { ...q.o, at: q.c0, w: q.c1 - q.c0 } : q.o);
       const electric = mine.filter((t) => ELECTRIC.has(shapeOf(t))), hung = mine.filter((t) => mountOf(t) !== 'ceiling' && !ELECTRIC.has(shapeOf(t)));
@@ -173,7 +182,6 @@ function planSheet(p: Project, lookup: Lookup, tags: Map<string, string>, room: 
               {hung.map((t) => { const up = mountOf(t) === 'wall'; return <polygon key={t.id} points={corners(t, lookup).map((q) => q.join(',')).join(' ')} fill={up ? 'none' : 'hsla(200, 30%, 90%, 0.6)'} stroke={up ? THIN : INK} strokeWidth={0.6 * s} strokeDasharray={up ? `${4 * s} ${3 * s}` : undefined} />; })}
               {walls.map(({ q, ...z }) => { const half = !!q.h && q.h < 60; return <rect key={q.id} x={z.x0} y={z.y0} width={z.x1 - z.x0} height={z.y1 - z.y0} fill={half ? FAINT : INK} stroke={half ? INK : 'none'} strokeWidth={0.6 * s} />; })}
               {opens.map((q) => <OpeningPlan key={q.o.id} o={shown(q)} p={p} s={s} />)}
-              {old.map(({ t }) => <polygon key={t.id} points={corners(t, lookup).map((q) => q.join(',')).join(' ')} fill="none" stroke={INK} strokeWidth={0.8 * s} strokeDasharray={`${5 * s} ${3 * s}`} />)}
             </g>
             {placed.map((d, i) => <Chain key={i} labels={d.labels} flat={d.flat} from={(j) => d.from[j]} at={d.edge === 'top' || d.edge === 'left' ? -d.off : (d.flat ? h * k : w * k) + d.off} />)}
             {lights.map(({ t, at: [x, y], tag }) => {
@@ -194,7 +202,6 @@ function planSheet(p: Project, lookup: Lookup, tags: Map<string, string>, room: 
               </g>
             ))}
             {doors.map(({ q, at: [x, y] }) => <Tag key={q.o.id} x={x} y={y} text={c.tags.get(q.o.id) ?? ''} round={false} />)}
-            {old.map(({ name, letter, t }) => { const [x, y] = onPage(t), face = frontOf(t.rot); return <text key={t.id} x={x + face.x * 4} y={y + face.y * 4 + 3} fontSize={8} fontWeight={700} textAnchor="middle" fill={INK} {...HALO}>{`${name.toUpperCase()}, WALL ${letter}`}</text>; })}
             {letters.map(({ q, r, at: [x, y] }) => <WallLetter key={q.letter} x={x} y={y} r={r} text={q.letter} />)}
           </g>
           {tables.map((t, i) => { const [x, y] = side ? [AREA.x1 - T, AREA.y0 + 16 + highs.slice(0, i).reduce((m, n) => m + n, 0)] : [AREA.x0 + i * (T + GAP), AREA.y0 + v.h + GAP + 16]; return <g key={i} transform={`translate(${x} ${y})`}>{t}</g>; })}
@@ -214,7 +221,7 @@ const APPLIANCES: [string, string][] = [['fridge', 'Refrigerator'], ['range', 'R
 /** The ones that aren't going for good, and what to say of them where they are out of the stripped house. */
 const KEPT: Record<string, string> = { dishwasher: 'is being kept', fridge: 'may be kept' };
 
-/** Rooms drawn as their walls alone, with only the places of the appliances marked on them, whether they are there or taken out. */
+/** Rooms drawn as their own walls alone. The notes say which walls the appliances are on, whether they are there or taken out. */
 const WALLS_ONLY = new Set(['kitchen']);
 
 /** The appliances of a room where they stand, or where they stood if they are taken out. Their elevation is set, since what they stand on may be gone too. */
@@ -263,7 +270,7 @@ function PlanAside({ p, room, guess, gone }: { p: Project; room: Room; guess: bo
     <g fill={INK} fontFamily="Helvetica, Arial, sans-serif">
       <text fontSize={9} fill={THIN}>ROOM</text><text y={16} fontSize={12}>{`${eighths(b.x1 - b.x0)} × ${eighths(b.y1 - b.y0)}`}</text><text y={31} fontSize={12}>{sqFt(cellsArea(floorCells(p, room)))}</text>
       <g transform={`translate(190 14) rotate(${NORTH})`}><circle r={14} fill="none" stroke={INK} strokeWidth={0.8} /><path d="M 0 -12 L 6 8 L 0 3 L -6 8 Z" /><text y={-17} fontSize={10} fontWeight={700} textAnchor="middle" transform={`rotate(${-NORTH} 0 -21)`}>N</text></g>
-      <Notes x={0} y={66} title="Notes" width={42} notes={['Sizes are in inches to the nearest 1/8, between finished walls.', 'Door and window openings are measured inside the trim.', 'Letters match the wall drawings after this sheet.', 'Dashed outlines hang on the wall or ceiling.', SOURCE, ...(guess ? [STAR] : []), ...(gone ? [gone] : [])]} />
+      <Notes x={0} y={66} title="Notes" width={42} notes={['Sizes are in inches to the nearest 1/8, between finished walls.', 'Door and window openings are measured inside the trim.', 'Letters match the wall drawings after this sheet.', ...(WALLS_ONLY.has(room.id) ? [] : ['Dashed outlines hang on the wall or ceiling.']), SOURCE, ...(guess ? [STAR] : []), ...(gone ? [gone] : [])]} />
     </g>
   );
 }
@@ -304,12 +311,10 @@ const LEAST = ITEMS.reduce((s, c) => s + c.w, 0);
 /** The narrowest a plain wall with nothing on it gets, for its name, and the widest a table grows. */
 const PLAIN = 200, MOST = LEAST + 130;
 
-interface WallView { taken: boolean; ghosts: RunThing[]; run: Run; opens: RunOpening[]; things: RunThing[]; fixed: RunThing[]; len: number; high: number }
-const viewOf = (p: Project, lookup: Lookup, room: Room, run: Run, old: Thing[]): WallView => {
-  const things = WALLS_ONLY.has(room.id) ? [] : runThings(p, run, room, lookup), ids = new Set(old.map((t) => t.id));
-  // The appliances, taken out or not.
-  const ghosts = old.length ? runThings({ ...p, things: [...p.things.filter((t) => !ids.has(t.id)), ...old] }, run, room, lookup).filter((q) => ids.has(q.t.id)) : [];
-  return { taken: ghosts.length > 0, ghosts, run, opens: runOpenings(p, run), things, fixed: things.filter((q) => isBuiltIn(q.t)), len: run.c1 - run.c0, high: Math.max(...runTops(p, run).map((t) => t.z)) };
+interface WallView { taken: boolean; run: Run; opens: RunOpening[]; things: RunThing[]; fixed: RunThing[]; len: number; high: number }
+const viewOf = (p: Project, lookup: Lookup, room: Room, run: Run, taken: boolean): WallView => {
+  const things = WALLS_ONLY.has(room.id) ? [] : runThings(p, run, room, lookup);
+  return { taken, run, opens: runOpenings(p, run), things, fixed: things.filter((q) => isBuiltIn(q.t)), len: run.c1 - run.c0, high: Math.max(...runTops(p, run).map((t) => t.z)) };
 };
 /** Cabinets and machines side by side, on the floor or up on the wall, which get a string of widths. */
 const standing = (v: WallView) => v.fixed.filter((q) => mountOf(q.t) === 'floor' && q.z1 - q.z0 > 10), upper = (v: WallView) => v.fixed.filter((q) => ['cabinetUpper', 'hood', 'microwave'].includes(shapeOf(q.t)));
@@ -391,7 +396,7 @@ function WallDrawing({ p, lookup, tags, codes, room, v, k, w, taken }: Ctx & { r
     return height(o.id, u, bottom, top0 + ((top1 - top0) * (c - c0)) / (c1 - c0 || 1));
   });
   // Small pieces choose first, since big ones have room to move over.
-  const inWay = [...things, ...v.ghosts].map(({ c0, c1, z0, z1 }): Box4 => [Math.min(U(c0), U(c1)), Z(z1), Math.max(U(c0), U(c1)), Z(z0)]);
+  const inWay = things.map(({ c0, c1, z0, z1 }): Box4 => [Math.min(U(c0), U(c1)), Z(z1), Math.max(U(c0), U(c1)), Z(z0)]);
   const plain = wallPieces(p, run).filter(bigEnough).sort((a, b) => (a.c1 - a.c0) * (a.t0 - a.b0) - (b.c1 - b.c0) * (b.t0 - b.b0)).map((q) => <PieceSize key={`${q.c0} ${q.b0}`} {...fitPiece(q, [Math.min(U(q.c0), U(q.c1)), Z(Math.min(q.t0, q.t1)), Math.max(U(q.c0), U(q.c1)), Z(Math.max(q.b0, q.b1))], inWay, take)} />);
   let y = ground + 8, up = -12;
   const strings = under.map((q, i): ReactNode => { const at = (y += depthOf(q)); y += 4; return <Chain key={i} labels={q} at={at} flat from={() => ground + 2} />; });
@@ -409,7 +414,6 @@ function WallDrawing({ p, lookup, tags, codes, room, v, k, w, taken }: Ctx & { r
         {opens.map(({ o, c0, c1, bottom, top0, top1 }) => <polygon key={o.id} points={`${U(c0)},${Z(bottom)} ${U(c1)},${Z(bottom)} ${U(c1)},${Z(top1)} ${U(c0)},${Z(top0)}`} fill={o.kind === 'window' || o.kind === 'slider' ? 'hsl(200, 40%, 94%)' : 'hsl(0, 0%, 96%)'} stroke={INK} strokeWidth={0.8} />)}
         {/* Furniture is only dashed in, as it isn't part of the house. */}
         {things.map(({ t, c0, c1, z0, z1 }) => { const fix = isBuiltIn(t); return <rect key={t.id} x={Math.min(U(c0), U(c1))} y={Z(z1)} width={(c1 - c0) * k} height={(z1 - z0) * k} fill={fix ? 'hsla(200, 30%, 90%, 0.6)' : 'none'} stroke={fix ? INK : THIN} strokeWidth={0.6} strokeDasharray={fix ? undefined : '3 2'} />; })}
-        {v.ghosts.map(({ t, c0, c1, z0, z1 }) => { const a = Math.min(U(c0), U(c1)), name = APPLIANCES.find(([id]) => id === t.id)![1]; return <g key={t.id}><rect x={a} y={Z(z1)} width={(c1 - c0) * k} height={(z1 - z0) * k} fill="none" stroke={INK} strokeWidth={0.8} strokeDasharray="5 3" /><text x={a + ((c1 - c0) * k) / 2} y={Z((z0 + z1) / 2)} fontSize={9} fontWeight={700} textAnchor="middle" fill={INK} {...HALO}>{name.toUpperCase()}</text></g>; })}
         {inside}{plain}
         <line x1={-8} y1={ground} x2={len + 8} y2={ground} stroke={INK} strokeWidth={1.6} />
         {over.map((q, i) => { const at = up; up -= depthOf(q) + 4; return <Chain key={i} labels={q} at={at} flat from={() => 0} />; })}
@@ -453,7 +457,7 @@ function rowsAt(views: WallView[], k: number, tags: Map<string, string>): { fits
 
 /** Every wall of a room, at 1/2 in. = 1 ft., or 3/8 in. when that takes fewer sheets, or smaller only when a wall wouldn't fit. */
 function wallSheets(p: Project, lookup: Lookup, tags: Map<string, string>, room: Room, runs: Run[], id: () => string): Sheet[] {
-  const gone = markedIn(p, lookup, room, runs), views = runs.map((r) => viewOf(p, lookup, room, r, gone.filter((g) => g.letter === r.letter).map((g) => g.t))), tries = WALL_SCALES.map((k) => ({ k, ...rowsAt(views, k, tags) })), fit = tries.filter((q) => q.fits), big = fit.filter((q) => q.k >= 3);
+  const gone = markedIn(p, lookup, room, runs), views = runs.map((r) => viewOf(p, lookup, room, r, gone.some((g) => g.letter === r.letter))), tries = WALL_SCALES.map((k) => ({ k, ...rowsAt(views, k, tags) })), fit = tries.filter((q) => q.fits), big = fit.filter((q) => q.k >= 3);
   const { k, pages } = (big.length ? big : fit.slice(0, 1)).reduce<(typeof tries)[number] | undefined>((a, b) => (a && a.pages.length <= b.pages.length ? a : b), undefined) ?? tries[tries.length - 1];
   return pages.map((page) => {
     const on = page.map((q) => q.v.run.letter), guess = page.some((q) => q.v.fixed.some((f) => isGuess(f.t)));

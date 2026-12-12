@@ -39,8 +39,8 @@ export const ASSUMED = [
 ];
 
 const span = (w: Wall): [number, number] => { const [a, b] = wallSpan(w); return [Math.min(a, b), Math.max(a, b)]; };
-/** Block was measured at 7.25 in.; the 10.75 in. wall between the baths is two rows of studs. */
-const block = (w: Wall) => w.t >= 7 && w.t < 9;
+/** Block was measured at 7.25 in. Anything else near that, like the walls between the baths and between the closets, is studs. */
+const block = (w: Wall) => Math.abs(w.t - 7.25) < 0.1;
 const posts = (w: Wall) => w.t < 5;
 /** How deep a header has to be for an opening this wide. */
 export const headerDepth = (width: number) => (width <= 38 ? 5.5 : width <= 62 ? 7.25 : width <= 86 ? 9.25 : 11.25);

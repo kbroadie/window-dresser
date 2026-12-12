@@ -1,6 +1,6 @@
 import { compressToEncodedURIComponent } from 'lz-string';
 import { describe, expect, it } from 'vitest';
-import { defaultProject, ENTRY_CABINET, SEED_OPTIONS, SLAB, startOver } from '../data/defaultProject';
+import { defaultProject, ENTRY_CABINET, SEED_OPTIONS, SLAB, startOver, strip } from '../data/defaultProject';
 import { PLAN } from '../data/house';
 import { plannedProject } from '../data/planned.fixture';
 import { onHouseFloor } from '../model/structure';
@@ -149,6 +149,17 @@ describe('saving and sharing', () => {
       own.openings.find((o) => o.id === 'front-window-1')!.h = 50;
       expect(low(raw(own))).toBe(1);
     });
+  });
+  it('moves a stripped house onto the kitchen as it was taped, half walls and all, and keeps what is in it', () => {
+    const fresh = defaultProject(), was = () => ({ ...defaultProject(), ...strip(houseAt(21), 21), plan: 21 }), all = (q: typeof fresh) => [q.walls, q.openings, q.rooms, q.low, q.things];
+    expect(was().walls.find((w) => w.id === 'bar')!.h).toBe(34.5);
+    expect(all(parseProject(json(was())))).toEqual(all(fresh));
+    const old = was(), put = (id: string, x: number, y: number, rot: number) => ({ id, category: 'Cabinets', optionId: null, x, y, rot, elev: 0, size: { w: 30, d: 24, h: 36 }, custom: true });
+    old.things.push(put('by-the-bar', 400.5, 250, 90), put('by-the-closet', 320, 205, 0), put('far', 100, 178, 0));
+    const at = (id: string) => { const t = parseProject(json(old)).things.find((q) => q.id === id)!; return [t.x, t.y]; };
+    expect(at('by-the-bar')[0]).toBe(400.25);
+    expect(at('by-the-closet')[1]).toBe(203.5);
+    expect(at('far')).toEqual([100, 178]);
   });
   it('shares the whole house, including products of your own but not your photos', () => {
     const p = defaultProject('now');

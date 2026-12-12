@@ -14,13 +14,14 @@ import { houseDxf, planDxf } from '../../io/dxf';
 import { today } from '../../io/schema';
 import { useStore } from '../../store';
 import { AREA, BLOCK, bounds, CEILING, codeOf, Dim, ELECTRIC, FAINT, finishCodes, Fixture, H, INK, M, Notes, OpeningPlan, ROWS, scaleText, sqFt, Table, Tag, TAG, tagsFor, THIN, ThingPlan, W, type Col, type Ctx, type Sheet } from './pieces';
+import KitchenPage from './KitchenPage';
 import { roomSheets, wallSizeSheets } from './RoomSheets';
 
 /**
  * Interior design drawings, the way a designer hands them over: plans, schedules, and every room with each of its walls,
  * laid out on 17 x 11 in. sheets. One unit is a 96th of an inch of paper, so at 1/8 in. = 1 ft. an inch of house is one unit.
- * On ARCH D (36 x 24 in.) the same drawings go up twice the size, so every scale doubles, and on Letter the floor plan
- * prints alone, without the title block or the tags.
+ * On ARCH D (36 x 24 in.) the same drawings go up twice the size, so every scale doubles, and on Letter there are
+ * only the floor plan, without the title block or the tags, and the kitchen for whoever lays out its cabinets.
  */
 
 /**
@@ -273,7 +274,7 @@ const ARCH_D: Layout = { w: 36 * 96, h: 24 * 96, m: 48, left: 144, block: 420, t
 
 type PaperId = 'letter' | 'tabloid' | 'archd';
 const PAPERS: { id: PaperId; icon: IconName; label: string }[] = [
-  { id: 'letter', icon: 'letter', label: 'Letter, 8.5 x 11 in.: the floor plan alone, with its sizes and areas' },
+  { id: 'letter', icon: 'letter', label: 'Letter, 8.5 x 11 in.: the floor plan, and the kitchen for a kitchen designer' },
   { id: 'tabloid', icon: 'tabloid', label: '17 x 11 in.: every sheet' },
   { id: 'archd', icon: 'archD', label: 'ARCH D, 24 x 36 in.: every sheet, twice the size' },
 ];
@@ -312,6 +313,8 @@ function Frame({ sheet, n, of, layout = TABLOID, aside, children }: { sheet: She
 /** Letter in units, on its side when the house is wider than it is deep. */
 const letterOf = (p: Project) => { const b = bounds(p), wide = b.x1 - b.x0 >= b.y1 - b.y0; return { w: (wide ? 11 : 8.5) * 96, h: (wide ? 8.5 : 11) * 96, wide }; };
 
+const UPRIGHT = { w: 8.5 * 96, h: 11 * 96 };
+
 /** The floor plan alone on a Letter page, turned to suit the house: no border, title block or tags, just the rooms, their sizes and areas. */
 function LetterPlan({ p }: { p: Project }) {
   const { w, h, wide } = letterOf(p), m = 48;
@@ -327,11 +330,11 @@ export default function Docs() {
   const project = useStore((s) => s.project), shared = useStore((s) => !!s.shared), [at, setAt] = useState(0), [paper, setPaper] = useState(savedPaper), [only, setOnly] = useState<string>(), box = useRef<HTMLDivElement>(null);
   const ctx = useMemo<Ctx>(() => { const lookup = makeLookup(project.catalog); return { p: project, lookup, tags: tagsFor(project), codes: finishCodes(project, lookup) }; }, [project]);
   const sheets = useMemo(() => sheetsFor(project, ctx.lookup, ctx.tags), [project, ctx]);
-  // What prints on the paper chosen: the floor plan alone on Letter, or every sheet in its frame.
+  // What prints on the paper chosen: the two pages made for Letter, or every sheet in its frame.
   const pages = useMemo(() => paper === 'letter'
-    ? [{ id: 'Plan', title: 'Floor plan', room: undefined, draw: () => <LetterPlan p={project} /> }]
+    ? [{ id: 'Plan', title: 'Floor plan', room: undefined, draw: () => <LetterPlan p={project} /> }, { id: 'Kitchen', title: 'For a kitchen designer', room: undefined, draw: () => <KitchenPage p={project} /> }]
     : sheets.map((s, i) => ({ id: s.id, title: s.title, room: s.room, draw: () => <Frame sheet={s} n={i + 1} of={sheets.length} layout={paper === 'archd' ? ARCH_D : TABLOID} aside={s.aside?.(ctx)}>{s.body(ctx)}</Frame> })), [paper, sheets, project, ctx]);
-  const page = pages[Math.min(at, pages.length - 1)], sheet = paper === 'letter' ? letterOf(project) : paper === 'archd' ? ARCH_D : TABLOID;
+  const page = pages[Math.min(at, pages.length - 1)], sheet = paper === 'letter' ? (page.id === 'Kitchen' ? UPRIGHT : letterOf(project)) : paper === 'archd' ? ARCH_D : TABLOID;
   const pick = (id: PaperId) => { setPaper(id); try { localStorage.setItem(PAPER_KEY, id); } catch { /* private mode */ } };
   const save = () => { const svg = box.current?.querySelector('svg'); if (svg) download(`${page.id} ${page.title}.svg`, `<?xml version="1.0" encoding="UTF-8"?>\n${svg.outerHTML}`, 'image/svg+xml'); };
   const dxf = (name: string, make: typeof houseDxf) => download(`${name}, in inches.dxf`, make(project, ctx.lookup), 'application/dxf');
@@ -356,8 +359,8 @@ export default function Docs() {
         <ol>{pages.map((s, i) => <li key={s.id}><button aria-current={s === page ? 'page' : undefined} onClick={() => setAt(i)}><strong>{s.id}</strong><span>{s.title}</span></button></li>)}</ol>
       </nav>
       <div className="docs-view" ref={box}>{page.draw()}</div>
-      {/* Every sheet, one to a page, for printing. */}
-      <div className="docs-print" aria-hidden="true">{pages.filter((s) => !only || s.room === only).map((s) => <Fragment key={s.id}>{s.draw()}</Fragment>)}</div>
+      {/* Every sheet, one to a page, for printing. The Letter pages don't all turn the same way, so only the one on screen prints. */}
+      <div className="docs-print" aria-hidden="true">{pages.filter((s) => (paper === 'letter' ? s === page : !only || s.room === only)).map((s) => <Fragment key={s.id}>{s.draw()}</Fragment>)}</div>
     </main>
   );
 }

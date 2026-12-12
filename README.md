@@ -237,7 +237,7 @@ Floors are laid the way they would be: up to the face of each wall, and through 
   - **Its plan**, as large as fits, with every wall lettered and its length, where each door and window is along it, and how far each light is from the walls. Tables list the walls, the doors and windows with and without their trim, and what is on the ceiling.
   - **Each of its walls** seen straight on, usually at 3/8 or 1/2 in. = 1 ft., with its height at both ends, the width and height of every piece of wall around the doors and windows in red, cabinet widths, and a table of everything on it: size, distance from each corner to its middle, and height off the floor. A key plan shows which wall is which.
   - An outlet, switch or vent whose place is a guess has a `*`, with a note to find it on site.
-  - **The kitchen** is drawn as its walls alone, without its cabinets. The refrigerator, range, sink and dishwasher are marked in dashed outline on the plan and on each wall, with the wall's letter, so the supply, drain, gas and outlets can be found. In the stripped house they are marked where they stood, with a note that the dishwasher is being kept and the refrigerator may be.
+  - **The kitchen** is drawn as its own walls alone, without its cabinets or the closet behind it, which is part of the hall. The notes say which walls the refrigerator, range, sink and dishwasher are on, by letter, so the supply, drain, gas and outlets can be found. In the stripped house they say where those stood, and that the dishwasher is being kept and the refrigerator may be.
 - **Foundation plan** (S-101), with the slab, the thickened edge under the outside walls, and the notes on how the house is assumed to be built
 - **Wall framing plan** (S-102), with every stud, post and block wall, the header over each opening, and each wall numbered
 - **Roof framing plan** (S-103), with the joists, rims, headers around the skylights, and the lowered ceilings
@@ -246,7 +246,9 @@ Floors are laid the way they would be: up to the face of each wall, and through 
 
 Above the list, three buttons pick the paper. The print window starts on that size, and what you see is what prints:
 
-- **Letter, 8.5 x 11 in.**: the floor plan alone on one page, turned to suit the house. Each room shows its name, size and area, with the overall dimensions, but no border, title block or door and window tags.
+- **Letter, 8.5 x 11 in.**: two pages, and the one on screen prints.
+  - **Floor plan**, turned to suit the house. Each room shows its name, size and area, with the overall dimensions, but no border, title block or door and window tags.
+  - **Kitchen**, for a store's kitchen designer: the kitchen alone at 1/2 in. = 1 ft., with the length and height of each wall, the way in, where the water, gas, outlet and vent are, and the sizes of the appliances to fit. It marks what came from photos, so it can be checked on site.
 - **17 x 11 in.** (tabloid or ledger): every sheet, as described above.
 - **ARCH D, 24 x 36 in.**: every sheet twice the size, with the border, a wider margin on the left for binding, the title block, tags, notes, dimensions and areas. Every scale doubles, so the floor plan is 1/4 in. = 1 ft.
 
