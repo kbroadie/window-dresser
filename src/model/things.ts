@@ -1,7 +1,8 @@
 import { categoryDef } from './categories';
+import { pieceById } from './pieces';
 import { ceilingAt, OUTSIDE, roomAt, type Solid } from './structure';
 import type { Box } from './structure';
-import type { House, Lookup, Mount, Option, Shape, Thing } from './types';
+import type { House, Lookup, Mount, Option, Overhang, Shape, Thing } from './types';
 
 /** Sizes and positions of everything that stands, hangs or sits in the house. */
 
@@ -59,6 +60,18 @@ export function thingSolid(h: House, t: Thing, lookup: Lookup): Solid {
   const s = thingSize(t, lookup(t.optionId)), m = middle(t, s.d), f = frontOf(t.rot), a = alongOf(t.rot), w = spanOf(t, s.w);
   const rx = (Math.abs(a.x) * w + Math.abs(f.x) * s.d) / 2, ry = (Math.abs(a.y) * w + Math.abs(f.y) * s.d) / 2, [z0, z1] = reachOf(h, t, s);
   return { id: t.id, kind: 'thing', x0: m.x - rx, x1: m.x + rx, y0: m.y - ry, y1: m.y + ry, z0, z1 };
+}
+
+/** How thick a counter is. */
+export const COUNTER = 1.5;
+/** Whether it is a floor cabinet with a straight counter of its own. A lazy Susan's is an L that the counters beside it carry on from. */
+export const hasCounter = (t: Pick<Thing, 'category' | 'piece'>) => shapeOf(t) === 'cabinetBase' && t.piece !== 'base-susan';
+/** How far the counter hangs past each side of the cabinet. Over a stock cabinet it is usually 25 1/2 in. deep, and the ones in the house now are level with theirs. */
+export const overhangOf = (t: Thing): Overhang => t.over ?? { left: 0, right: 0, front: pieceById(t.piece) ? 1.5 : 0, back: 0 };
+/** The counter by itself, where it is. */
+export function counterOf(t: Thing, size: { w: number; d: number; h: number }): Thing {
+  const o = overhangOf(t), a = alongOf(t.rot), f = frontOf(t.rot), { over, ...rest } = t, u = (o.right - o.left) / 2;
+  return { ...rest, x: t.x + a.x * u - f.x * o.back, y: t.y + a.y * u - f.y * o.back, elev: t.elev + size.h - COUNTER, custom: true, size: { w: size.w + o.left + o.right, d: size.d + o.front + o.back, h: COUNTER } };
 }
 
 /** Openings in the ceiling and roof. */

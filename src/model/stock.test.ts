@@ -4,7 +4,8 @@ import { SAMPLES } from '../data/samples';
 import { partOf } from '../modes/build/hands';
 import { makeLookup } from './lookup';
 import { WALL_AREA } from './categories';
-import { sizesOf } from './place';
+import { blockedBy, sizesOf } from './place';
+import { counterOf } from './things';
 import { fill, gripsOf, isOrdered, isReal, STOCK, stretch, toStock } from './stock';
 import type { Thing } from './types';
 
@@ -24,9 +25,11 @@ describe('real sizes', () => {
 
   it('knows a size by all three at once', () => {
     expect(isReal(base, base.size)).toBe(true);
-    // A 24 in. wide wall cabinet comes 30, 36 or 42 in. tall, but not 15.
-    expect(isReal(upper, { w: 24, d: 12, h: 15 })).toBe(false);
-    expect(isReal(upper, { w: 30, d: 12, h: 15 })).toBe(true);
+    // A 21 in. wide wall cabinet comes 30, 36 or 42 in. tall, but not 15. The short ones start at 24 in. wide, and only they come deeper than 15.
+    expect(isReal(upper, { w: 21, d: 12, h: 15 })).toBe(false);
+    for (const d of [12, 15, 18, 21, 24]) for (const h of [12, 15, 18, 24]) expect(isReal(upper, { w: 30, d, h })).toBe(true);
+    expect([12, 15, 18, 24].map((d) => isReal(upper, { w: 30, d, h: 30 }))).toEqual([true, true, false, false]);
+    expect([24, 21, 18, 15, 12].every((d) => isReal(base, { w: 30, d, h: 36 }))).toBe(true);
     expect(isReal(fridge, fridge.size)).toBe(true);
     expect(isReal(fridge, { w: 33, d: 28.75, h: 65 })).toBe(false);
     expect(isReal({ ...base, boxes: [2, 18, 36] }, { w: 56, d: 24, h: 36 })).toBe(false);
@@ -47,6 +50,9 @@ describe('real sizes', () => {
     const at = (t: Thing, w: number, h: number) => isOrdered({ ...t, size: { ...t.size, w, h } }, { ...t.size, w, h });
     expect([12, 15, 18, 24, 30, 36].some((w) => at(base, w, 36) || at(upper, w, 30) || at(upper, w, 36))).toBe(false);
     expect([9, 21, 27].every((w) => at(base, w, 36) && at(upper, w, 30))).toBe(true);
+    // Any depth but 12 and 24, and short ones other than 30 and 36 in. wide.
+    expect([15, 18, 21].every((d) => isOrdered({ ...base, size: { w: 30, d, h: 36 } }, { w: 30, d, h: 36 }))).toBe(true);
+    expect([at(upper, 30, 15), at(upper, 36, 12), at(upper, 24, 15), at(upper, 27, 12)]).toEqual([false, false, true, true]);
     expect([at(upper, 30, 42), at({ ...base, boxes: [30, 27] }, 57, 36), at(fridge, 30, 66.375)]).toEqual([true, true, false]);
   });
 
@@ -75,13 +81,40 @@ describe('real sizes', () => {
     expect([narrower.size.w, narrower.x]).toEqual([27, 101.5]);
     expect(stretch(base, base.size, 'left', -1).size.w).toBe(30);
     expect(stretch(base, base.size, 'left', -7).size.w).toBe(24);
-    // A floor cabinet only has its ends to pull. A wall cabinet grows down from its top, and out from the wall.
-    expect(gripsOf(base)).toEqual(['left', 'right']);
+    // A floor cabinet has its ends and front to pull, and the edges of its counter. A wall cabinet grows down from its top, and out from the wall.
+    expect(gripsOf(base)).toEqual(['left', 'right', 'out', 'topLeft', 'topRight', 'topFront', 'topBack']);
+    expect(gripsOf({ ...base, piece: 'base-susan', corner: true, size: { w: 36, d: 36, h: 36 } })).not.toContain('topLeft');
     const taller = stretch(upper, upper.size, 'down', 5);
     expect([taller.size.h, taller.elev, taller.elev + taller.size.h]).toEqual([36, 48, 84]);
-    // Only the short ones over a fridge come 24 in. deep.
-    expect(stretch(upper, upper.size, 'out', 20).size).toEqual({ w: 30, d: 24, h: 24 });
+    // Only the short ones over a fridge come 24 in. deep, so a tall one stops at 15.
+    expect(stretch(upper, upper.size, 'out', 3).size).toEqual({ w: 30, d: 15, h: 30 });
     expect(stretch({ ...upper, size: { w: 30, d: 12, h: 15 } }, { w: 30, d: 12, h: 15 }, 'out', 20).size).toEqual({ w: 30, d: 24, h: 15 });
+  });
+
+  it('pulls a counter past its cabinet, a half inch at a time, and leaves the cabinet as it is', () => {
+    const bar = stretch(base, base.size, 'topFront', 12.2), both = stretch(bar, bar.size, 'topLeft', 1);
+    expect([both.over, both.size, both.x, both.y]).toEqual([{ left: 1, right: 0, front: 12, back: 0 }, base.size, 100, 0]);
+    const top = counterOf(both, both.size);
+    expect([top.size, top.elev, top.x, top.y]).toEqual([{ w: 31, d: 36, h: 1.5 }, 34.5, 99.5, 0]);
+    // It can't be pulled shorter than the cabinet, and a stock one starts out over the doors.
+    expect(stretch(both, both.size, 'topFront', -50).over!.front).toBe(0);
+    expect(stretch({ ...base, piece: 'base' }, base.size, 'topRight', 2).over).toEqual({ left: 0, right: 2, front: 1.5, back: 0 });
+  });
+
+  it("stops a counter at a wall, but lets two meet in a corner", () => {
+    const p = defaultProject(), lookup = makeLookup(p.catalog), put = (t: Partial<Thing>) => ({ ...base, ...t }) as Thing;
+    const a = put({ id: 'a', piece: 'base', x: 372, y: 178 }), hit = (t: Thing, ...more: Thing[]) => blockedBy({ ...p, things: [...p.things, t, ...more] }, t, lookup);
+    expect(hit(a)).toBeUndefined();
+    expect(hit(stretch(a, a.size, 'topBack', 0.5))).toBe('A wall is in the way');
+    expect(hit(stretch(a, a.size, 'topFront', 12))).toBeUndefined();
+    // Another one stands beside it, so the counter can't go over there.
+    const b = put({ id: 'c', x: 342, y: 178 });
+    expect(hit(a, b)).toBeUndefined();
+    expect(hit(stretch(a, a.size, 'topLeft', 1), b)).toMatch(/in the way/);
+    // Around a corner, the front of one runs over the end of the other.
+    const far = put({ id: 'd', piece: 'base', x: 400.25, y: 217, rot: 90 }), near = put({ id: 'e', piece: 'base', x: 385.25, y: 178 });
+    expect([hit(near, far), hit({ ...near, over: { left: 0, right: 0, front: 1.5, back: 0 } }, far)]).toEqual([undefined, undefined]);
+    expect(hit(stretch(near, near.size, 'topFront', 6), far)).toMatch(/in the way/);
   });
 
   it('pulls the box at the end of a run', () => {
@@ -94,6 +127,11 @@ describe('real sizes', () => {
     const p = defaultProject(), lookup = makeLookup(p.catalog);
     expect(sizesOf(p, base, lookup).map((m) => m.length)).toEqual([30, 24, 36]);
     expect(sizesOf(p, upper, lookup).map((m) => m.length)).toEqual([30, 12, 30, 54]);
+  });
+
+  it('measures how far a counter hangs past each side', () => {
+    const p = defaultProject(), lookup = makeLookup(p.catalog);
+    expect(sizesOf(p, { ...base, over: { left: 0, right: 2, front: 12, back: 0 } }, lookup).map((m) => m.length)).toEqual([30, 24, 36, 2, 12]);
   });
 
   it('tells a counter from the cabinet under it, for a right click', () => {

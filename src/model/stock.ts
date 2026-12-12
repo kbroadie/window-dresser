@@ -1,6 +1,6 @@
 import { pieceById } from './pieces';
-import { alongOf, frontOf, middle, mountOf, shapeOf } from './things';
-import type { Shape, Thing } from './types';
+import { alongOf, COUNTER, frontOf, hasCounter, middle, mountOf, overhangOf, shapeOf } from './things';
+import type { Overhang, Shape, Thing } from './types';
 
 /** A size something is really sold in, in inches: width, depth, height, and what kind it is when that matters. */
 export interface Fit { w: number; d: number; h: number; kind?: string; /** Made for a corner. */ corner?: true }
@@ -11,6 +11,8 @@ const steps = (from: number, to: number) => Array.from({ length: (to - from) / 3
 /** Each width at each height, at one depth. */
 const grid = (ws: number[], d: number, hs: number[], kind?: string): Fit[] => hs.flatMap((h) => ws.map((w) => ({ w, d, h, ...(kind ? { kind } : {}) })));
 const sizes = (kind: string, ...list: [number, number, number][]): Fit[] => list.map(([w, d, h]) => ({ w, d, h, kind }));
+/** How tall the cupboards that go over a microwave, a hood or a fridge are. */
+const SHORT = [12, 15, 18, 24];
 const corners = (list: Fit[], kind: string): Fit[] => list.map((f) => ({ ...f, kind, corner: true }));
 
 /**
@@ -19,14 +21,15 @@ const corners = (list: Fit[], kind: string): Fit[] => list.map((f) => ({ ...f, k
  * a dishwasher, a washer and a dryer are one model each, so their sizes are the ones in this house and the ones being considered for it.
  */
 export const STOCK: Partial<Record<Shape, Fit[]>> = {
-  // Floor cabinets are 34 1/2 in. boxes, 24 in. deep, under a 1 1/2 in. counter. A 12 in. deep one is a 30 in. wall cabinet on a 4 1/2 in. toe kick.
+  // Floor cabinets are 34 1/2 in. boxes, 24 in. deep, under a 1 1/2 in. counter. The shallower ones are ordered: 21 in. is as deep as a vanity. A 12 in. deep one is a 30 in. wall cabinet on a 4 1/2 in. toe kick.
   // A blind corner cabinet runs into the corner, with its door on the open end, and comes 33 to 48 in. wide.
-  cabinetBase: [...grid(steps(9, 36), 24, [36]), ...grid(steps(9, 36), 12, [36], 'Cupboard, 30 in. tall, on a toe kick'), ...corners(grid([33, 36, 39, 42, 45, 48], 24, [36]), 'Blind corner cabinet')],
-  // Wall cabinets 30, 36 and 42 in. tall come in every width. The short ones go over a fridge or a hood, 30 to 36 in. wide, 12 in. deep or 24 over a fridge.
+  cabinetBase: [...[24, 21, 18, 15].flatMap((d) => grid(steps(9, 36), d, [36])), ...grid(steps(9, 36), 12, [36], 'Cupboard, 30 in. tall, on a toe kick'), ...corners(grid([33, 36, 39, 42, 45, 48], 24, [36]), 'Blind corner cabinet')],
+  // Wall cabinets 30, 36 and 42 in. tall come in every width, 12 in. deep, or 15 when ordered. The short ones go over a microwave, a hood or a fridge, 24 to 36 in. wide:
+  // 12 or 15 in. deep over a microwave or a hood, and 24 over a fridge, or ordered 18 or 21 to come out level with something shallower.
   // A corner cupboard is 24 in. along each wall, with its door across the corner. A blind corner cupboard is an ordinary size.
-  cabinetUpper: [...grid(steps(9, 36), 12, [30, 36, 42]), ...grid([30, 33, 36], 12, [12, 15, 18, 24]), ...grid([30, 33, 36], 24, [12, 15, 18, 24], 'Over a fridge'), ...corners(grid([24], 24, [30, 36, 42]), 'Corner cupboard')],
-  // Pantries are 24 in. deep, or 12 in. as a utility cabinet.
-  cabinetTall: [...grid([18, 24, 30], 24, [84, 90, 96]), ...grid([18, 24], 12, [84, 90, 96], 'Utility')],
+  cabinetUpper: [...[12, 15].flatMap((d) => grid(steps(9, 36), d, [30, 36, 42])), ...[12, 15].flatMap((d) => grid(steps(24, 36), d, SHORT)), ...[24, 21, 18].flatMap((d) => grid(steps(24, 36), d, SHORT, 'Over a fridge')), ...corners(grid([24], 24, [30, 36, 42]), 'Corner cupboard')],
+  // Pantries are 24 in. deep, or shallower as a utility cabinet, usually 12 in.
+  cabinetTall: [...grid([18, 24, 30], 24, [84, 90, 96]), ...[12, 15, 18, 21].flatMap((d) => grid([18, 24], d, [84, 90, 96], 'Utility'))],
   // The top freezer is the one in the house now.
   fridge: [...sizes('Top freezer', [30, 32, 66.375]), ...sizes('French door, counter depth', [32.125, 28.125, 70])],
   // To the cooktop, which sits level with the counter. A freestanding range has a back guard over that.
@@ -48,12 +51,13 @@ export const STOCK: Partial<Record<Shape, Fit[]>> = {
 
 /**
  * Shelves are cut to length from a board, so they come any length up to a board's 8 ft., but only as deep as boards come, and as thick for a floating
- * shelf, or with brackets. The rods a shelf hangs from are cut to length too.
+ * shelf, or with brackets. The rods a shelf hangs from are cut to length too. A bar top is cut to any length and depth.
  */
 interface Cut { d: number[]; h?: number[]; most: number }
 export const CUT: Partial<Record<Shape, Cut>> = {
   wallShelf: { d: [8, 10, 12], h: [1.25, 1.5, 2, 7], most: 96 },
   hangingShelf: { d: [8, 10, 12], most: 96 },
+  ledge: { d: Array.from({ length: 43 }, (_, i) => i + 6), most: 120 },
 };
 const cutOf = (t: Pick<Thing, 'category'>) => CUT[shapeOf(t)];
 const nearest = (list: number[], n: number) => list.reduce((a, b) => (Math.abs(b - n) < Math.abs(a - n) ? b : a));
@@ -73,7 +77,12 @@ export const isCabinet = (t: Pick<Thing, 'category'>) => CABINETS.has(shapeOf(t)
 /** The widths a home center usually has on the shelf. The ones between them are usually ordered, and so is a wall cabinet 42 in. tall. */
 const ON_SHELF = new Set([12, 15, 18, 24, 30, 36]);
 /** Whether a cabinet, or any box of a run of them, is a size that usually has to be ordered. Corner ones vary by line, so nothing is said of them. */
-export const isOrdered = (t: Thing, size: Size) => isCabinet(t) && !t.corner && (boxesIn(t, size.w).some((w) => !ON_SHELF.has(w)) || (shapeOf(t) === 'cabinetUpper' && size.h > 36)) && isReal(t, size);
+export function isOrdered(t: Thing, size: Size): boolean {
+  if (!isCabinet(t) || t.corner || !isReal(t, size)) return false;
+  const d = deepOf(t, size), upper = shapeOf(t) === 'cabinetUpper';
+  // The short cupboards are on the shelf 30 and 36 in. wide, or only 36 when they are 24 in. deep.
+  return (d !== 12 && d !== 24) || (upper && size.h > 36) || boxesIn(t, size.w).some((w) => !ON_SHELF.has(w) || (upper && size.h < 30 && w < (d > 12 ? 36 : 30)));
+}
 
 /** The boxes a run is made of, as drawn: its own list when that adds up to its width, or else one box. */
 export const boxesIn = (t: Thing, w: number) => (t.boxes && Math.abs(t.boxes.reduce((a, b) => a + b, 0) - w) < 0.5 ? t.boxes : [w]);
@@ -131,17 +140,24 @@ export function toStock(t: Thing, size: Size): Thing {
   return next;
 }
 
-/** The handles on a thing, by the way each one pulls. */
-export type Grip = 'left' | 'right' | 'down' | 'up' | 'out';
+/** The handles on a thing, by the way each one pulls. The last four are on a counter's edges, and pull only the counter. */
+export type Grip = 'left' | 'right' | 'down' | 'up' | 'out' | 'topLeft' | 'topRight' | 'topFront' | 'topBack';
+const EDGE: Partial<Record<Grip, keyof Overhang>> = { topLeft: 'left', topRight: 'right', topFront: 'front', topBack: 'back' };
+/** The edge of the counter a handle pulls, if it is one of those. */
+export const edgeOf = (g: Grip) => EDGE[g];
+/** How far a counter can hang past a cabinet, in inches, and the steps it moves in. */
+export const MOST_OVER = 48, OVER_STEP = 0.5;
+/** The same cabinet with its counter hanging this far past one side. */
+export const withOverhang = (t: Thing, side: keyof Overhang, by: number): Thing => ({ ...t, over: { ...overhangOf(t), [side]: Math.min(MOST_OVER, Math.max(0, by)) } });
 
 /**
  * Which handles it has. Most have their ends. A wall cabinet and a hood have their bottom, so their top stays where it is, and a pantry
- * and a vanity their top. Most have a front. Floor cabinets come only 34 1/2 in. tall and 24 in. deep, a toilet only by how far out and
- * how tall, and a faucet isn't pulled at all. Neither is an appliance, which is the size its model is.
+ * and a vanity their top. Most have a front, when they come in more than one depth. Floor cabinets come only 34 1/2 in. tall, and each edge
+ * of the counter on one has a handle too. A toilet comes only by how far out and how tall, and a faucet isn't pulled at all. Neither is an appliance, which is the size its model is.
  */
 export function gripsOf(t: Thing): Grip[] {
   const shape = shapeOf(t);
-  if (shape === 'cabinetBase') return ['left', 'right'];
+  if (shape === 'cabinetBase') return ['left', 'right', ...(new Set(fitsOf(t)!.filter((f) => !t.boxes || f.w === t.boxes[0]).map((f) => f.d)).size > 1 ? ['out' as const] : []), ...(hasCounter(t) ? ['topLeft', 'topRight', 'topFront', 'topBack'] as const : [])];
   if (shape === 'cabinetUpper' || shape === 'hood') return ['left', 'right', 'down', 'out'];
   if (shape === 'cabinetTall' || shape === 'vanity') return ['left', 'right', 'up', 'out'];
   if (shape === 'sink' || shape === 'tub') return ['left', 'right', 'out'];
@@ -154,12 +170,17 @@ export function gripsOf(t: Thing): Grip[] {
 export function gripAt(t: Thing, size: Size, grip: Grip, elev = t.elev): { at: [number, number, number]; way: [number, number, number] } {
   const m = middle(t, size.d), a = alongOf(t.rot), f = frontOf(t.rot), fx = m.x + (f.x * size.d) / 2, fy = m.y + (f.y * size.d) / 2;
   const mid = shapeOf(t) === 'hangingShelf' ? elev + 0.75 : elev + size.h / 2;
+  const edge = EDGE[grip];
+  if (edge) {
+    const by = overhangOf(t)[edge], z = elev + size.h - COUNTER / 2, [v, half] = edge === 'left' ? [{ x: -a.x, y: -a.y }, size.w / 2] : edge === 'right' ? [a, size.w / 2] : edge === 'front' ? [f, size.d / 2] : [{ x: -f.x, y: -f.y }, size.d / 2];
+    return { at: [m.x + v.x * (half + by), m.y + v.y * (half + by), z], way: [v.x, v.y, 0] };
+  }
   switch (grip) {
     case 'right': return { at: [fx + (a.x * size.w) / 2, fy + (a.y * size.w) / 2, mid], way: [a.x, a.y, 0] };
     case 'left': return { at: [fx - (a.x * size.w) / 2, fy - (a.y * size.w) / 2, mid], way: [-a.x, -a.y, 0] };
     case 'down': return { at: [fx, fy, elev], way: [0, 0, -1] };
     case 'up': return { at: [fx, fy, elev + size.h], way: [0, 0, 1] };
-    case 'out': return { at: [fx, fy, mid], way: [f.x, f.y, 0] };
+    default: return { at: [fx, fy, mid], way: [f.x, f.y, 0] };
   }
 }
 
@@ -169,6 +190,8 @@ export function gripAt(t: Thing, size: Size, grip: Grip, elev = t.elev): { at: [
  * Pulling an end of a run changes the box at that end.
  */
 export function stretch(t: Thing, size: Size, grip: Grip, by: number): Thing {
+  const edge = EDGE[grip];
+  if (edge) return withOverhang(t, edge, Math.round((overhangOf(t)[edge] + by) / OVER_STEP) * OVER_STEP);
   const cut = cutOf(t);
   if (cut) {
     // Cut a whole inch at a time, from the end pulled. A ceiling shelf grows out from its middle.

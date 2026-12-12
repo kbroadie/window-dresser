@@ -8,7 +8,7 @@ describe('two houses', () => {
   it('starts stripped, and for looking around', () => {
     const s = useStore.getState();
     expect(s.house).toBe('stripped'); expect(s.mode).toBe('view');
-    expect(s.project.things.map((t) => t.category)).toEqual(['Tub', 'Tub', 'Skylight']);
+    expect(s.project.things.map((t) => t.category)).toEqual(['Tub', 'Tub', 'Skylight', 'Vent hole']);
   });
 
   it('keeps the changes and the undo of each', () => {
@@ -20,7 +20,7 @@ describe('two houses', () => {
     s.setHouse('stripped');
     expect(count()).toBe(0);
     s.undo();
-    expect(count()).toBe(3);
+    expect(count()).toBe(4);
   });
 
   it('shows a house with no lamps at noon after dark, and one with lamps at the time it is', () => {

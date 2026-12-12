@@ -161,6 +161,17 @@ describe('saving and sharing', () => {
     expect(at('by-the-closet')[1]).toBe(203.5);
     expect(at('far')).toEqual([100, 178]);
   });
+  it('adds the hole for the hood to a house from before it was measured, with or without cabinets', () => {
+    const byId = (l: { id: string }[]) => [...l].sort((m, n) => (m.id < n.id ? -1 : 1));
+    const now = defaultProject('now'), bare = defaultProject();
+    expect(byId(parseProject(json({ ...now, ...houseAt(22), plan: 22 })).things)).toEqual(byId(now.things));
+    expect(byId(parseProject(json({ ...bare, ...strip(houseAt(22), 22), plan: 22 })).things)).toEqual(byId(bare.things));
+  });
+  it('keeps how far a counter hangs over', () => {
+    const p = defaultProject('now'), over = { left: 0, right: 3, front: 12, back: 0 };
+    p.things.find((t) => t.id === 'base-2')!.over = over;
+    expect(parseProject(json(p)).things.find((t) => t.id === 'base-2')!.over).toEqual(over);
+  });
   it('shares the whole house, including products of your own but not your photos', () => {
     const p = defaultProject('now');
     p.catalog.push({ ...SEED_OPTIONS[0], id: 'mine', name: 'My floor', textureId: 'private-photo' });

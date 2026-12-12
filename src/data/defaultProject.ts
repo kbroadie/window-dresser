@@ -1,4 +1,5 @@
 import { openingRooms } from '../model/apply';
+import { VENT_HOLE } from '../model/categories';
 import { makeLookup } from '../model/lookup';
 import { blockedBy } from '../model/place';
 import { onHouseFloor } from '../model/structure';
@@ -37,7 +38,7 @@ const besideBar = (walls: Wall[]) => walls.find((w) => w.id === 'kitchen-family'
 
 /**
  * The house stripped down to its slab and walls, for whoever designs what comes next. Both tubs are staying, and every other fixture, cabinet, appliance, light, switch and outlet is out,
- * the carpet and tile are up and the doors inside are off, leaving their openings. The walls, windows, skylight, outside doors, ceilings and roof stay.
+ * the carpet and tile are up and the doors inside are off, leaving their openings. The walls, the hole for the range hood's duct, windows, skylight, outside doors, ceilings and roof stay.
  * The patio and laundry keep their bare concrete. The drawings say which wall each of the old appliances stood on.
  */
 export const strip = (h: House, plan = PLAN): House => ({
@@ -45,7 +46,7 @@ export const strip = (h: House, plan = PLAN): House => ({
   walls: plan > CUT ? h.walls : h.walls.map((w) => pony(w, besideBar(h.walls))),
   openings: h.openings.map((o): Opening => ((o.kind === 'door' || o.kind === 'closet') && insideDoor(h, o) ? { id: o.id, wall: o.wall, kind: 'cased', at: o.at, w: o.w, h: o.h, sill: o.sill } : o)),
   rooms: h.rooms.map((r) => (onHouseFloor(r) ? { ...r, cover: { floor: { optionId: SLAB } } } : r)),
-  things: h.things.filter((t) => t.category === 'Skylight' || t.category === 'Tub'),
+  things: h.things.filter((t) => t.category === 'Skylight' || t.category === 'Tub' || t.category === VENT_HOLE),
 });
 const insideDoor = (h: House, o: Opening) => openingRooms(h, o).every((id) => { const r = h.rooms.find((x) => x.id === id); return !!r && onHouseFloor(r); });
 

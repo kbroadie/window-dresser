@@ -464,7 +464,7 @@ export class World {
       const option = this.lookup(t.optionId), top = this.lookup(t.topId), size = thingSize(t, option), holes = this.holes(p, t, size), bays = this.bays(p, t, size), well = this.well(p, t, size), gap = this.gap(p, t), outer = this.outer(p, t);
       const shape = shapeOf(t), tall = shape === 'panel' ? Math.min(size.h, Math.max(1, (this.ceiling(t) ?? size.h + t.elev) - t.elev)) : size.h + (well?.up ?? 0), real = { ...size, w: shape === 'tubDoor' ? Math.min(size.w, this.tubOf(p, t)?.w ?? size.w) : size.w, h: tall };
       const look = (o?: Option) => o && [o.id, o.name, o.swatch, o.gen, o.textureId, o.textureWidthIn, o.textureHeightIn, o.textureMode, o.halfDrop, o.sizeIn, o.isNone, o.form, o.bedding, o.look, this.files.state(o.look), o.textureId ? this.textures[o.textureId]?.src.length : 0];
-      const key = JSON.stringify([t.category, real, t.repeat, t.flip, t.corner, t.piece, t.leg, t.boxes, t.deep, t.now, look(option), look(top), holes, bays, well, gap, outer]);
+      const key = JSON.stringify([t.category, real, t.repeat, t.flip, t.corner, t.piece, t.leg, t.boxes, t.deep, t.over, t.now, look(option), look(top), holes, bays, well, gap, outer]);
       let b = this.things.get(t.id);
       if (!b || b.key !== key) {
         if (b) this.drop(b);
@@ -841,7 +841,7 @@ export class World {
 
   /** Where to stand so the most of what is in a room is in front of you. */
   private lookout(p: Project, r: Project['rooms'][number]): Pose {
-    const b = shapeBox(r.shape), things = p.things.filter((t) => !t.on && roomOf(p, t, this.lookup) === r.id && mountOf(t) !== 'ceiling' && !['switch', 'outlet', 'vent'].includes(shapeOf(t))).map((t) => { const s = thingSize(t, this.lookup(t.optionId)), m = middle(t, s.d); return { ...m, size: Math.min(60, Math.hypot(s.w, s.h)) }; });
+    const b = shapeBox(r.shape), things = p.things.filter((t) => !t.on && roomOf(p, t, this.lookup) === r.id && mountOf(t) !== 'ceiling' && !['switch', 'outlet', 'vent', 'ventHole'].includes(shapeOf(t))).map((t) => { const s = thingSize(t, this.lookup(t.optionId)), m = middle(t, s.d); return { ...m, size: Math.min(60, Math.hypot(s.w, s.h)) }; });
     const glass = p.openings.filter((o) => o.kind === 'window' || o.kind === 'slider').flatMap((o) => { const w = p.walls.find((q) => q.id === o.wall); return w ? [isFlat(w) ? { x: o.at + o.w / 2, y: w.a[1], size: o.w / 2 } : { x: w.a[0], y: o.at + o.w / 2, size: o.w / 2 }] : []; });
     // Doors are shut, so nothing shows through them, and a closet is no place to stand.
     const shut = p.openings.filter((o) => ['door', 'closet', 'garage'].includes(o.kind)).flatMap((o) => { const w = p.walls.find((q) => q.id === o.wall), n = w && wallLine(w); return w && n !== undefined ? [isFlat(w) ? { x0: o.at, x1: o.at + o.w, y0: n - 3, y1: n + 3 } : { x0: n - 3, x1: n + 3, y0: o.at, y1: o.at + o.w }] : []; });

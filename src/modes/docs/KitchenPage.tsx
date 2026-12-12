@@ -1,7 +1,7 @@
 import { defaultHouse } from '../../data/house';
 import { SAMPLES } from '../../data/samples';
 import { eighths, faceWidths, planStrings, roomBox, roomRuns, runTops, tallest, wallPieces, type Run } from '../../model/roomDrawing';
-import { exactIn, floorCells } from '../../model/structure';
+import { ceilingAt, exactIn, floorCells } from '../../model/structure';
 import type { Project } from '../../model/types';
 import { FAINT, INK, Table, Tag, THIN, type Col } from './pieces';
 import { Chain, depthOf, lift, ownWalls, sideOf, WallLetter } from './RoomSheets';
@@ -13,10 +13,10 @@ import { Chain, depthOf, lift, ownWalls, sideOf, WallLetter } from './RoomSheets
 
 const W = 816, H = 1056, M = 40, K = 4, TALL = 1.1;
 
-/** What the new cabinets have to work around, where it is now. All of it was placed from photos. */
-const NOW: { id: string; name: string }[] = [
+/** What the new cabinets have to work around, where it is now. What wasn't measured was placed from photos. */
+const NOW: { id: string; name: string; up?: true; measured?: true }[] = [
   { id: 'sink', name: 'Sink: water, drain' }, { id: 'dishwasher', name: 'Dishwasher' }, { id: 'range', name: 'Range: gas' }, { id: 'fridge', name: 'Refrigerator' },
-  { id: 'kitchen-outlet', name: 'Outlet and switch' }, { id: 'kitchen-vent', name: 'Air vent' },
+  { id: 'kitchen-outlet', name: 'Outlet and switch', up: true }, { id: 'kitchen-vent', name: 'Air vent', up: true }, { id: 'hood-hole', name: 'Hood vent hole', up: true, measured: true },
 ];
 /** Which of these are staying. The rest are to choose from. */
 const STAYS: Record<string, string> = { MDB4949SKZ: 'Dishwasher, staying', FFHT2045VW: 'Refrigerator, here now' };
@@ -55,15 +55,18 @@ export default function KitchenPage({ p }: { p: Project }) {
   });
 
   // Where each thing is, from the nearer corner of its wall.
-  const found = NOW.flatMap(({ id, name }, i) => {
+  const found = NOW.flatMap(({ id, name, up, measured }, i) => {
     const t = house.things.find((q) => q.id === id);
     const on = t && runs.map((r) => ({ r, c: r.flat ? t.x : t.y, d: Math.abs((r.flat ? t.y : t.x) - r.at) })).filter(({ r, c }) => r.flat === (t.rot % 180 === 0) && c >= r.c0 && c <= r.c1).sort((m, n) => m.d - n.d)[0];
     if (!t || !on) return [];
     const { r, c } = on, low = c - r.c0 <= r.c1 - c, end = low ? r.c0 : r.c1, [x, y] = r.flat ? [end, r.at] : [r.at, end];
     const next = runs.filter((q) => q !== r && q.flat !== r.flat).map((q) => ({ q, d: Math.hypot((q.flat ? Math.max(q.c0 - x, 0, x - q.c1) : q.at - x), (q.flat ? q.at - y : Math.max(q.c0 - y, 0, y - q.c1))) })).sort((m, n) => m.d - n.d)[0].q;
-    const n = sideOf(r) * 13, at = r.flat ? [X(c), Y(r.at) + n] : [X(r.at) + n, Y(c)], up = id === 'kitchen-outlet' || id === 'kitchen-vent';
-    return [{ mark: `${i + 1}`, at, row: [`${i + 1}`, id === 'kitchen-vent' ? `${name}, ${eighths(t.size.w)} × ${eighths(t.size.h)}` : name, r.letter, `${eighths(Math.abs(c - end))} from ${next.letter}`, up ? eighths(t.elev + t.size.h / 2) : ''] }];
+    const n = sideOf(r) * 13, at = r.flat ? [X(c), Y(r.at) + n] : [X(r.at) + n, Y(c)], star = measured ? '' : '*';
+    return [{ mark: `${i + 1}`, at, row: [`${i + 1}`, id === 'kitchen-vent' ? `${name}, ${eighths(t.size.w)} × ${eighths(t.size.h)}` : id === 'hood-hole' ? `${name}, ${eighths(t.size.w)} across` : name, r.letter, `${eighths(Math.abs(c - end))} from ${next.letter}${star}`, up ? `${eighths(t.elev + t.size.h / 2)}*` : ''] }];
   });
+
+  // The hole was measured down from the ceiling, so that is the number to go by.
+  const hole = house.things.find((t) => t.id === 'hood-hole'), below = hole && `The middle of the hood vent hole was measured ${eighths((ceilingAt(house, hole.x, hole.y + 1) ?? 0) - hole.elev - hole.size.h / 2)} below the ceiling.`;
 
   const high = (t0: number, t1: number) => { const s = tallest([t0, t1]); return Math.max(t0, t1) > 84 ? `${s}*` : s; };
   const lengths = runs.flatMap((r) => {
@@ -96,11 +99,11 @@ export default function KitchenPage({ p }: { p: Project }) {
         {found.map(({ mark, at: [x, y] }) => <Tag key={mark} x={x} y={y} text={mark} />)}
       </g>
       <g transform={at(M, under)}><Table x={0} y={0} title="Walls" cols={COLS.walls} rows={lengths} /></g>
-      <g transform={at(right, under)}><Table x={0} y={0} title="Where things are now, to the middle*" cols={COLS.now} rows={found.map((q) => q.row)} /></g>
+      <g transform={at(right, under)}><Table x={0} y={0} title="Where things are now, to the middle" cols={COLS.now} rows={found.map((q) => q.row)} /></g>
       <g transform={at(right, under + (found.length + 1) * 16 * TALL + 34)}><Table x={0} y={0} title="Appliances to fit" cols={COLS.fit} rows={fit} /></g>
-      <line x1={M} y1={H - M - 48} x2={W - M} y2={H - M - 48} stroke={THIN} strokeWidth={0.5} />
+      <line x1={M} y1={H - M - 62} x2={W - M} y2={H - M - 62} stroke={THIN} strokeWidth={0.5} />
       <g fontSize={10} fill={INK}>
-        {['There are no windows or doors in the kitchen.', '* From photos, not measured. Check on site.', '† Not measured. It is what the other walls and the opening leave. Check on site.'].map((s, i) => <text key={s} x={M} y={H - M - 32 + i * 14}>{s}</text>)}
+        {['There are no windows or doors in the kitchen.', ...(below ? [below] : []), '* From photos, not measured. Check on site.', '† Not measured. It is what the other walls and the opening leave. Check on site.'].map((s, i) => <text key={s} x={M} y={H - M - 46 + i * 14}>{s}</text>)}
       </g>
     </svg>
   );

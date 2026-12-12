@@ -8,7 +8,7 @@ import { categoryDef, RAISED_BAR, WALL_AREA, type CategoryGroup } from '../../mo
 import { canFlip, canTurn, nameOf, OPENING_NAMES } from '../../model/place';
 import { isOrdered } from '../../model/stock';
 import { cellsArea, facesOf, floorCells, floorName, exactIn, floorsOf, formatIn, shapeArea, shapeBox } from '../../model/structure';
-import { thingSize } from '../../model/things';
+import { counterOf, hasCounter, thingSize } from '../../model/things';
 import type { Cover, Layout, Option, Project, Room, Target } from '../../model/types';
 import { layoutChoices } from '../../textures/pattern';
 import { useStore, type Tool } from '../../store';
@@ -74,7 +74,7 @@ function MenuRow() {
 function describe(p: Project, t: Target): { name: string; note?: string } {
   const lookup = makeLookup(p.catalog), room = 'room' in t ? p.rooms.find((r) => r.id === t.room) : undefined;
   switch (t.kind) {
-    case 'thing': { const x = p.things.find((q) => q.id === t.id); if (!x) return { name: '' }; const z = thingSize(x, lookup(x.optionId)); return { name: nameOf(x, lookup), note: `${exactIn(z.w)} wide, ${exactIn(z.d)} deep, ${exactIn(z.h)} ${x.category === 'Skylight' ? 'up to the dome' : 'high'}${isOrdered(x, z) ? ', usually ordered' : ''}` }; }
+    case 'thing': { const x = p.things.find((q) => q.id === t.id); if (!x) return { name: '' }; const z = thingSize(x, lookup(x.optionId)), top = x.over && hasCounter(x) ? counterOf(x, z).size : undefined; return { name: nameOf(x, lookup), note: `${exactIn(z.w)} wide, ${exactIn(z.d)} deep, ${exactIn(z.h)} ${x.category === 'Skylight' ? 'up to the dome' : 'high'}${isOrdered(x, z) ? ', usually ordered' : ''}${top ? `. Counter ${exactIn(top.w)} by ${exactIn(top.d)}` : ''}` }; }
     case 'opening': { const o = p.openings.find((q) => q.id === t.id); return o ? { name: lookup(o.optionId)?.name ?? OPENING_NAMES[o.kind], note: `${formatIn(o.w)} wide, ${formatIn(o.h)} high` } : { name: '' }; }
     default: { const c = room && coverOf(room, t), at = t.kind === 'wall' ? 'Wall' : t.kind === 'floor' ? (room ? floorName(room) : 'Floor') : 'Ceiling'; return { name: lookup(c?.optionId)?.name ?? `${at} as it is now`, note: room ? `${at}, ${planeSize(p, t, room)}` : at }; }
   }

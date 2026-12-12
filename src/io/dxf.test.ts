@@ -85,6 +85,15 @@ it('leaves out of the stripped house what was taken out of it', () => {
   for (const l of ['WALLS', 'FLOORS', 'CEILINGS', 'ROOF', 'DOORS', 'WINDOWS']) expect(on(l), l).toBeGreaterThan(0);
 });
 
+it('draws a counter as far as it hangs over, in both files', () => {
+  const q = defaultProject('now');
+  q.things.find((t) => t.id === 'base-2')!.over = { left: 0, right: 0, front: 13, back: 0 };
+  const spots = (dxf: string) => new Set(read(dxf).out.flatMap((e) => e.at.filter(Boolean).map((v) => Math.round(v[0] * 100) / 100))), added = (make: typeof houseDxf) => { const was = spots(make(p, lookup)); return [...spots(make(q, lookup))].filter((x) => !was.has(x)); };
+  // The cabinet's front is 24 in. from the wall, and the counter's 13 in. past that.
+  const front = added(houseDxf);
+  expect(front).toHaveLength(1);
+  expect(added(planDxf)).toEqual(front);
+});
 it('says in both files that a unit is an inch', () => {
   for (const dxf of [houseDxf(p, lookup), planDxf(p, lookup)]) {
     const header = dxf.slice(0, dxf.indexOf('ENDSEC'));

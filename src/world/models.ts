@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { lightness, shade } from '../model/color';
-import { shapeOf, tierGap } from '../model/things';
+import { COUNTER, overhangOf, shapeOf, tierGap } from '../model/things';
 import { boxesIn } from '../model/stock';
 import { formOf, pieceById } from '../model/pieces';
 
@@ -292,6 +292,12 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
       }
       break;
     }
+    case 'ventHole': {
+      // The end of a duct let into the wall: a thin sheet metal rim around the dark inside it.
+      const r = Math.min(w, h) / 2, y = h / 2;
+      k.add(steel, new THREE.RingGeometry(r - 0.15, r, 48).translate(0, y, 0.12)).add(flat('hsl(30, 5%, 5%)', 1), new THREE.CircleGeometry(r - 0.15, 48).translate(0, y, 0.08));
+      break;
+    }
     case 'switch': case 'outlet': {
       // A plate with room for one, two or three side by side. The name says what is in it.
       const name = option?.name ?? t.name ?? '', n = Math.max(1, Math.round((w - 0.9) / 1.82)), each = 1.82, y = h / 2, thick = Math.min(0.2, d * 0.7), seam = flat(shade(color, -22), 0.8), toggle = /toggle/i.test(name) || (shape === 'outlet' && n > 1), square = /gfci|decora|usb/i.test(name);
@@ -364,8 +370,8 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
     }
     case 'cabinetBase': {
       // The boxes sit back an inch from the front of the counter, and reach the wall unless they are shallower than it.
-      // A cabinet from the catalog is a 24 in. box: its doors stand out past that, and the counter hangs over them to 25 1/2. The counters here now are 24 in. all told.
-      const kick = 4, slab = 1.5, ch = h - kick - slab, past = catalog ? 1.5 : 0, cd = catalog ? d + 0.8 : d - 1, deep = Math.min(t.deep !== undefined ? t.deep + (catalog ? 0.8 : 0) : cd, cd), z0 = cd - deep, kind = formOf(t, shape);
+      // A cabinet from the catalog is a 24 in. box: its doors stand out past that, and the counter usually hangs over them to 25 1/2. The counters here now are 24 in. all told.
+      const kick = 4, slab = COUNTER, ch = h - kick - slab, cd = catalog ? d + 0.8 : d - 1, deep = Math.min(t.deep !== undefined ? t.deep + (catalog ? 0.8 : 0) : cd, cd), z0 = cd - deep, kind = formOf(t, shape);
       const drawer = Math.min(6.5, ch * 0.25), ends = [-w / 2, ...bays.flat(), w / 2], boxes = boxesOf(t, w), m = counter ?? flat('hsl(38, 18%, 84%)', 0.35);
       if (kind === 'susan') {
         // An L into the corner, 24 in. deep along each wall, with two doors hinged together across the inside corner and a turntable behind them.
@@ -377,7 +383,6 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
         pull(X(-a / 2 - (w - a) / 2 + 1.8), h - slab - 4, a - 0.8);
         const top = new THREE.Shape([[-w / 2, 0], [w / 2, 0], [w / 2, d], [w / 2 - lip, d], [w / 2 - lip, lip], [-w / 2, lip]].map(([p, q]) => new THREE.Vector2(X(p), q)));
         k.add(m, new THREE.ExtrudeGeometry(top, { depth: slab, bevelEnabled: false }).rotateX(Math.PI / 2).translate(0, h, 0));
-        if (!t.through) k.box(m, w, 3.5, 0.75, 0, h, 0.375).box(m, 0.75, 3.5, d - 0.75, X(w / 2 - 0.375), h, 0.75 + (d - 0.75) / 2);
         break;
       }
       for (let i = 0; i < ends.length; i += 2) {
@@ -420,8 +425,8 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
           }
         }
       }
-      k.slab(m, w, slab, d + past, 0, h - slab, (d + past) / 2, 0, holes);
-      if (!t.through) k.box(m, w, 3.5, 0.75, 0, h, 0.375);
+      const o = overhangOf(t);
+      k.slab(m, w + o.left + o.right, slab, d + o.front + o.back, (o.right - o.left) / 2, h - slab, (d + o.front - o.back) / 2, 0, holes);
       break;
     }
     case 'ledge': {

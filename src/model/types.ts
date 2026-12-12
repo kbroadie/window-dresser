@@ -99,7 +99,7 @@ export interface Area { c0: number; c1: number; b: number; t: number }
 export type Mount = 'floor' | 'wall' | 'ceiling' | 'top';
 
 export type Shape =
-  | 'toilet' | 'vanity' | 'tub' | 'tubDoor' | 'surround' | 'panel' | 'trim' | 'faucet' | 'mirror' | 'sconce' | 'fan' | 'skylight' | 'towelBar' | 'paperHolder' | 'vent' | 'cooler' | 'heatLamp' | 'switch' | 'outlet'
+  | 'toilet' | 'vanity' | 'tub' | 'tubDoor' | 'surround' | 'panel' | 'trim' | 'faucet' | 'mirror' | 'sconce' | 'fan' | 'skylight' | 'towelBar' | 'paperHolder' | 'vent' | 'cooler' | 'heatLamp' | 'switch' | 'outlet' | 'ventHole'
   | 'cabinetBase' | 'cabinetUpper' | 'cabinetTall' | 'sink' | 'fridge' | 'range' | 'hood' | 'microwave' | 'dishwasher'
   | 'washer' | 'dryer' | 'ceilingFan' | 'ceilingLight' | 'ledge' | 'box' | 'hangingShelf' | 'wallShelf'
   | 'sofa' | 'armchair' | 'coffeeTable' | 'diningTable' | 'chair' | 'bed' | 'nightstand' | 'dresser' | 'bookcase' | 'desk'
@@ -150,6 +150,9 @@ export interface LowCeiling { id: string; x0: number; y0: number; x1: number; y1
 /** A butterfly roof: lowest along a line of constant x and rising both ways. Heights are to the underside. */
 export interface Roof { x: number; low: number; left: number; right: number }
 
+/** Left and right are as you face it. */
+export interface Overhang { left: number; right: number; front: number; back: number }
+
 export interface Thing {
   id: string;
   category: string;
@@ -183,8 +186,8 @@ export interface Thing {
   piece?: string;
   /** A narrower piece off the back of one end of a bar, which makes it an L. */
   leg?: { w: number; d: number };
-  /** The counter carries on past the back, so it has no lip standing up there. */
-  through?: boolean;
+  /** How far the counter on a floor cabinet hangs past each side of the cabinet, in inches, when it isn't the usual. */
+  over?: Overhang;
   /** The stock cabinet boxes a run is made of, left to right as you face it. Any under 6 in. wide is a filler. Used when they add up to the width. */
   boxes?: number[];
   /** How deep the cabinet boxes are, when the counter on them is deeper than a box and its usual inch past the front. */

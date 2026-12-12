@@ -3,7 +3,7 @@ import { ROOFS } from '../data/house';
 import { RAISED_BAR } from '../model/categories';
 import { ceilingSpots, eighths, isBuiltIn, roomBox } from '../model/roomDrawing';
 import { cellsArea, ceilingCells, faces, floorCells, floorPieces, floorsOf, isFlat, joined, middleOf, openingTop, outlineOf, OUTSIDE, roofAt, slabSides, wallBox, wallEnds, wallLine, type Box, type Face, type Slab } from '../model/structure';
-import { alongOf, corners, elevOf, frontOf, shapeOf, skylights, thingSize, tierGap } from '../model/things';
+import { alongOf, corners, COUNTER, counterOf, elevOf, frontOf, hasCounter, overhangOf, shapeOf, skylights, thingSize, tierGap } from '../model/things';
 import type { House, Lookup, Opening, Pt, Shape, Thing, Wall } from '../model/types';
 
 /**
@@ -195,6 +195,8 @@ function thing3d(d: Dxf, h: House, t: Thing, lookup: Lookup) {
     if (shapeOf(t) === 'hangingShelf') for (const up of option?.form === 'single' ? [0] : [0, tierGap(s.h)]) put(u0, u1, 0, s.d, z + up, z + up + 1.25);
     // A sink hangs down from the counter it is set in.
     else if (shapeOf(t) === 'sink') put(u0, u1, 0, s.d, z - s.h, z);
+    // A counter is a block of its own, as it hangs past the cabinet.
+    else if (hasCounter(t)) { const o = overhangOf(t); put(u0, u1, 0, s.d, z, z + s.h - COUNTER); put(u0 - o.left, u1 + o.right, -o.back, s.d + o.front, z + s.h - COUNTER, z + s.h); }
     else put(u0, u1, 0, s.d, z, z + s.h);
   }
   if (t.category === RAISED_BAR && t.leg) { const [u0, u1] = t.flip ? [s.w / 2 - t.leg.w, s.w / 2] : [-s.w / 2, -s.w / 2 + t.leg.w]; put(u0, u1, -t.leg.d, 0, z, z + s.h); }
@@ -225,6 +227,7 @@ export function planDxf(h: House, lookup: Lookup): string {
   for (const t of blocks(h, lookup)) {
     const c = corners(t, lookup), l = layerOf(t);
     if (['ceilingFan', 'ceilingLight', 'heatLamp'].includes(shapeOf(t))) { const s = thingSize(t, lookup(t.optionId)); d.circle(l, [(c[0][0] + c[2][0]) / 2, (c[0][1] + c[2][1]) / 2], s.w / 2); } else c.forEach((p, i) => d.line(l, p, c[(i + 1) % 4]));
+    if (t.over && hasCounter(t)) corners(counterOf(t, thingSize(t, lookup(t.optionId))), lookup).forEach((p, i, q) => d.line(l, p, q[(i + 1) % 4]));
   }
   for (const r of h.rooms) {
     if (!r.shape.length || r.id === OUTSIDE) continue;

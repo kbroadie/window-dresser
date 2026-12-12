@@ -1,4 +1,4 @@
-import { categoryDef, RAISED_BAR } from '../model/categories';
+import { categoryDef, RAISED_BAR, VENT_HOLE } from '../model/categories';
 import type { House, NowFloor, Opening, OpeningKind, Pt, Room, RoomType, Thing, Wall } from '../model/types';
 
 /**
@@ -14,7 +14,7 @@ import type { House, NowFloor, Opening, OpeningKind, Pt, Room, RoomType, Thing, 
 export const NORTH = 180;
 
 /** Goes up when the house is measured again, so saved projects can be brought up to date. */
-export const PLAN = 22;
+export const PLAN = 23;
 
 const wall = (id: string, x0: number, y0: number, x1: number, y1: number, t = 5.5, h?: number): Wall =>
   ({ id, a: [x0, y0], b: [x1, y1], t, ...(h ? { h } : {}) });
@@ -145,6 +145,11 @@ const GUESSED_OUTLETS = ([['living', 5.5, 218.375, 270], ['living', 5.5, 318.625
     ['primary', 560.5, 57.875, 90], ['primary', 560.5, 134.75, 90], ['primary', 536.5, 5.5, 0], ['bedroom-2', 5.5, 48.25, 270], ['bedroom-2', 5.5, 125.125, 270], ['bedroom-2', 83.75, 172.5, 180], ['bedroom-2', 42.625, 5.5, 0],
     ['bedroom-3', 184, 38.5, 270], ['bedroom-3', 299.5, 57.625, 90], ['hall', 248.25, 136, 0]] as const).map(([room, x, y, rot], i) => [`${room}-outlet-${i + 2}`, x, y, rot] as const);
 
+/** The butterfly roof the ceilings follow. */
+const ROOF = { x: 226.75, low: 96.5, left: 0.05, right: 0.049 };
+/** The hole for the range hood's duct, 6 in. across, in the wall behind the range. Its middle was measured: 24 in. from the furnace closet's wall and 26 in. below the ceiling over it. */
+const HOOD_HOLE = { x: 354.75, up: ROOF.low + (354.75 - ROOF.x) * ROOF.right - 26 };
+
 const THINGS: Thing[] = [
   // Primary bath
   PRIMARY_TUB,
@@ -178,6 +183,7 @@ const THINGS: Thing[] = [
   // Kitchen
   thing('Range', 345.75, 178, 0, { id: 'range', size: { w: 30, d: 27, h: 36 } }),
   thing('Microwave', 345.75, 178, 0, { id: 'microwave' }),
+  thing(VENT_HOLE, HOOD_HOLE.x, 178, 0, { id: 'hood-hole', name: 'Range hood vent hole', elev: HOOD_HOLE.up - 3, locked: true }),
   thing('Cabinets', 380.5, 178, 0, { id: 'base-1', ...cut(39.25, 24, 36), corner: true }),
   thing('Cabinets', 400.25, 242.5, 90, { id: 'base-2', ...cut(81, 24, 36) }),
   thing('Dishwasher', 400.25, 271, 90, { id: 'dishwasher', on: 'base-2', size: { w: 23.875, d: 24.5, h: 33.625 } }),
@@ -244,7 +250,7 @@ export const defaultHouse = (): House => structuredClone({
     { id: 'hall', x0: 181.25, y0: 133.25, x1: 447.75, y1: 175.25, h: 84 }, { id: 'furnace', x0: 277.25, y0: 175.25, x1: 306.5, y1: 215.25, h: 84 }, { id: 'heater', x0: 306.5, y0: 175.25, x1: 328, y1: 200.75, h: 84 }, { id: 'passage', x0: 403.125, y0: 175.25, x1: 447.75, y1: 206, h: 84 },
     { id: 'laundry', x0: 563.25, y0: 33, x1: 712.375, y1: 95.25, h: 79 }, { id: 'garage', x0: 712.375, y0: 33, x1: 946.75, y1: 348, h: 80 },
   ],
-  roof: { x: 226.75, low: 96.5, left: 0.05, right: 0.049 },
+  roof: ROOF,
 });
 
 /** Walls between the house and the outdoors. */

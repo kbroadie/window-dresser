@@ -3,11 +3,11 @@ import { SAMPLES } from '../../data/samples';
 import { newId } from '../../io/schema';
 import { CATEGORIES, categoryDef, categoryRank, fits, pickableAs, RAISED_BAR, WALL_AREA, type CategoryGroup } from '../../model/categories';
 import { blockedBy, canFlip, canTurn, flipThing, measures, measuresIn, movedTo, moveWall, nameOf, OPENING_NAMES, OPENING_SIZE, placeAt, placeOpening, placeWall, removeWall, faceMeasures, hungOn, roomMeasures, sizesOf, snapsFrom, tape, type TapeEnd, turnThing, type Measure } from '../../model/place';
-import { CUT, gripAt, gripsOf, isStocked, stretch, toStock, type Grip } from '../../model/stock';
+import { CUT, edgeOf, gripAt, gripsOf, isStocked, stretch, toStock, type Grip } from '../../model/stock';
 import { categoryOfPiece, pieceById, usualFit } from '../../model/pieces';
 import { faces, formatIn, isFlat, opensHow, wallLine } from '../../model/structure';
 import { layoutChoices } from '../../textures/pattern';
-import { alongOf, elevOf, family, middle, mountOf, shapeOf, thingSize } from '../../model/things';
+import { alongOf, elevOf, family, middle, mountOf, overhangOf, shapeOf, thingSize } from '../../model/things';
 import type { Area, Cover, Opening, OpeningKind, Option, Project, Target, Thing } from '../../model/types';
 import { areaCover, edgesOf, faceOf, pullArea, type Edge } from '../../model/wallArea';
 import { useStore, type Tool } from '../../store';
@@ -225,8 +225,9 @@ export class Hands {
     const t = this.live && !s.tool && sel?.kind === 'thing' ? p.things.find((x) => x.id === sel.id) : undefined;
     if (!t || t.locked || !isStocked(t)) return [];
     const size = thingSize(t, this.world.lookup(t.optionId));
-    // While one is dragged, only that one shows.
-    return gripsOf(t).filter((g) => !this.pulled || g === this.pulled).map((g) => ({ key: g, at: gripAt(t, size, g, elevOf(p, t, size)).at }));
+    // While one is dragged, only that one shows. An edge of a counter against a wall or the next thing has nowhere to go, so it has none.
+    const stuck = (g: Grip) => { const edge = edgeOf(g), trial = edge && !overhangOf(t)[edge] && stretch(t, size, g, 1); return !!trial && !!blockedBy({ ...p, things: p.things.map((x) => (x.id === t.id ? trial : x)) }, trial, this.world.lookup); };
+    return gripsOf(t).filter((g) => (this.pulled ? g === this.pulled : !stuck(g))).map((g) => ({ key: g, at: gripAt(t, size, g, elevOf(p, t, size)).at }));
   }
 
   private wallIn(t: Tool | null) { return this.pending && (t?.kind === 'wall' ? t.wall.id : t?.kind === 'slide' ? t.wall : undefined); }

@@ -66,10 +66,11 @@ const coverSchema = z.object({
   optionId: id.nullable(), layout: z.enum(['grid', 'half', 'diagonal', 'checker']).optional(), turned: z.boolean().optional(), altOptionId: id.optional(),
   area: z.object({ c0: z.number(), c1: z.number(), b: z.number(), t: z.number() }).optional(),
 });
+const hang = z.number().min(0).max(60);
 const thingSchema = z.object({
   id, category: z.string().max(200), optionId: id.nullable(), x: n, y: n, rot: n, elev: n, size: z.object({ w: pos, d: pos, h: pos }), custom: z.boolean().optional(),
   repeat: z.object({ count: z.number().int().min(1).max(12), spacing: n }).optional(), on: id.optional(), flip: z.boolean().optional(), locked: z.boolean().optional(),
-  name: z.string().max(200).optional(), now: z.string().max(60).transform((c) => toHsl(c)).optional(), corner: z.boolean().optional(), piece: z.string().max(40).optional(), through: z.boolean().optional(), boxes: z.array(pos).max(40).optional(), deep: pos.optional(), leg: z.object({ w: pos, d: pos }).optional(),
+  name: z.string().max(200).optional(), now: z.string().max(60).transform((c) => toHsl(c)).optional(), corner: z.boolean().optional(), piece: z.string().max(40).optional(), over: z.object({ left: hang, right: hang, front: hang, back: hang }).optional(), boxes: z.array(pos).max(40).optional(), deep: pos.optional(), leg: z.object({ w: pos, d: pos }).optional(),
   topId: id.optional(),
 });
 const roomSchema = z.object({

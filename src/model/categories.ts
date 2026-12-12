@@ -101,9 +101,12 @@ export const RENAMED: Record<string, string> = { 'Base cabinets': 'Cabinets', 'U
 export const renamed = (category: string) => RENAMED[category] ?? category;
 /** The raised bar behind a kitchen counter. */
 export const RAISED_BAR = 'Raised bar';
+/** A hole in a wall for a range hood's duct. It is part of the house, so it isn't offered in the catalog either. */
+export const VENT_HOLE = 'Vent hole';
 for (const d of [
   { name: WALL_AREA, group: 'Surfaces', kind: 'object', shape: 'panel', mount: 'wall', size: { w: 48, d: 0.25, h: 48 }, elev: 0 },
   { name: RAISED_BAR, group: 'Kitchen & laundry', kind: 'object', shape: 'ledge', mount: 'floor', size: { w: 58, d: 18, h: 1.5 }, elev: 39.5 },
+  { name: VENT_HOLE, group: 'Lighting & air', kind: 'object', shape: 'ventHole', mount: 'wall', size: { w: 6, d: 0.3, h: 6 }, elev: 74 },
 ] satisfies CategoryDef[]) byName.set(d.name, d);
 
 /** A kind there isn't, such as one from an older save, isn't drawn. */

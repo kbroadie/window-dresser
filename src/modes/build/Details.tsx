@@ -2,10 +2,10 @@ import { WALL_AREA } from '../../model/categories';
 import { useMemo } from 'react';
 import { Icon, IconButton, NumberField, Stepper } from '../../components/ui';
 import { makeLookup } from '../../model/lookup';
-import { isStocked, toStock } from '../../model/stock';
+import { isStocked, MOST_OVER, toStock, withOverhang } from '../../model/stock';
 import { blockedBy } from '../../model/place';
-import { middle, mountOf, thingSize } from '../../model/things';
-import type { Opening, Thing } from '../../model/types';
+import { hasCounter, middle, mountOf, overhangOf, thingSize } from '../../model/things';
+import type { Opening, Overhang, Thing } from '../../model/types';
 import { useStore } from '../../store';
 
 /** Exact numbers for whatever is picked. */
@@ -49,6 +49,12 @@ function ThingSize({ t }: { t: Thing }) {
     if (hit) { useStore.getState().say(hit); return; }
     change((q) => resize(q, k, n), k);
   };
+  const over = overhangOf(t), hang = (side: keyof Overhang, n: number | undefined) => {
+    if (n === undefined || n === over[side]) return;
+    const p = useStore.getState().project, x = withOverhang(t, side, n), hit = blockedBy({ ...p, things: p.things.map((q) => (q.id === x.id ? x : q)) }, x, lookup);
+    if (hit) { useStore.getState().say(hit); return; }
+    change((q) => { q.over = x.over; }, `over-${side}`);
+  };
   return (
     <>
       <div className="nums">
@@ -57,6 +63,12 @@ function ThingSize({ t }: { t: Thing }) {
         {t.category !== 'Rug' && <NumberField lazy required label={t.category === 'Skylight' ? 'Up to the dome' : 'High'} suffix="in." min={0.5} max={200} value={z.h} onChange={(n) => size('h', n)} />}
         {mount !== 'ceiling' && <NumberField lazy required label="Off the floor" suffix="in." max={200} value={t.elev} onChange={(n) => n !== undefined && change((x) => { x.elev = n; }, 'elev')} />}
       </div>
+      {hasCounter(t) && <>
+        <span className="field-label">Counter past the cabinet</span>
+        <div className="nums">
+          {(['left', 'right', 'front', 'back'] as const).map((side) => <NumberField key={side} lazy required label={side[0].toUpperCase() + side.slice(1)} suffix="in." max={MOST_OVER} value={over[side]} onChange={(n) => hang(side, n)} />)}
+        </div>
+      </>}
       {(mount === 'wall' || mount === 'ceiling') && !['Wall area', 'Tub surround', 'Skylight'].includes(t.category) && (
         <div className="nums">
           <div className="field"><span className="field-label">How many</span><Stepper label="How many" min={1} max={12} value={t.repeat?.count} auto={1} onChange={(n) => change((x) => { if (!n || n < 2) delete x.repeat; else x.repeat = { count: n, spacing: x.repeat?.spacing ?? Math.max(12, Math.ceil(z.w * 2)) }; }, 'count')} /></div>

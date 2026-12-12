@@ -1,6 +1,6 @@
 import { categoryDef, RAISED_BAR, WALL_AREA } from './categories';
 import { ceilingAt, faces, isFlat, isWay, openingTop, roomAt, wallBox, wallLine, wallSolids, wallSpan, type Face, type Solid } from './structure';
-import { alongOf, backFrom, boxCorners, corners, elevOf, family, into, middle, mountOf, reachOf, shapeOf, thingSize, thingSolid } from './things';
+import { alongOf, backFrom, boxCorners, corners, counterOf, elevOf, family, frontOf, hasCounter, into, middle, mountOf, overhangOf, reachOf, shapeOf, thingSize, thingSolid } from './things';
 import type { House, Lookup, Opening, OpeningKind, Shape, Target, Thing, Wall } from './types';
 
 /** Where things go when you point somewhere. Everything is in inches, so any view can use it. */
@@ -27,7 +27,7 @@ export interface Spot { thing: Thing; /** Why it can't go there. */ problem?: st
 const LIKES_A_WALL = new Set<Shape>(['toilet', 'vanity', 'tub', 'cabinetBase', 'cabinetTall', 'fridge', 'range', 'dishwasher', 'washer', 'dryer', 'sofa', 'bed', 'nightstand', 'dresser', 'bookcase', 'desk']);
 const HOSTS = new Set<Shape>(['vanity', 'cabinetBase', 'coffeeTable', 'diningTable', 'nightstand', 'dresser', 'desk', 'bookcase', 'ledge', 'washer', 'dryer', 'box']);
 /** These are meant to be around, under or over other things. */
-const NEVER_IN_THE_WAY = new Set<Shape>(['rug', 'surround', 'panel', 'curtain', 'tubDoor', 'trim', 'sink', 'faucet']);
+const NEVER_IN_THE_WAY = new Set<Shape>(['rug', 'surround', 'panel', 'curtain', 'tubDoor', 'trim', 'sink', 'faucet', 'ventHole']);
 const ROUND = new Set<Shape>(['fan', 'ceilingFan', 'ceilingLight', 'heatLamp', 'plant', 'floorLamp', 'tableLamp']);
 
 export const canTurn = (t: Thing) => !ROUND.has(shapeOf(t)) && mountOf(t) !== 'wall';
@@ -211,14 +211,22 @@ function hostOf(h: House, id: string): Thing | undefined {
   return t && (HOSTS.has(shapeOf(t)) && mountOf(t) !== 'top' ? t : t.on ? hostOf(h, t.on) : undefined);
 }
 
+/** What a thing takes up: itself, and its counter where that hangs past it. */
+function partsOf(h: House, t: Thing, lookup: Lookup): { c: [number, number][]; z: [number, number]; counter?: true }[] {
+  const s = thingSize(t, lookup(t.optionId)), k = t.over && hasCounter(t) ? counterOf(t, s) : undefined;
+  return [{ c: corners(t, lookup), z: reachOf(h, t, s) }, ...(k ? [{ c: corners(k, lookup), z: [k.elev, k.elev + k.size.h] as [number, number], counter: true as const }] : [])];
+}
+/** Counters that meet in a corner run over each other by what hangs past the front, up to this much. */
+const MEET = 2;
+
 /** What something runs into, in words, if anything. */
 export function blockedBy(h: House, t: Thing, lookup: Lookup): string | undefined {
   const shape = shapeOf(t), mount = mountOf(t);
-  if (shape === 'rug' || shape === 'surround' || shape === 'curtain' || mount === 'top' || shape === 'trim' || shape === 'tubDoor') return undefined;
-  const me = corners(t, lookup), s = thingSize(t, lookup(t.optionId)), [z0, z1] = reachOf(h, t, s);
+  if (shape === 'rug' || shape === 'surround' || shape === 'curtain' || mount === 'top' || shape === 'trim' || shape === 'tubDoor' || shape === 'ventHole') return undefined;
+  const mine = partsOf(h, t, lookup), me = mine[0].c, s = thingSize(t, lookup(t.optionId)), [z0, z1] = reachOf(h, t, s);
   if (mount === 'floor') {
-    if (wallSolids(h).some((w) => meets([z0, z1], [w.z0, w.z1]) && into(me, boxCorners(w)) > 1)) return 'A wall is in the way';
-    const way = openingSolids(h).find((o) => o.way && into(me, boxCorners(o)) > 2 && meets([z0, z1], [o.z0, o.z1]));
+    if (wallSolids(h).some((w) => mine.some((m) => meets(m.z, [w.z0, w.z1]) && into(m.c, boxCorners(w)) > (m.counter ? Math.max(0, into(me, boxCorners(w))) + 0.3 : 1)))) return 'A wall is in the way';
+    const way = openingSolids(h).find((o) => o.way && mine.some((m) => into(m.c, boxCorners(o)) > 2 && meets(m.z, [o.z0, o.z1])));
     if (way) return 'It would block a doorway';
   } else if (mount === 'wall') {
     const way = openingSolids(h).find((o) => (shape !== 'panel' || o.way) && into(me, boxCorners(o)) > (shape === 'panel' ? 0.2 : 0.8) && meets([z0, z1], [o.z0, o.z1], 1));
@@ -226,8 +234,8 @@ export function blockedBy(h: House, t: Thing, lookup: Lookup): string | undefine
   }
   for (const o of h.things) {
     if (o.id === t.id || related(h, t, o) || NEVER_IN_THE_WAY.has(shapeOf(o))) continue;
-    const os = thingSize(o, lookup(o.optionId)), oz = reachOf(h, o, os);
-    if (meets([z0, z1], oz, 0.6) && into(me, corners(o, lookup)) > 0.6) return `${nameOf(o, lookup)} is in the way`;
+    const corner = shape === 'cabinetBase' && shapeOf(o) === 'cabinetBase' && Math.abs(((((t.rot - o.rot) % 180) + 180) % 180) - 90) < 1, theirs = partsOf(h, o, lookup);
+    if (mine.some((m) => theirs.some((q) => meets(m.z, q.z, 0.6) && into(m.c, q.c) > (corner && (m.counter || q.counter) ? MEET : 0.6)))) return `${nameOf(o, lookup)} is in the way`;
   }
   return undefined;
 }
@@ -261,6 +269,13 @@ export function sizesOf(h: House, t: Thing, lookup: Lookup, eye?: { x: number; y
     { from: [x, y, s.z0], to: [x, y, s.z1], length: s.z1 - s.z0 },
   ];
   if (s.z0 > 0.4) out.push({ from: [cx, cy, 0], to: [cx, cy, s.z0], length: s.z0 });
+  // How far its counter hangs past each side.
+  if (t.over && hasCounter(t)) {
+    const z = thingSize(t, lookup(t.optionId)), m = middle(t, z.d), a = alongOf(t.rot), f = frontOf(t.rot), o = overhangOf(t);
+    for (const [v, by, half] of [[{ x: -a.x, y: -a.y }, o.left, z.w / 2], [a, o.right, z.w / 2], [f, o.front, z.d / 2], [{ x: -f.x, y: -f.y }, o.back, z.d / 2]] as const) {
+      if (by > 0.1) out.push({ from: [m.x + v.x * half, m.y + v.y * half, s.z1], to: [m.x + v.x * (half + by), m.y + v.y * (half + by), s.z1], length: by });
+    }
+  }
   return out.filter((m) => m.length > 0.05);
 }
 

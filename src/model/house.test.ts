@@ -4,7 +4,9 @@ import { plannedProject } from '../data/planned.fixture';
 import { PHOTO_TILES, SAMPLES } from '../data/samples';
 import { sheetCell, tileCell } from '../textures/pattern';
 import { affected, categoriesFor, newThing, oneFloor, put, sameTarget, usedIn } from './apply';
+import { VENT_HOLE } from './categories';
 import { makeLookup } from './lookup';
+import { roomRuns, runThings } from './roomDrawing';
 import { formatHsl, parseColor, toHsl, toInputColor } from './color';
 import { blockedBy, fitIssues, flipThing, measures, measuresIn, movedTo, moveWall, placeAt, placeOpening, placeWall, removeWall, rotFrom, turnThing, walkSolids, walkTo } from './place';
 import { ceilingAt, faces, facesOf, floorPieces, isFlat, middleOf, onHouseFloor, opensHow, outlineOf, roomAt, shapeArea, wallBox, wallEnds, wallLine } from './structure';
@@ -229,10 +231,18 @@ describe('the stripped house', () => {
       expect([end.t, at('bar-end').x1]).toEqual([4.5, range.x1]);
     }
   });
-  it('has nothing in it but the skylight and the two tubs, and nothing is in the way', () => {
-    expect(p.things.map((t) => t.category).sort()).toEqual(['Skylight', 'Tub', 'Tub']);
+  it('has nothing in it but the skylight, the two tubs and the hole for the hood, and nothing is in the way', () => {
+    expect(p.things.map((t) => t.category).sort()).toEqual(['Skylight', 'Tub', 'Tub', 'Vent hole']);
     expect(fitIssues(p, p.things, lookup)).toEqual([]);
     expect(fitIssues(now, now.things, lookup)).toEqual([]);
+  });
+  it('has the hole for the hood in kitchen wall E, 24 in. from wall D and 26 in. below the ceiling', () => {
+    for (const h of [p, now]) {
+      const room = h.rooms.find((r) => r.id === 'kitchen')!, runs = roomRuns(h, room), hole = h.things.find((t) => t.category === VENT_HOLE)!, wall = (letter: string) => runs.find((r) => r.letter === letter)!;
+      expect([hole.size.w, hole.y, hole.x - wall('D').at]).toEqual([6, wall('E').at, 24]);
+      expect(ceilingAt(h, hole.x, hole.y + 1)! - (hole.elev + 3)).toBeCloseTo(26);
+      expect(runThings(h, wall('E'), room, lookup).map((q) => q.t.id)).toContain('hood-hole');
+    }
   });
   it('takes off the doors inside and leaves their openings, the windows and the doors outside', () => {
     expect(p.openings.map((o) => [o.id, o.wall, o.at, o.w, o.h, o.sill])).toEqual(now.openings.map((o) => [o.id, o.wall, o.at, o.w, o.h, o.sill]));

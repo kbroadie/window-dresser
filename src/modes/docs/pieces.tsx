@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { coverOf } from '../../model/apply';
 import { RAISED_BAR, WALL_AREA } from '../../model/categories';
 import { cellsArea, facesOf, floorCells, formatIn, isFlat, OUTSIDE, wallBox, wallLine } from '../../model/structure';
-import { corners, mountOf, shapeOf, thingSize } from '../../model/things';
+import { corners, counterOf, hasCounter, mountOf, shapeOf, thingSize } from '../../model/things';
 import type { Lookup, Opening, Project, Room, Thing } from '../../model/types';
 
 /** What every sheet of the drawings is made from: dimensions, tags, symbols, tables and notes. One unit is a 96th of an inch of paper. */
@@ -107,7 +107,12 @@ export function OpeningPlan({ o, p, tag, s: u = 1 }: { o: Opening; p: Project; t
 
 export function ThingPlan({ t, lookup, tag }: { t: Thing; lookup: Lookup; tag?: string }) {
   const c = corners(t, lookup), [x, y] = [c.reduce((s, q) => s + q[0], 0) / 4, c.reduce((s, q) => s + q[1], 0) / 4];
-  return <g><polygon points={c.map((q) => q.join(',')).join(' ')} fill="hsla(200, 30%, 90%, 0.6)" stroke={INK} strokeWidth={0.6} />{tag && <Tag x={x} y={y} text={tag} />}</g>;
+  return <g><polygon points={c.map((q) => q.join(',')).join(' ')} fill="hsla(200, 30%, 90%, 0.6)" stroke={INK} strokeWidth={0.6} /><CounterEdge t={t} lookup={lookup} />{tag && <Tag x={x} y={y} text={tag} />}</g>;
+}
+/** Where a counter hangs past its cabinet. */
+export function CounterEdge({ t, lookup, s = 1 }: { t: Thing; lookup: Lookup; s?: number }) {
+  if (!t.over || !hasCounter(t)) return null;
+  return <polygon points={corners(counterOf(t, thingSize(t, lookup(t.optionId))), lookup).map((q) => q.join(',')).join(' ')} fill="none" stroke={INK} strokeWidth={0.6 * s} />;
 }
 
 /** Ceiling lights, fans, switches and outlets by their usual symbols. */

@@ -147,6 +147,8 @@ export function frontView(shape: Shape, w: number, h: number, look: Look): React
       return <><rect width={w} height={h} rx={0.4} fill={color} {...line} /><rect x={w * 0.14} y={h * 0.2} width={w * 0.72} height={h * 0.7} rx={0.3} fill={WHITE} {...soft} /></>;
     case 'vent':
       return <><rect width={w} height={h} rx={0.3} fill={color} {...line} /><path d={Array.from({ length: Math.floor((w - 3) / 0.7) }, (_, i) => `M${1.6 + i * 0.7} ${h * 0.2}V${h * 0.8}`).join('')} stroke={LINE} strokeWidth={0.3} /></>;
+    case 'ventHole':
+      return <circle cx={w / 2} cy={h / 2} r={Math.min(w, h) / 2} fill="hsl(30, 5%, 12%)" {...line} />;
     case 'switch': case 'outlet': {
       const n = Math.max(1, Math.round((w - 0.9) / 1.82)), thin = { ...soft, strokeWidth: 0.12 };
       return <><rect width={w} height={h} rx={0.25} fill={color} {...line} strokeWidth={0.16} />{Array.from({ length: n }, (_, i) => {

@@ -223,6 +223,8 @@ const KEPT: Record<string, string> = { dishwasher: 'is being kept', fridge: 'may
 
 /** Rooms drawn as their own walls alone. The notes say which walls the appliances are on, whether they are there or taken out. */
 const WALLS_ONLY = new Set(['kitchen']);
+/** A hole in a wall is part of the wall, so it is drawn in those rooms too. */
+const isHole = (t: Thing) => shapeOf(t) === 'ventHole';
 
 /** The appliances of a room where they stand, or where they stood if they are taken out. Their elevation is set, since what they stand on may be gone too. */
 function appliancesOf(p: Project, lookup: Lookup, room: Room): { name: string; out: boolean; t: Thing }[] {
@@ -313,7 +315,7 @@ const PLAIN = 200, MOST = LEAST + 130;
 
 interface WallView { taken: boolean; run: Run; opens: RunOpening[]; things: RunThing[]; fixed: RunThing[]; len: number; high: number }
 const viewOf = (p: Project, lookup: Lookup, room: Room, run: Run, taken: boolean): WallView => {
-  const things = WALLS_ONLY.has(room.id) ? [] : runThings(p, run, room, lookup);
+  const things = runThings(p, run, room, lookup).filter((q) => !WALLS_ONLY.has(room.id) || isHole(q.t));
   return { taken, run, opens: runOpenings(p, run), things, fixed: things.filter((q) => isBuiltIn(q.t)), len: run.c1 - run.c0, high: Math.max(...runTops(p, run).map((t) => t.z)) };
 };
 /** Cabinets and machines side by side, on the floor or up on the wall, which get a string of widths. */
@@ -413,7 +415,7 @@ function WallDrawing({ p, lookup, tags, codes, room, v, k, w, taken }: Ctx & { r
         {ends.map(({ open, u, c }) => <g key={u}><line x1={u} y1={Z(topAt(c))} x2={u} y2={ground} stroke={INK} strokeWidth={open ? 0.8 : 1.1} strokeDasharray={open ? '6 4' : undefined} /></g>)}
         {opens.map(({ o, c0, c1, bottom, top0, top1 }) => <polygon key={o.id} points={`${U(c0)},${Z(bottom)} ${U(c1)},${Z(bottom)} ${U(c1)},${Z(top1)} ${U(c0)},${Z(top0)}`} fill={o.kind === 'window' || o.kind === 'slider' ? 'hsl(200, 40%, 94%)' : 'hsl(0, 0%, 96%)'} stroke={INK} strokeWidth={0.8} />)}
         {/* Furniture is only dashed in, as it isn't part of the house. */}
-        {things.map(({ t, c0, c1, z0, z1 }) => { const fix = isBuiltIn(t); return <rect key={t.id} x={Math.min(U(c0), U(c1))} y={Z(z1)} width={(c1 - c0) * k} height={(z1 - z0) * k} fill={fix ? 'hsla(200, 30%, 90%, 0.6)' : 'none'} stroke={fix ? INK : THIN} strokeWidth={0.6} strokeDasharray={fix ? undefined : '3 2'} />; })}
+        {things.map(({ t, c0, c1, z0, z1 }) => { const fix = isBuiltIn(t); return isHole(t) ? <circle key={t.id} cx={(U(c0) + U(c1)) / 2} cy={Z((z0 + z1) / 2)} r={((c1 - c0) * k) / 2} fill="hsl(0, 0%, 88%)" stroke={INK} strokeWidth={0.8} /> : <rect key={t.id} x={Math.min(U(c0), U(c1))} y={Z(z1)} width={(c1 - c0) * k} height={(z1 - z0) * k} fill={fix ? 'hsla(200, 30%, 90%, 0.6)' : 'none'} stroke={fix ? INK : THIN} strokeWidth={0.6} strokeDasharray={fix ? undefined : '3 2'} />; })}
         {inside}{plain}
         <line x1={-8} y1={ground} x2={len + 8} y2={ground} stroke={INK} strokeWidth={1.6} />
         {over.map((q, i) => { const at = up; up -= depthOf(q) + 4; return <Chain key={i} labels={q} at={at} flat from={() => 0} />; })}
