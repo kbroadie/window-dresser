@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { defaultHouse, hasTrim, isGuess, NORTH, TRIM } from '../../data/house';
 import { coverOf } from '../../model/apply';
-import { categoryDef } from '../../model/categories';
+import { categoryDef, IN_WALL } from '../../model/categories';
 import { nameOf } from '../../model/place';
 import { eighths, faceWidths, facing, feet, fromLeft, isBuiltIn, lengthsOf, nearestWalls, piecesAlong, pieceSize, planStrings, roomBox, roomRuns, runOpenings, runProfile, runThings, runTops, tiersOf, wallPieces, type DimString, type Piece, type Run, type RunOpening, type RunThing } from '../../model/roomDrawing';
 import { cellsArea, floorCells, isFlat, middleOf, OUTSIDE, shapeBox, wallBox, wallLine } from '../../model/structure';
@@ -125,7 +125,7 @@ function planSheet(p: Project, lookup: Lookup, tags: Map<string, string>, room: 
   const part = new Set(opens.filter((q) => q.cut).map((q) => q.o.id)), tag = (o: string) => partly(tags.get(o), part.has(o));
   // Doors that swing out of the room need paper past its walls.
   const swings = opens.filter(({ o }) => o.kind === 'door').map(({ o }) => { const z = p.walls.find((q) => q.id === o.wall)!, out = (o.swing === '+' ? 1 : -1) * (z.t / 2 + (o.opens === 'pair' ? o.w / 2 : o.w)), to = wallLine(z) + out; return isFlat(z) ? { top: b.y0 - to, bottom: to - b.y1, left: 0, right: 0 } : { top: 0, bottom: 0, left: b.x0 - to, right: to - b.x1 }; });
-  const only = WALLS_ONLY.has(room.id), mine = only ? [] : p.things.filter((t) => isBuiltIn(t) && roomOf(p, t, lookup) === room.id), over = mine.filter((t) => mountOf(t) === 'ceiling');
+  const only = WALLS_ONLY.has(room.id), mine = p.things.filter((t) => isBuiltIn(t) && shownIn(room, t) && roomOf(p, t, lookup) === room.id), over = mine.filter((t) => mountOf(t) === 'ceiling');
   /** Everything about the drawing at one scale: where each string goes, and how much room they take. */
   const at = (k: number) => {
     const used = { top: PAST * k + 8, bottom: PAST * k + 8, left: PAST * k + 8, right: PAST * k + 8 };
@@ -223,7 +223,8 @@ const KEPT: Record<string, string> = { dishwasher: 'is being kept', fridge: 'may
 
 /** Rooms drawn as their own walls alone. The notes say which walls the appliances are on, whether they are there or taken out. */
 const WALLS_ONLY = new Set(['kitchen']);
-/** A hole in a wall is part of the wall, so it is drawn in those rooms too. */
+/** Vents, switches, outlets and holes are part of the wall, so they are drawn in those rooms too. */
+const shownIn = (room: Room, t: Thing) => !WALLS_ONLY.has(room.id) || IN_WALL.has(t.category);
 const isHole = (t: Thing) => shapeOf(t) === 'ventHole';
 
 /** The appliances of a room where they stand, or where they stood if they are taken out. Their elevation is set, since what they stand on may be gone too. */
@@ -272,7 +273,7 @@ function PlanAside({ p, room, guess, gone }: { p: Project; room: Room; guess: bo
     <g fill={INK} fontFamily="Helvetica, Arial, sans-serif">
       <text fontSize={9} fill={THIN}>ROOM</text><text y={16} fontSize={12}>{`${eighths(b.x1 - b.x0)} × ${eighths(b.y1 - b.y0)}`}</text><text y={31} fontSize={12}>{sqFt(cellsArea(floorCells(p, room)))}</text>
       <g transform={`translate(190 14) rotate(${NORTH})`}><circle r={14} fill="none" stroke={INK} strokeWidth={0.8} /><path d="M 0 -12 L 6 8 L 0 3 L -6 8 Z" /><text y={-17} fontSize={10} fontWeight={700} textAnchor="middle" transform={`rotate(${-NORTH} 0 -21)`}>N</text></g>
-      <Notes x={0} y={66} title="Notes" width={42} notes={['Sizes are in inches to the nearest 1/8, between finished walls.', 'Door and window openings are measured inside the trim.', 'Letters match the wall drawings after this sheet.', ...(WALLS_ONLY.has(room.id) ? [] : ['Dashed outlines hang on the wall or ceiling.']), SOURCE, ...(guess ? [STAR] : []), ...(gone ? [gone] : [])]} />
+      <Notes x={0} y={66} title="Notes" width={42} notes={['Sizes are in inches to the nearest 1/8, between finished walls.', 'Door and window openings are measured inside the trim.', 'Letters match the wall drawings after this sheet.', 'Dashed outlines hang on the wall or ceiling.', SOURCE, ...(guess ? [STAR] : []), ...(gone ? [gone] : [])]} />
     </g>
   );
 }
@@ -315,7 +316,7 @@ const PLAIN = 200, MOST = LEAST + 130;
 
 interface WallView { taken: boolean; run: Run; opens: RunOpening[]; things: RunThing[]; fixed: RunThing[]; len: number; high: number }
 const viewOf = (p: Project, lookup: Lookup, room: Room, run: Run, taken: boolean): WallView => {
-  const things = runThings(p, run, room, lookup).filter((q) => !WALLS_ONLY.has(room.id) || isHole(q.t));
+  const things = runThings(p, run, room, lookup).filter((q) => shownIn(room, q.t));
   return { taken, run, opens: runOpenings(p, run), things, fixed: things.filter((q) => isBuiltIn(q.t)), len: run.c1 - run.c0, high: Math.max(...runTops(p, run).map((t) => t.z)) };
 };
 /** Cabinets and machines side by side, on the floor or up on the wall, which get a string of widths. */

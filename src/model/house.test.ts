@@ -4,7 +4,7 @@ import { plannedProject } from '../data/planned.fixture';
 import { PHOTO_TILES, SAMPLES } from '../data/samples';
 import { sheetCell, tileCell } from '../textures/pattern';
 import { affected, categoriesFor, newThing, oneFloor, put, sameTarget, usedIn } from './apply';
-import { VENT_HOLE } from './categories';
+import { IN_WALL, VENT_HOLE } from './categories';
 import { makeLookup } from './lookup';
 import { roomRuns, runThings } from './roomDrawing';
 import { formatHsl, parseColor, toHsl, toInputColor } from './color';
@@ -231,8 +231,11 @@ describe('the stripped house', () => {
       expect([end.t, at('bar-end').x1]).toEqual([4.5, range.x1]);
     }
   });
-  it('has nothing in it but the skylight, the two tubs and the hole for the hood, and nothing is in the way', () => {
-    expect(p.things.map((t) => t.category).sort()).toEqual(['Skylight', 'Tub', 'Tub', 'Vent hole']);
+  it('has nothing in it but the skylight, the two tubs and what is let into the walls, and nothing is in the way', () => {
+    expect(p.things.filter((t) => !IN_WALL.has(t.category)).map((t) => t.category).sort()).toEqual(['Skylight', 'Tub', 'Tub']);
+    // Every vent, switch, outlet and hole, where it is now.
+    expect(p.things.filter((t) => IN_WALL.has(t.category))).toEqual(now.things.filter((t) => IN_WALL.has(t.category)));
+    expect(new Set(p.things.map((t) => t.category))).toEqual(new Set(['Skylight', 'Tub', ...IN_WALL]));
     expect(fitIssues(p, p.things, lookup)).toEqual([]);
     expect(fitIssues(now, now.things, lookup)).toEqual([]);
   });

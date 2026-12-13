@@ -81,8 +81,8 @@ describe('the 3D house for design programs', () => {
 
 it('leaves out of the stripped house what was taken out of it', () => {
   const bare = defaultProject(), { out } = read(houseDxf(bare, makeLookup(bare.catalog))), on = (l: string) => out.filter((e) => e.layer === l).length;
-  expect(['APPLIANCES', 'ELECTRICAL', 'CABINETS'].map(on)).toEqual([0, 0, 0]);
-  for (const l of ['WALLS', 'FLOORS', 'CEILINGS', 'ROOF', 'DOORS', 'WINDOWS']) expect(on(l), l).toBeGreaterThan(0);
+  expect(['APPLIANCES', 'CABINETS'].map(on)).toEqual([0, 0]);
+  for (const l of ['ELECTRICAL', 'WALLS', 'FLOORS', 'CEILINGS', 'ROOF', 'DOORS', 'WINDOWS']) expect(on(l), l).toBeGreaterThan(0);
 });
 
 it('draws a counter as far as it hangs over, in both files', () => {

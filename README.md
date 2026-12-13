@@ -6,7 +6,7 @@ Walk through the house in 3D, change its finishes, and add furniture and fixture
 
 There are two houses, and **Options** switches between them:
 
-- **Stripped** is the house down to its slab and walls, ready to be designed. The cabinets, appliances, fixtures, lights, flooring and inside doors are out, and every floor is bare concrete. The outside doors, the windows, the hall bath's skylight, both bathtubs, the half walls and the hole for the range hood's duct in kitchen wall E stay. The half wall beside the kitchen's full-height wall is as thick as that wall and flush with it. The app starts here.
+- **Stripped** is the house down to its slab and walls, ready to be designed. The cabinets, appliances, fixtures, lights, flooring and inside doors are out, and every floor is bare concrete. The outside doors, the windows, the hall bath's skylight, both bathtubs, the half walls, and what is let into the walls stay: the air vents, switches, outlets, and the hole for the range hood's duct in kitchen wall E. The half wall beside the kitchen's full-height wall is as thick as that wall and flush with it. The app starts here.
 - **As it is** is the house the way it is today.
 
 Each keeps its own changes and its own undo. Your products, measurements and room notes are the same in both.
@@ -237,7 +237,7 @@ Floors are laid the way they would be: up to the face of each wall, and through 
   - **Its plan**, as large as fits, with every wall lettered and its length, where each door and window is along it, and how far each light is from the walls. Tables list the walls, the doors and windows with and without their trim, and what is on the ceiling.
   - **Each of its walls** seen straight on, usually at 3/8 or 1/2 in. = 1 ft., with its height at both ends, the width and height of every piece of wall around the doors and windows in red, cabinet widths, and a table of everything on it: size, distance from each corner to its middle, and height off the floor. A key plan shows which wall is which.
   - An outlet, switch or vent whose place is a guess has a `*`, with a note to find it on site.
-  - **The kitchen** is drawn as its own walls alone, without its cabinets or the closet behind it, which is part of the hall. The notes say which walls the refrigerator, range, sink and dishwasher are on, by letter, so the supply, drain, gas and outlets can be found. In the stripped house they say where those stood, and that the dishwasher is being kept and the refrigerator may be.
+  - **The kitchen** is drawn as its own walls with the vents, switches and outlets in them, without its cabinets or the closet behind it, which is part of the hall. The notes say which walls the refrigerator, range, sink and dishwasher are on, by letter, so the supply, drain, gas and outlets can be found. In the stripped house they say where those stood, and that the dishwasher is being kept and the refrigerator may be.
 - **Foundation plan** (S-101), with the slab, the thickened edge under the outside walls, and the notes on how the house is assumed to be built
 - **Wall framing plan** (S-102), with every stud, post and block wall, the header over each opening, and each wall numbered
 - **Roof framing plan** (S-103), with the joists, rims, headers around the skylights, and the lowered ceilings

@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { IN_WALL } from './model/categories';
 
 vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} });
 let useStore: typeof import('./store').useStore;
@@ -8,11 +9,11 @@ describe('two houses', () => {
   it('starts stripped, and for looking around', () => {
     const s = useStore.getState();
     expect(s.house).toBe('stripped'); expect(s.mode).toBe('view');
-    expect(s.project.things.map((t) => t.category)).toEqual(['Tub', 'Tub', 'Skylight', 'Vent hole']);
+    expect(s.project.things.filter((t) => !IN_WALL.has(t.category)).map((t) => t.category)).toEqual(['Tub', 'Tub', 'Skylight']);
   });
 
   it('keeps the changes and the undo of each', () => {
-    const s = useStore.getState(), count = () => useStore.getState().project.things.length;
+    const s = useStore.getState(), count = () => useStore.getState().project.things.length, start = count();
     s.edit((p) => { p.things = []; });
     expect(count()).toBe(0);
     s.setHouse('now');
@@ -20,7 +21,7 @@ describe('two houses', () => {
     s.setHouse('stripped');
     expect(count()).toBe(0);
     s.undo();
-    expect(count()).toBe(4);
+    expect(count()).toBe(start);
   });
 
   it('shows a house with no lamps at noon after dark, and one with lamps at the time it is', () => {

@@ -1,8 +1,8 @@
 import { openingRooms } from '../model/apply';
-import { VENT_HOLE } from '../model/categories';
+import { IN_WALL, VENT_HOLE } from '../model/categories';
 import { makeLookup } from '../model/lookup';
-import { blockedBy } from '../model/place';
-import { onHouseFloor } from '../model/structure';
+import { blockedBy, rotFrom } from '../model/place';
+import { faces, isFlat, onHouseFloor } from '../model/structure';
 import { carry, houseAt, thingsIn } from '../io/carry';
 import type { House, HouseKind, Opening, Option, Project, Wall } from '../model/types';
 import { defaultHouse, PLAN } from './house';
@@ -34,11 +34,13 @@ const pony = (w: Wall, beside?: Wall): Wall => {
   const x = beside.a[0];
   return w.id === 'bar' ? { ...low, a: [x, w.a[1]], b: [x, w.b[1]], t: beside.t } : { ...low, b: [x, w.b[1]] };
 };
+/** Through this plan the stripped house had no air vents, switches or outlets. */
+const UNWIRED = 23;
 const besideBar = (walls: Wall[]) => walls.find((w) => w.id === 'kitchen-family');
 
 /**
- * The house stripped down to its slab and walls, for whoever designs what comes next. Both tubs are staying, and every other fixture, cabinet, appliance, light, switch and outlet is out,
- * the carpet and tile are up and the doors inside are off, leaving their openings. The walls, the hole for the range hood's duct, windows, skylight, outside doors, ceilings and roof stay.
+ * The house stripped down to its slab and walls, for whoever designs what comes next. Both tubs are staying, and every other fixture, cabinet, appliance and light is out,
+ * the carpet and tile are up and the doors inside are off, leaving their openings. The walls, with their air vents, switches, outlets and the hole for the range hood's duct, the windows, skylight, outside doors, ceilings and roof stay.
  * The patio and laundry keep their bare concrete. The drawings say which wall each of the old appliances stood on.
  */
 export const strip = (h: House, plan = PLAN): House => ({
@@ -46,7 +48,7 @@ export const strip = (h: House, plan = PLAN): House => ({
   walls: plan > CUT ? h.walls : h.walls.map((w) => pony(w, besideBar(h.walls))),
   openings: h.openings.map((o): Opening => ((o.kind === 'door' || o.kind === 'closet') && insideDoor(h, o) ? { id: o.id, wall: o.wall, kind: 'cased', at: o.at, w: o.w, h: o.h, sill: o.sill } : o)),
   rooms: h.rooms.map((r) => (onHouseFloor(r) ? { ...r, cover: { floor: { optionId: SLAB } } } : r)),
-  things: h.things.filter((t) => t.category === 'Skylight' || t.category === 'Tub' || t.category === VENT_HOLE),
+  things: h.things.filter((t) => t.category === 'Skylight' || t.category === 'Tub' || (plan > UNWIRED ? IN_WALL.has(t.category) : t.category === VENT_HOLE)),
 });
 const insideDoor = (h: House, o: Opening) => openingRooms(h, o).every((id) => { const r = h.rooms.find((x) => x.id === id); return !!r && onHouseFloor(r); });
 
@@ -60,11 +62,15 @@ function squared(h: House, plan: number): House {
 
 /** Either house, saved when the plan was this old, onto the latest measurements. */
 export function upToDate(h: House, plan: number): House {
-  // A stripped one had its half walls cut down.
-  if (plan > CUT || h.walls.find((w) => w.id === 'bar')?.h !== CUT_TO) return carry(h, plan);
-  const now = carry(squared(h, plan), plan, strip);
+  // A stripped one had its half walls cut down, and after that, none of the house's vents, switches and outlets.
+  if (plan > CUT ? plan > UNWIRED || !unwired(h) : h.walls.find((w) => w.id === 'bar')?.h !== CUT_TO) return carry(h, plan);
+  const now = wired(carry(plan > CUT ? h : squared(h, plan), plan, strip), h);
   return plan < CUT ? withTubs(now) : now;
 }
+const unwired = (h: House) => { const ids = new Set(defaultHouse().things.filter((t) => t.category !== VENT_HOLE && IN_WALL.has(t.category)).map((t) => t.id)); return !h.things.some((t) => ids.has(t.id)); };
+/** A stripped house that has just gained its vents, switches and outlets, without the ones whose wall was taken out or moved. */
+const wired = (h: House, was: House): House => ({ ...h, things: h.things.filter((t) => !IN_WALL.has(t.category) || was.things.some((x) => x.id === t.id)
+  || faces(h).some((f) => { const flat = isFlat(f.wall), c = flat ? t.x : t.y; return rotFrom(f) === t.rot && Math.abs((flat ? t.y : t.x) - f.at) < 1 && f.strips.some((s) => c >= s.c0 - 1 && c <= s.c1 + 1 && t.elev < Math.max(s.t0, s.t1)); })) });
 
 /** Either house the way it starts: stripped, or as it is now. */
 export const houseFor = (kind: HouseKind): House => (kind === 'stripped' ? strip(defaultHouse()) : defaultHouse());

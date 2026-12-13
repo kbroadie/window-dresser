@@ -151,7 +151,7 @@ describe('saving and sharing', () => {
     });
   });
   it('moves a stripped house onto the kitchen as it was taped, half walls and all, and keeps what is in it', () => {
-    const fresh = defaultProject(), was = () => ({ ...defaultProject(), ...strip(houseAt(21), 21), plan: 21 }), all = (q: typeof fresh) => [q.walls, q.openings, q.rooms, q.low, q.things];
+    const fresh = defaultProject(), was = () => ({ ...defaultProject(), ...strip(houseAt(21), 21), plan: 21 }), all = (q: typeof fresh) => [q.walls, q.openings, q.rooms, q.low, [...q.things].sort((a, b) => (a.id < b.id ? -1 : 1))];
     expect(was().walls.find((w) => w.id === 'bar')!.h).toBe(34.5);
     expect(all(parseProject(json(was())))).toEqual(all(fresh));
     const old = was(), put = (id: string, x: number, y: number, rot: number) => ({ id, category: 'Cabinets', optionId: null, x, y, rot, elev: 0, size: { w: 30, d: 24, h: 36 }, custom: true });
@@ -166,6 +166,21 @@ describe('saving and sharing', () => {
     const now = defaultProject('now'), bare = defaultProject();
     expect(byId(parseProject(json({ ...now, ...houseAt(22), plan: 22 })).things)).toEqual(byId(now.things));
     expect(byId(parseProject(json({ ...bare, ...strip(houseAt(22), 22), plan: 22 })).things)).toEqual(byId(bare.things));
+  });
+  it('adds the vents, switches and outlets to a stripped house from before it kept them, where its walls still are', () => {
+    const bare = defaultProject(), byId = (l: { id: string }[]) => [...l].sort((m, n) => (m.id < n.id ? -1 : 1)), was = (plan: number) => ({ ...defaultProject(), ...strip(houseAt(plan), plan), plan });
+    for (const plan of [20, 21, 22, 23]) {
+      expect(was(plan).things.some((t) => t.category === 'Power outlet')).toBe(false);
+      expect(byId(parseProject(json(was(plan))).things), `plan ${plan}`).toEqual(byId(bare.things));
+    }
+    // What was put in stays, and so does what was taken out.
+    const own = was(23), sofa = { id: 'my-sofa', category: 'Sofa', optionId: null, x: 100, y: 183, rot: 0, elev: 0, size: { w: 84, d: 36, h: 32 } };
+    own.things = [...own.things.filter((t) => t.id !== 'hall-tub'), sofa];
+    own.walls = own.walls.filter((w) => w.id !== 'kitchen-hall');
+    const ids = parseProject(json(own)).things.map((t) => t.id);
+    expect(['my-sofa', 'hall-tub', 'hood-hole', 'kitchen-outlet', 'kitchen-vent', 'living-vent'].map((id) => ids.includes(id))).toEqual([true, false, true, true, false, true]);
+    // One that has them and lost one doesn't get it back, and neither does the house as it is now.
+    for (const kind of KINDS) { const q = defaultProject(kind); q.things = q.things.filter((t) => t.id !== 'hall-vent'); expect(parseProject(json({ ...q, plan: 23 })).things.some((t) => t.id === 'hall-vent')).toBe(false); }
   });
   it('keeps how far a counter hangs over', () => {
     const p = defaultProject('now'), over = { left: 0, right: 3, front: 12, back: 0 };

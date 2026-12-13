@@ -27,7 +27,7 @@ export interface Spot { thing: Thing; /** Why it can't go there. */ problem?: st
 const LIKES_A_WALL = new Set<Shape>(['toilet', 'vanity', 'tub', 'cabinetBase', 'cabinetTall', 'fridge', 'range', 'dishwasher', 'washer', 'dryer', 'sofa', 'bed', 'nightstand', 'dresser', 'bookcase', 'desk']);
 const HOSTS = new Set<Shape>(['vanity', 'cabinetBase', 'coffeeTable', 'diningTable', 'nightstand', 'dresser', 'desk', 'bookcase', 'ledge', 'washer', 'dryer', 'box']);
 /** These are meant to be around, under or over other things. */
-const NEVER_IN_THE_WAY = new Set<Shape>(['rug', 'surround', 'panel', 'curtain', 'tubDoor', 'trim', 'sink', 'faucet', 'ventHole']);
+const NEVER_IN_THE_WAY = new Set<Shape>(['rug', 'surround', 'panel', 'curtain', 'tubDoor', 'trim', 'sink', 'faucet', 'switch', 'outlet', 'vent', 'ventHole']);
 const ROUND = new Set<Shape>(['fan', 'ceilingFan', 'ceilingLight', 'heatLamp', 'plant', 'floorLamp', 'tableLamp']);
 
 export const canTurn = (t: Thing) => !ROUND.has(shapeOf(t)) && mountOf(t) !== 'wall';

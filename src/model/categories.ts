@@ -103,6 +103,8 @@ export const renamed = (category: string) => RENAMED[category] ?? category;
 export const RAISED_BAR = 'Raised bar';
 /** A hole in a wall for a range hood's duct. It is part of the house, so it isn't offered in the catalog either. */
 export const VENT_HOLE = 'Vent hole';
+/** What is let into a wall, and stays when everything on the walls and floors comes out: the ends of the ducts, and the switches and outlets. */
+export const IN_WALL = new Set([VENT_HOLE, 'Air vent', 'Light switch', 'Power outlet']);
 for (const d of [
   { name: WALL_AREA, group: 'Surfaces', kind: 'object', shape: 'panel', mount: 'wall', size: { w: 48, d: 0.25, h: 48 }, elev: 0 },
   { name: RAISED_BAR, group: 'Kitchen & laundry', kind: 'object', shape: 'ledge', mount: 'floor', size: { w: 58, d: 18, h: 1.5 }, elev: 39.5 },
