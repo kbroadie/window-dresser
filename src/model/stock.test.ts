@@ -4,7 +4,7 @@ import { SAMPLES } from '../data/samples';
 import { partOf } from '../modes/build/hands';
 import { makeLookup } from './lookup';
 import { WALL_AREA } from './categories';
-import { blockedBy, sizesOf } from './place';
+import { blockedBy, counterSizes, sizesOf } from './place';
 import { counterOf } from './things';
 import { fill, gripsOf, isOrdered, isReal, STOCK, stretch, toStock } from './stock';
 import type { Thing } from './types';
@@ -59,7 +59,9 @@ describe('real sizes', () => {
   it('has only the appliances that are staying or being considered, at the size of each', () => {
     const at = (c: string) => SAMPLES.filter((o) => o.category === c).map((o) => [o.model, o.sizeIn!.w, o.depthIn, o.sizeIn!.h]);
     expect(['Refrigerator', 'Range', 'Dishwasher', 'Washer', 'Dryer', 'Range hood', 'Microwave'].flatMap(at)).toEqual([
-      ['FFHT2045VW', 30, 32, 66.375], ['RF18A5101SR', 32.125, 28.125, 70], ['NX60A6511SS', 29.9375, 26.4375, 36.125], ['NSG6DG8100SR', 29.9375, 26.4375, 36.25], ['MDB4949SKZ', 23.875, 24.5, 33.625], ['GUD24ESSMWW', 23.75, 27.375, 74.875],
+      ['FFHT2045VW', 30, 32, 66.375], ['FFHT2045VS', 30, 32, 66.375], ['RF18A5101SR', 32.125, 28.125, 70], ['NX60A6511SS', 29.9375, 26.4375, 36.125], ['NSG6DG8100SR', 29.9375, 26.4375, 36.25], ['MDB4949SKZ', 23.875, 24.5, 33.625], ['GUD24ESSMWW', 23.75, 27.375, 74.875],
+      // A hood is no one maker's: an insert built into a wood cover.
+      [undefined, 30, 20, 6], [undefined, 30, 21, 18],
     ]);
     for (const o of SAMPLES) if (o.model) expect(isReal({ ...fridge, category: o.category }, { w: o.sizeIn!.w, d: o.depthIn!, h: o.sizeIn!.h }), o.name).toBe(true);
   });
@@ -81,9 +83,11 @@ describe('real sizes', () => {
     expect([narrower.size.w, narrower.x]).toEqual([27, 101.5]);
     expect(stretch(base, base.size, 'left', -1).size.w).toBe(30);
     expect(stretch(base, base.size, 'left', -7).size.w).toBe(24);
-    // A floor cabinet has its ends and front to pull, and the edges of its counter. A wall cabinet grows down from its top, and out from the wall.
-    expect(gripsOf(base)).toEqual(['left', 'right', 'out', 'topLeft', 'topRight', 'topFront', 'topBack']);
-    expect(gripsOf({ ...base, piece: 'base-susan', corner: true, size: { w: 36, d: 36, h: 36 } })).not.toContain('topLeft');
+    // A floor cabinet has its ends and front to pull, and the front edge of its counter, which hangs past it only there. A wall cabinet grows down from its top, and out from the wall.
+    expect(gripsOf(base)).toEqual(['left', 'right', 'out', 'topFront']);
+    // A spacer is cut to fit, any width up to 9 in., and only measured.
+    const spacer = { ...base, piece: 'base-spacer', size: { w: 6.0625, d: 24, h: 36 } };
+    expect([gripsOf(spacer), isReal(spacer, spacer.size), isReal(spacer, { ...spacer.size, w: 10 })]).toEqual([[], true, false]);
     const taller = stretch(upper, upper.size, 'down', 5);
     expect([taller.size.h, taller.elev, taller.elev + taller.size.h]).toEqual([36, 48, 84]);
     // Only the short ones over a fridge come 24 in. deep, so a tall one stops at 15.
@@ -102,7 +106,8 @@ describe('real sizes', () => {
   });
 
   it("stops a counter at a wall, but lets two meet in a corner", () => {
-    const p = defaultProject(), lookup = makeLookup(p.catalog), put = (t: Partial<Thing>) => ({ ...base, ...t }) as Thing;
+    // Without the stripped house's kitchen, which stands where these go.
+    const s = defaultProject(), p = { ...s, things: s.things.filter((t) => t.category !== 'Range' && !t.id.startsWith('planned-')) }, lookup = makeLookup(p.catalog), put = (t: Partial<Thing>) => ({ ...base, ...t }) as Thing;
     const a = put({ id: 'a', piece: 'base', x: 372, y: 178 }), hit = (t: Thing, ...more: Thing[]) => blockedBy({ ...p, things: [...p.things, t, ...more] }, t, lookup);
     expect(hit(a)).toBeUndefined();
     expect(hit(stretch(a, a.size, 'topBack', 0.5))).toBe('A wall is in the way');
@@ -125,13 +130,20 @@ describe('real sizes', () => {
 
   it('measures a cabinet, and how high a wall cabinet is off the floor', () => {
     const p = defaultProject(), lookup = makeLookup(p.catalog);
-    expect(sizesOf(p, base, lookup).map((m) => m.length)).toEqual([30, 24, 36]);
+    // Up to the underside of its counter, which is measured on its own.
+    expect(sizesOf(p, base, lookup).map((m) => m.length)).toEqual([30, 24, 34.5]);
     expect(sizesOf(p, upper, lookup).map((m) => m.length)).toEqual([30, 12, 30, 54]);
   });
 
-  it('measures how far a counter hangs past each side', () => {
-    const p = defaultProject(), lookup = makeLookup(p.catalog);
-    expect(sizesOf(p, { ...base, over: { left: 0, right: 2, front: 12, back: 0 } }, lookup).map((m) => m.length)).toEqual([30, 24, 36, 2, 12]);
+  it('measures a cabinet and its counter each on its own, and how far the counter hangs past each side', () => {
+    const p = defaultProject(), lookup = makeLookup(p.catalog), bar = { ...base, over: { left: 0, right: 2, front: 12, back: 0 } }, stock = { ...base, id: 'c', x: 300, piece: 'base' };
+    p.things.push(bar, stock);
+    // The box, 34 1/2 tall under the counter, then the counter: its edges, 32 by 36, 1 1/2 thick, and what hangs past the box.
+    expect(sizesOf(p, bar, lookup).map((m) => m.length)).toEqual([30, 24, 34.5]);
+    expect(counterSizes(p, bar.id, lookup).map((m) => m.length)).toEqual([32, 32, 36, 36, 1.5, 2, 12]);
+    // A stock one: a 24 in. box with 1/2 in. doors on it, under a counter 25 1/2 in. deep, 1 1/2 past the box.
+    expect(sizesOf(p, stock, lookup).map((m) => m.length)).toEqual([30, 24, 34.5, 0.5]);
+    expect(counterSizes(p, stock.id, lookup).map((m) => m.length)).toEqual([30, 30, 25.5, 25.5, 1.5, 1.5]);
   });
 
   it('tells a counter from the cabinet under it, for a right click', () => {

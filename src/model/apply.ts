@@ -1,7 +1,8 @@
 import { categoryDef, RAISED_BAR, WALL_AREA } from './categories';
 import { makeLookup } from './lookup';
 import { cellsArea, faces, floorCells, floorsOf, isFlat, OUTSIDE, roomAt, wallLine } from './structure';
-import { roomOf, shapeOf } from './things';
+import { surfaceOf } from './counters';
+import { hasCounter, roomOf, shapeOf } from './things';
 import type { Cover, House, Opening, OpeningKind, Option, Project, Room, Target, Thing } from './types';
 
 /** Putting products on things. Everything here returns a new project and leaves the old one alone, so it can be previewed. */
@@ -36,6 +37,7 @@ export function categoriesFor(p: Project, t: Target): string[] {
       if (o?.kind === 'cased') return REVEAL;
       return c ? (o.kind === 'window' ? [c] : [c, 'Wall paint']) : [];
     }
+    case 'top': return p.things.some((q) => q.id === t.id && hasCounter(q)) ? ['Countertop'] : [];
     case 'thing': {
       const x = p.things.find((q) => q.id === t.id);
       if (!x) return [];
@@ -54,6 +56,7 @@ const onTop = (kind: string, x?: Thing) => kind === 'top' || (kind === 'surface'
 /** The product on something now, for one of its categories. */
 export function chosenOn(p: Project, t: Target, category: string): string | null {
   const kind = categoryDef(category).kind;
+  if (t.kind === 'top') return p.things.find((q) => q.id === t.id)?.topId ?? null;
   if (t.kind === 'thing') { const x = p.things.find((q) => q.id === t.id); return (onTop(kind, x) ? x?.topId : x?.optionId) ?? null; }
   if (t.kind === 'opening') { const o = p.openings.find((x) => x.id === t.id); return (category === 'Wall paint' || (o?.kind === 'cased' && REVEAL.includes(category)) ? o?.paintId : o?.optionId) ?? null; }
   const room = p.rooms.find((r) => r.id === t.room);
@@ -68,9 +71,10 @@ export const coverOf = (room: Room, t: Target): Cover | undefined =>
 /** The rooms that share a room's floor, itself included. */
 export const floorRooms = (h: Pick<House, 'rooms'>, id: string): string[] => floorsOf(h.rooms).find((f) => f.rooms.some((r) => r.id === id))?.rooms.map((r) => r.id) ?? [id];
 
-/** True when two targets are the same thing. A floor is the same wherever you point at it. */
-export const sameTarget = (h: Pick<House, 'rooms'>, a: Target | null | undefined, b: Target | null | undefined) =>
-  !!a && !!b && (JSON.stringify(a) === JSON.stringify(b) || (a.kind === 'floor' && b.kind === 'floor' && floorRooms(h, a.room).includes(b.room)));
+/** True when two targets are the same thing. A floor is the same wherever you point at it, and so is a counter surface. */
+export const sameTarget = (h: Pick<House, 'rooms'> & Partial<Pick<Project, 'things' | 'catalog'>>, a: Target | null | undefined, b: Target | null | undefined) =>
+  !!a && !!b && (JSON.stringify(a) === JSON.stringify(b) || (a.kind === 'floor' && b.kind === 'floor' && floorRooms(h, a.room).includes(b.room)) ||
+    (a.kind === 'top' && b.kind === 'top' && !!h.things && surfaceOf(h as House, a.id, makeLookup(h.catalog ?? [])).includes(b.id)));
 
 /** Gives each floor one finish where its rooms have different ones: the one that covers the most of it. */
 export function oneFloor<T extends House>(p: T): T {
@@ -93,12 +97,18 @@ export function oneFloor<T extends House>(p: T): T {
 /** Everything a change would touch. */
 export function affected(p: Project, t: Target, scope: Scope, category?: string): Target[] {
   const kind = category ? categoryDef(category).kind : undefined;
-  if (kind === 'trim' && t.kind !== 'thing' && t.kind !== 'opening') {
+  if (kind === 'trim' && t.kind !== 'thing' && t.kind !== 'opening' && t.kind !== 'top') {
     const ids = scope === 'house' ? p.rooms.filter(indoors).map((r) => r.id) : [t.room];
     return faces(p).filter((f) => ids.includes(f.room)).map((f) => ({ kind: 'wall', room: f.room, face: f.id }));
   }
   // A floor changes all together, whatever the scope.
   if (t.kind === 'floor') return floorRooms(p, t.room).map((room) => ({ kind: 'floor', room }));
+  // So does a counter, with every counter it makes one surface with.
+  if (t.kind === 'top') {
+    const lookup = makeLookup(p.catalog), x = p.things.find((q) => q.id === t.id), room = x && roomOf(p, x, lookup);
+    const ids = scope === 'one' ? surfaceOf(p, t.id, lookup) : p.things.filter((q) => hasCounter(q) && (scope === 'house' || roomOf(p, q, lookup) === room)).map((q) => q.id);
+    return ids.map((id) => ({ kind: 'top', id }));
+  }
   if (scope === 'one') return [t];
   switch (t.kind) {
     case 'wall': {
@@ -137,6 +147,10 @@ export const relaid = (was: Cover | undefined, option: Option | undefined, optio
 export function put(p: Project, t: Target, scope: Scope, category: string, optionId: string | null): Project | null {
   if (!categoriesFor(p, t).includes(category)) return null;
   const kind = categoryDef(category).kind, option = makeLookup(p.catalog)(optionId), all = affected(p, t, scope, category);
+  if (t.kind === 'top') {
+    const ids = new Set(all.map((x) => (x as { id: string }).id));
+    return { ...p, things: p.things.map((x) => { if (!ids.has(x.id)) return x; const next = { ...x }; if (optionId) next.topId = optionId; else delete next.topId; return next; }) };
+  }
   if (t.kind === 'thing') {
     const ids = new Set(all.map((x) => (x as { id: string }).id));
     return { ...p, things: p.things.map((x) => {
@@ -160,7 +174,7 @@ export function put(p: Project, t: Target, scope: Scope, category: string, optio
 
 /** Change how a finish is laid. */
 export function cover(p: Project, t: Target, scope: Scope, change: (was: Cover | undefined) => Cover): Project {
-  if (t.kind === 'thing' || t.kind === 'opening') return p;
+  if (t.kind === 'thing' || t.kind === 'opening' || t.kind === 'top') return p;
   const ids = new Set(affected(p, t, scope).map((x) => (x as { room: string }).room)), mine = p.rooms.find((r) => r.id === t.room), was = mine && coverOf(mine, t), next = change(was);
   return { ...p, rooms: p.rooms.map((r) => {
     if (!ids.has(r.id)) return r;

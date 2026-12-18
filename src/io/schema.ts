@@ -5,6 +5,7 @@ import { upToDate } from '../data/defaultProject';
 import { PLAN } from '../data/house';
 import { categoryDef, RENAMED, renamed } from '../model/categories';
 import { toHsl } from '../model/color';
+import { keptOff } from '../model/place';
 import type { House, HouseKind, Option, Project, Room, Textures, Thing } from '../model/types';
 import { planOf } from './carry';
 import { fromOld, type OldRoom } from './old';
@@ -135,7 +136,7 @@ export function parseProject(raw: unknown): Project {
     ])).max(500).optional(),
   }).parse(raw);
   const sent = parseHouse(raw), house = isRough(raw) ? upToDate(sent, planOf((raw as { plan?: unknown }).plan)) : sent;
-  return withoutFree({ ...house, things: placed(house.things), version: 2, plan: PLAN, catalog: p.catalog.map(parseOption).filter((o) => categoryDef(o.category).kind !== 'none'), ...(p.measured?.length ? { measured: p.measured } : {}) });
+  return withoutFree({ ...house, things: keptOff(house, placed(house.things)), version: 2, plan: PLAN, catalog: p.catalog.map(parseOption).filter((o) => categoryDef(o.category).kind !== 'none'), ...(p.measured?.length ? { measured: p.measured } : {}) });
 }
 
 export const parseTextures = (raw: unknown): Textures =>

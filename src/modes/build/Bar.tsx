@@ -8,7 +8,10 @@ import { categoryDef, RAISED_BAR, WALL_AREA, type CategoryGroup } from '../../mo
 import { canFlip, canTurn, nameOf, OPENING_NAMES } from '../../model/place';
 import { isOrdered } from '../../model/stock';
 import { cellsArea, facesOf, floorCells, floorName, exactIn, floorsOf, formatIn, shapeArea, shapeBox } from '../../model/structure';
-import { counterOf, hasCounter, thingSize } from '../../model/things';
+import { COUNTER, counterOf, hasCounter, ownCounter, shapeOf, thingSize } from '../../model/things';
+import { outlineOf, surfaceOf } from '../../model/counters';
+import { DOOR_THICK } from '../../model/fronts';
+import { pieceById } from '../../model/pieces';
 import type { Cover, Layout, Option, Project, Room, Target } from '../../model/types';
 import { layoutChoices } from '../../textures/pattern';
 import { useStore, type Tool } from '../../store';
@@ -74,7 +77,22 @@ function MenuRow() {
 function describe(p: Project, t: Target): { name: string; note?: string } {
   const lookup = makeLookup(p.catalog), room = 'room' in t ? p.rooms.find((r) => r.id === t.room) : undefined;
   switch (t.kind) {
-    case 'thing': { const x = p.things.find((q) => q.id === t.id); if (!x) return { name: '' }; const z = thingSize(x, lookup(x.optionId)), top = x.over && hasCounter(x) ? counterOf(x, z).size : undefined; return { name: nameOf(x, lookup), note: `${exactIn(z.w)} wide, ${exactIn(z.d)} deep, ${exactIn(z.h)} ${x.category === 'Skylight' ? 'up to the dome' : 'high'}${isOrdered(x, z) ? ', usually ordered' : ''}${top ? `. Counter ${exactIn(top.w)} by ${exactIn(top.d)}` : ''}` }; }
+    case 'thing': {
+      const x = p.things.find((q) => q.id === t.id); if (!x) return { name: '' };
+      // A cabinet's box is measured on its own, apart from its counter, which is picked by itself, and a stock one's doors too.
+      const z = thingSize(x, lookup(x.optionId)), top = ownCounter(x) ? counterOf(x, z).size : undefined, high = hasCounter(x) ? z.h - COUNTER : z.h, doors = pieceById(x.piece) && (shapeOf(x) === 'cabinetBase' || shapeOf(x) === 'cabinetUpper');
+      // A spacer is a strip of the cabinets' wood, and an end panel a board of it, cut to what it fills.
+      const plain = pieceById(x.piece);
+      if (plain?.form === 'spacer' || plain?.form === 'panel') return { name: `${plain.name}, ${nameOf(x, lookup)}`, note: `${exactIn(z.w)} ${plain.form === 'panel' ? 'thick' : 'wide'}, ${exactIn(z.d)} deep, ${exactIn(high)} high, cut to fit` };
+      return { name: nameOf(x, lookup), note: `${top || doors ? 'Box ' : ''}${exactIn(z.w)} wide, ${exactIn(z.d)} deep, ${exactIn(high)} ${x.category === 'Skylight' ? 'up to the dome' : 'high'}${doors ? `, doors ${exactIn(DOOR_THICK)} thick` : ''}${isOrdered(x, z) ? ', usually ordered' : ''}` };
+    }
+    case 'top': {
+      // A counter is measured as the whole surface it is part of.
+      const x = p.things.find((q) => q.id === t.id), ids = surfaceOf(p, t.id, lookup), o = outlineOf(p, ids, lookup);
+      if (!x || !o) return { name: '' };
+      const turns = o.edges.length > 4, many = ids.length > 1 ? `One surface over ${ids.length} cabinets${turns ? `, ${o.edges.length} edges` : ''}, ` : '';
+      return { name: lookup(x.topId)?.name ?? 'Countertop', note: `${many}${exactIn(o.box.x1 - o.box.x0)} by ${exactIn(o.box.y1 - o.box.y0)}${turns ? ' overall' : ''}, ${exactIn(COUNTER)} thick, ${sqFt(o.area)}` };
+    }
     case 'opening': { const o = p.openings.find((q) => q.id === t.id); return o ? { name: lookup(o.optionId)?.name ?? OPENING_NAMES[o.kind], note: `${formatIn(o.w)} wide, ${formatIn(o.h)} high` } : { name: '' }; }
     default: { const c = room && coverOf(room, t), at = t.kind === 'wall' ? 'Wall' : t.kind === 'floor' ? (room ? floorName(room) : 'Floor') : 'Ceiling'; return { name: lookup(c?.optionId)?.name ?? `${at} as it is now`, note: room ? `${at}, ${planeSize(p, t, room)}` : at }; }
   }
@@ -103,6 +121,8 @@ const SCOPES: Record<Target['kind'], Partial<Record<Scope, [string, IconName]>>>
   ceiling: { one: ['Only this room', 'one'], house: ['Every room', 'house'] },
   opening: { one: ['Only this one', 'one'], room: ['All of these in this room', 'walls'], house: ['All of these in the house', 'house'] },
   thing: { one: ['Only this one', 'one'], room: ['All of these in this room', 'walls'], house: ['All of these in the house', 'house'] },
+  // A counter goes with every counter it makes one surface with.
+  top: { one: ['Only this counter', 'one'], room: ['Every counter in this room', 'walls'], house: ['Every counter in the house', 'house'] },
 };
 
 function ScopePicker({ kind, count }: { kind: Target['kind']; count?: (s: Scope) => number }) {
@@ -127,7 +147,7 @@ function PickedRow({ sel }: { sel: Target }) {
   const [details, setDetails] = useState(false);
   const kinds = categoriesFor(project, sel), { name, note } = describe(project, sel), lookup = makeLookup(project.catalog);
   const thing = sel.kind === 'thing' ? project.things.find((t) => t.id === sel.id) : undefined, opening = sel.kind === 'opening' ? project.openings.find((o) => o.id === sel.id) : undefined;
-  const c = sel.kind === 'thing' || sel.kind === 'opening' ? undefined : coverOf(project.rooms.find((r) => r.id === sel.room)!, sel), option = lookup(c?.optionId);
+  const c = sel.kind === 'thing' || sel.kind === 'opening' || sel.kind === 'top' ? undefined : coverOf(project.rooms.find((r) => r.id === sel.room)!, sel), option = lookup(c?.optionId);
   const ways = option?.sizeIn ? layoutChoices(option).filter((w) => !w.blocked) : [], way = ways.find((w) => w.layout === (c?.layout ?? 'grid')) ?? ways[0], after = ways[(ways.indexOf(way) + 1) % ways.length];
   return (
     <>

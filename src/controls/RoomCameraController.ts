@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { CameraMode, CameraPose, CameraState, RoomCameraConfig, SavedCamera } from './types';
 
 /**
- * One camera for a room editor: orbit, pan and zoom, flying and walking with the right button held, an isometric view from above, fingers, and a game controller.
+ * One camera for a room editor: orbit, pan and zoom, looking around with the right button held, flying and walking with W A S D, an isometric view from above, fingers, and a game controller.
  * The left button alone never moves it, so that is free for picking and dragging things. In the isometric view it slides the plan along, unless something else takes it.
  *
  * The camera is always kept as a point it looks at (`targetPivot`), which way it faces and how far back it is, so the three can't drift apart.
@@ -48,6 +48,8 @@ export class RoomCameraController {
   readonly targetPivot = new THREE.Vector3();
   /** Number keys 1 to 4 face north, east, south and west. Off where the numbers do something else. */
   cardinalKeys = true;
+  /** Q and E go down and up without the right button. Off where they do something else, and then they need it. */
+  liftKeys = true;
   /** The way the isometric view faces, in radians around the Y axis. Null is the corner nearest the way you were facing. */
   isoYaw: number | null = null;
   private isoPitch = ISO.pitch;
@@ -398,18 +400,18 @@ export class RoomCameraController {
   }
 
   private travelBy(dt: number, k: number) {
-    // From above nothing else needs these keys, so they work without the button.
-    const { keys, wish } = this, iso = this.mode === 'ISO', on = this.looking || iso;
-    const right = (on ? Number(keys.has('KeyD')) - Number(keys.has('KeyA')) : 0) + this.moveX + this.stick.x;
-    const ahead = (on ? Number(keys.has('KeyW')) - Number(keys.has('KeyS')) : 0) + this.moveY - this.stick.y;
-    const lift = this.mode !== 'ORBIT' ? 0 : (on ? Number(keys.has('KeyE')) - Number(keys.has('KeyQ')) : 0) + this.padLift;
+    // W A S D always move. Q and E need the button only where they do something else.
+    const { keys, wish } = this, iso = this.mode === 'ISO', lifts = this.looking || this.liftKeys;
+    const right = Number(keys.has('KeyD')) - Number(keys.has('KeyA')) + this.moveX + this.stick.x;
+    const ahead = Number(keys.has('KeyW')) - Number(keys.has('KeyS')) + this.moveY - this.stick.y;
+    const lift = this.mode !== 'ORBIT' ? 0 : (lifts ? Number(keys.has('KeyE')) - Number(keys.has('KeyQ')) : 0) + this.padLift;
     // On foot and from above, forward is level however far up or down you look.
     wish.copy(this.facing(this.yaw, this.mode === 'ORBIT' ? this.pitch : 0)).multiplyScalar(ahead).addScaledVector(this.right(this.yaw), right);
     wish.y += lift;
     if (wish.lengthSq() > 1) wish.normalize();
     const moving = wish.lengthSq() > 0, v = this.velocity;
     if (!moving && !v.lengthSq()) return;
-    const fast = (on && (keys.has('ShiftLeft') || keys.has('ShiftRight'))) || this.padSprint;
+    const fast = keys.has('ShiftLeft') || keys.has('ShiftRight') || this.padSprint;
     // Over the plan, as fast for how much of it shows.
     v.lerp(wish.multiplyScalar((iso ? this.getHalf() * ISO.speed : this.flySpeed * this.unit) * (fast ? SPRINT : 1)), k);
     if (!moving && v.lengthSq() < (0.01 * this.unit) ** 2) { v.set(0, 0, 0); return; }
@@ -779,7 +781,7 @@ export class RoomCameraController {
     if (!this.enabled || e.ctrlKey || e.metaKey || this.typing()) return;
     if (MOVES.has(e.code)) {
       this.keys.add(e.code);
-      if (/^Key[WASD]$/.test(e.code)) this.interrupt();
+      if (/^Key[WASD]$/.test(e.code) || (this.liftKeys && /^Key[QE]$/.test(e.code))) this.interrupt();
       if (this.looking) { e.preventDefault(); if (e.code.startsWith('Key')) this.startFlying(); }
       return;
     }

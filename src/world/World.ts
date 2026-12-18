@@ -3,7 +3,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { adapt } from '../model/exposure';
 import { cutaway } from '../model/cutaway';
 import { makeLookup } from '../model/lookup';
-import { alongOf, elevOf, frontOf, middle, mountOf, roomOf, shapeOf, thingSize, thingSolid } from '../model/things';
+import { alongOf, elevOf, frontOf, middle, mountOf, roomOf, shapeOf, thingSize, thingSolid, undermountBowl } from '../model/things';
 import { pace, paced, SIZES } from '../model/pace';
 import { EYE, FIELD, upright } from '../model/legs';
 import { walkSolids, walkTo, type Aim, type Measure } from '../model/place';
@@ -27,7 +27,11 @@ import { Grid } from './grid';
 import { Marks, type Mark } from './marks';
 import { Materials, pictured } from './materials';
 import { Files, letIn } from './files';
-import { buildThing, showGrounding, type Well } from './models';
+import { buildThing, openTo, opensUp, showGrounding, type Well } from './models';
+import { allCounterParts, partsIn, surfaceOf } from '../model/counters';
+import { VENT_HOLE } from '../model/categories';
+/** Rid of what is left over from working out where a counter is cut, so it isn't drawn again for nothing. */
+const snapIn = (v: number) => Math.round(v * 1024) / 1024;
 
 /** On foot at eye height, free in the air, or looking down from a corner with the roof off and nothing smaller for being farther away. */
 export type View = 'walk' | 'orbit' | 'over';
@@ -78,7 +82,7 @@ const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n
 const near = (a: number, b: number) => a + ((((b - a) % TAU) + TAU * 1.5) % TAU) - Math.PI;
 
 
-interface Built { thing: Thing; key: string; node: THREE.Group; /** The parts that light up. */ bulbs: THREE.MeshStandardMaterial[] }
+interface Built { thing: Thing; key: string; node: THREE.Group; /** The parts that light up. */ bulbs: THREE.MeshStandardMaterial[]; /** Whether it has doors or drawers that open. */ moves: boolean }
 
 /** What is lit up in a lamp, as its own copy so it can be turned off. */
 function bulbsOf(node: THREE.Group): THREE.MeshStandardMaterial[] {
@@ -131,6 +135,8 @@ export class World {
   /** The finishes are off, to see how it is built. */
   private framed = false;
   private things = new Map<string, Built>();
+  /** How far open each cabinet is, and how far it is going. */
+  private ajarThings = new Map<string, { open: number; want: number }>();
   private thingGroup = new THREE.Group();
   private ray = new THREE.Raycaster();
 
@@ -458,20 +464,24 @@ export class World {
   }
 
   private furnish(p: Project) {
-    const seen = new Set<string>();
+    const seen = new Set<string>(), cut = allCounterParts(p, this.lookup);
     for (const t of p.things) {
       seen.add(t.id);
+      const duct = this.duct(p, t), parts = cut.get(t.id), tops = parts && partsIn(t, parts).map((q) => ({ x: snapIn(q.x), z: snapIn(q.z), w: snapIn(q.w), d: snapIn(q.d) }));
       const option = this.lookup(t.optionId), top = this.lookup(t.topId), size = thingSize(t, option), holes = this.holes(p, t, size), bays = this.bays(p, t, size), well = this.well(p, t, size), gap = this.gap(p, t), outer = this.outer(p, t);
       const shape = shapeOf(t), tall = shape === 'panel' ? Math.min(size.h, Math.max(1, (this.ceiling(t) ?? size.h + t.elev) - t.elev)) : size.h + (well?.up ?? 0), real = { ...size, w: shape === 'tubDoor' ? Math.min(size.w, this.tubOf(p, t)?.w ?? size.w) : size.w, h: tall };
       const look = (o?: Option) => o && [o.id, o.name, o.swatch, o.gen, o.textureId, o.textureWidthIn, o.textureHeightIn, o.textureMode, o.halfDrop, o.sizeIn, o.isNone, o.form, o.bedding, o.look, this.files.state(o.look), o.textureId ? this.textures[o.textureId]?.src.length : 0];
-      const key = JSON.stringify([t.category, real, t.repeat, t.flip, t.corner, t.piece, t.leg, t.boxes, t.deep, t.over, t.now, look(option), look(top), holes, bays, well, gap, outer]);
+      const key = JSON.stringify([t.category, real, t.repeat, t.flip, t.corner, t.piece, t.leg, t.boxes, t.deep, t.over, t.now, look(option), look(top), holes, tops, duct, bays, well, gap, outer]);
       let b = this.things.get(t.id);
       if (!b || b.key !== key) {
         if (b) this.drop(b);
-        const node = buildThing(t, real, { mats: this.mats, files: this.files, textures: this.textures, lookup: this.lookup, option, top, holes, bays, well, gap, outer });
+        const node = buildThing(t, real, { mats: this.mats, files: this.files, textures: this.textures, lookup: this.lookup, option, top, holes, tops, duct, bays, well, gap, outer });
         node.userData.target = { kind: 'thing', id: t.id } satisfies Target;
         this.thingGroup.add(node);
-        this.things.set(t.id, b = { thing: t, key, node, bulbs: bulbsOf(node) });
+        this.things.set(t.id, b = { thing: t, key, node, bulbs: bulbsOf(node), moves: opensUp(node) });
+        // Built again, it stays as open as it was.
+        const ajar = this.ajarThings.get(t.id);
+        if (ajar) openTo(node, ajar.open);
       }
       b.thing = t;
       // Taps go on the front of what covers the wall.
@@ -480,7 +490,7 @@ export class World {
       b.node.rotation.y = (-t.rot * Math.PI) / 180;
       letIn(b.node, holes[0], real.h);
     }
-    for (const [id, b] of this.things) if (!seen.has(id)) { this.drop(b); this.things.delete(id); }
+    for (const [id, b] of this.things) if (!seen.has(id)) { this.drop(b); this.things.delete(id); this.ajarThings.delete(id); }
     this.wire(p);
   }
 
@@ -523,12 +533,26 @@ export class World {
     return { up: low ? roof - at : 0, along: slope * alongOf(t.rot).x, across: slope * frontOf(t.rot).x };
   }
 
+  /** Where a hood's duct goes out: the vent hole in the wall behind it, if there is one over it. */
+  private duct(p: Project, t: Thing): { x: number; up: number; r: number } | undefined {
+    if (shapeOf(t) !== 'hood') return undefined;
+    const a = alongOf(t.rot), f = frontOf(t.rot), w = thingSize(t, this.lookup(t.optionId)).w;
+    for (const o of p.things) {
+      if (o.category !== VENT_HOLE || o.rot !== t.rot) continue;
+      const u = (o.x - t.x) * a.x + (o.y - t.y) * a.y, v = (o.x - t.x) * f.x + (o.y - t.y) * f.y, s = thingSize(o, this.lookup(o.optionId));
+      if (Math.abs(v) < 3 && Math.abs(u) < w / 2) return { x: u, up: o.elev + s.h / 2 - t.elev, r: Math.min(3, s.h / 2, s.w / 2) };
+    }
+    return undefined;
+  }
+
   /** Sinks let into a counter. */
   private holes(p: Project, t: Thing, size: { w: number; d: number }): Hole[] {
     if (shapeOf(t) !== 'cabinetBase') return [];
     const r = (-t.rot * Math.PI) / 180;
     return p.things.filter((s) => s.on === t.id && shapeOf(s) === 'sink').map((s) => {
-      const z = thingSize(s, this.lookup(s.optionId)), dx = s.x - t.x, dy = s.y - t.y, u = dx * Math.cos(r) - dy * Math.sin(r), v = dx * Math.sin(r) + dy * Math.cos(r) + z.d / 2;
+      const o = this.lookup(s.optionId), z = thingSize(s, o), dx = s.x - t.x, dy = s.y - t.y, u = dx * Math.cos(r) - dy * Math.sin(r), v = dx * Math.sin(r) + dy * Math.cos(r) + z.d / 2;
+      // An undermount sink's counter is cut to its bowl, and covers its flange.
+      if (o?.form === 'undermount') { const b = undermountBowl(z.w, z.d); return { x: u, z: v, w: Math.min(b.w, size.w - 2), d: Math.min(b.d, size.d - 2), r: b.r }; }
       return { x: u, z: v, w: Math.min(z.w - 1.4, size.w - 2), d: Math.min(z.d - 1.4, size.d - 2), r: 2.5 };
     });
   }
@@ -554,6 +578,8 @@ export class World {
     const done = new Set<THREE.Object3D>();
     for (const t of targets) {
       if (t.kind === 'thing') { const n = this.things.get(t.id)?.node; if (n) this.marks.around(n, how); }
+      // A counter is outlined with every counter it makes one surface with.
+      else if (t.kind === 'top') for (const id of surfaceOf(this.project!, t.id, this.lookup)) { const n = this.things.get(id)?.node.getObjectByName('counter'); if (n && !done.has(n)) { done.add(n); this.marks.around(n, how); } }
       else if (t.kind === 'opening') for (const n of this.house.opening(t.id)) { if (n) this.marks.around(n, how, true); }
       else { const n = this.house.mesh(t); if (n && !done.has(n)) { done.add(n); this.marks.edge(n, how); } }
     }
@@ -620,7 +646,7 @@ export class World {
       if (target?.kind === 'wall') { const id = target.face.slice(0, -1), w = this.project!.walls.find((q) => q.id === id); if (w && this.house.cutAt(w, hit.point.x, hit.point.z, hit.point.y)) return []; }
       const room = o && this.house.floorRoom(o, hit.faceIndex);
       if (room) target = { kind: 'floor', room };
-      return target?.kind === 'thing' && skip?.has(target.id) ? [] : [{ hit, target }];
+      return (target?.kind === 'thing' || target?.kind === 'top') && skip?.has(target.id) ? [] : [{ hit, target }];
     });
   }
 
@@ -637,7 +663,8 @@ export class World {
       if (wall?.kind === 'wall') aim.face = faces(this.project!).find((f) => f.id === wall.face && f.room === wall.room);
       if (!aim.face && t.kind === 'opening') { const o = this.project!.openings.find((q) => q.id === t.id); aim.face = this.facing(faces(this.project!).filter((f) => f.wall.id === o?.wall)); }
     }
-    if (t?.kind === 'thing') aim.thing = t.id;
+    // Pointing at a counter is pointing at the cabinet under it, for setting something on it.
+    if (t?.kind === 'thing' || t?.kind === 'top') aim.thing = t.id;
     return { target: t, aim };
   }
 
@@ -751,7 +778,7 @@ export class World {
     // On foot it has to be in reach. In the air, whatever you point at will do.
     const t = hit?.target, near = (x: number, y: number) => this.view !== 'walk' || Math.hypot(x - this.walk.x, y - this.walk.y) < 84;
     if (t?.kind === 'opening' && this.house.hinged(t.id) && near(hit!.aim.x, hit!.aim.y)) return t.id;
-    if (t?.kind === 'thing' && near(hit!.aim.x, hit!.aim.y) && this.works(t.id)) return t.id;
+    if (t?.kind === 'thing' && near(hit!.aim.x, hit!.aim.y) && (this.works(t.id) || this.things.get(t.id)?.moves)) return t.id;
     // The panes of an open window are out of the way, so pointing through it counts.
     const p = this.project, { origin: o, direction: d } = this.ray.ray;
     return p?.openings.find((q) => {
@@ -762,7 +789,27 @@ export class World {
     })?.id;
   }
   /** Open or shut it, turn a lamp on or off, or the lights a switch works. */
-  use(id: string) { if (this.things.get(id)?.bulbs.length) this.lamp(id); else if (this.things.has(id)) this.flip(id); else this.house.use(id); this.redraw(); }
+  use(id: string) {
+    const b = this.things.get(id);
+    if (b?.bulbs.length) this.lamp(id);
+    else if (b?.moves && !this.works(id)) { const a = this.ajarThings.get(id) ?? { open: 0, want: 0 }; a.want = a.want > 0.5 ? 0 : 1; this.ajarThings.set(id, a); }
+    else if (b) this.flip(id); else this.house.use(id);
+    this.redraw();
+  }
+  /** Shut every cabinet. */
+  shutCabinets() { for (const a of this.ajarThings.values()) a.want = 0; this.redraw(); }
+  /** Cabinets open and shut the way doors do. Returns true while one is moving. */
+  private swingThings(dt: number): boolean {
+    let moving = false;
+    for (const [id, a] of this.ajarThings) {
+      if (Math.abs(a.want - a.open) < 0.001) continue;
+      a.open = Math.abs(a.want - a.open) < 0.01 ? a.want : a.open + (a.want - a.open) * (1 - Math.exp(-dt * 7));
+      const b = this.things.get(id);
+      if (b) openTo(b.node, a.open);
+      moving = true;
+    }
+    return moving;
+  }
 
   private ground(x: number, y: number): THREE.Vector3 | null {
     this.aimRay(x, y);
@@ -792,7 +839,7 @@ export class World {
     const p = this.project;
     if (!p) return;
     let at: [number, number, number] | undefined, room: string | undefined;
-    if (t.kind === 'thing') { const b = this.things.get(t.id); if (b) { const c = thingSolid(p, b.thing, this.lookup); at = [(c.x0 + c.x1) / 2, (c.y0 + c.y1) / 2, (c.z0 + c.z1) / 2]; room = roomOf(p, b.thing, this.lookup); } }
+    if (t.kind === 'thing' || t.kind === 'top') { const b = this.things.get(t.id); if (b) { const c = thingSolid(p, b.thing, this.lookup); at = [(c.x0 + c.x1) / 2, (c.y0 + c.y1) / 2, (c.z0 + c.z1) / 2]; room = roomOf(p, b.thing, this.lookup); } }
     else if (t.kind === 'opening') { const o = p.openings.find((q) => q.id === t.id), w = p.walls.find((q) => q.id === o?.wall); if (o && w) at = isFlat(w) ? [o.at + o.w / 2, w.a[1], o.sill + o.h / 2] : [w.a[0], o.at + o.w / 2, o.sill + o.h / 2]; }
     else if (t.kind === 'wall') { const f = faces(p).find((q) => q.id === t.face && q.room === t.room); if (f) { const s = f.strips.reduce((m, q) => (q.c1 - q.c0 > m.c1 - m.c0 ? q : m)), c = (s.c0 + s.c1) / 2; at = isFlat(f.wall) ? [c, f.at, 50] : [f.at, c, 50]; } room = t.room; }
     else { const r = p.rooms.find((q) => q.id === t.room); if (r?.shape.length) at = [...middleOf(p, r), t.kind === 'floor' ? 0 : 96]; room = t.room; }
@@ -944,7 +991,7 @@ export class World {
     this.last = now;
     const moved = this.step(dt);
     if (moved) this.changed();
-    const doors = this.house.swing(dt);
+    const swung = this.house.swing(dt), cabinets = this.swingThings(dt), doors = swung || cabinets;
     if (doors) this.cast(true); else if (this.ajar) this.trace();
     if (this.lampsDue && now > this.lampsDue) { this.lampsDue = 0; this.inside.cast(); this.renderer.shadowMap.needsUpdate = true; this.dim = true; }
     this.ajar = doors;

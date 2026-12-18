@@ -28,6 +28,8 @@ const wood = (base: string, dark: string) => gen('wood', 24, 8, base, dark);
 /** Sliced timber veneer in a warm honey tone, with fine streaks running up the doors. */
 const HONEY = 'hsl(28, 42%, 40%)', honey = { gen: gen('veneer', 36, 1.5, 'hsl(30, 40%, 45%)', 'hsl(25, 44%, 30%)') };
 const walnut = { gen: wood(WALNUT, 'hsl(20, 42%, 19%)') }, teak = { gen: wood(TEAK, 'hsl(23, 48%, 30%)') }, oak = { gen: wood(OAK, 'hsl(31, 40%, 50%)') };
+/** White oak with a clear finish: paler and less yellow than red oak, with a fine straight grain. */
+const WHITE_OAK = 'hsl(36, 28%, 66%)', whiteOak = { gen: wood(WHITE_OAK, 'hsl(32, 26%, 50%)') };
 
 export const SAMPLES: Option[] = [
   sized('Sofa', 'Teal sofa', 'hsl(184, 34%, 36%)', 84, 34, 31), sized('Sofa', 'Oatmeal sofa', 'hsl(38, 24%, 78%)', 90, 36, 32), sized('Sofa', 'Rust loveseat', 'hsl(18, 54%, 46%)', 62, 34, 31), sized('Sofa', 'Leather sofa', 'hsl(24, 46%, 36%)', 84, 36, 31),
@@ -61,9 +63,19 @@ export const SAMPLES: Option[] = [
   sized('Cabinets', 'Walnut cabinets', WALNUT, 36, 24, 36, walnut), sized('Cabinets', 'Sage cabinets', 'hsl(108, 13%, 56%)', 36, 24, 36), sized('Cabinets', 'White cabinets', WHITE, 36, 24, 36),
   sized('Cabinets', 'Natural oak cabinets', OAK, 36, 24, 36, oak), sized('Cabinets', 'Navy cabinets', 'hsl(215, 32%, 26%)', 36, 24, 36), sized('Cabinets', 'Black cabinets', BLACK, 36, 24, 36),
   sized('Cabinets', 'Greige cabinets', 'hsl(35, 10%, 66%)', 36, 24, 36), sized('Cabinets', 'Olive cabinets', 'hsl(70, 16%, 36%)', 36, 24, 36), sized('Cabinets', 'Teak cabinets', TEAK, 36, 24, 36, teak),
+  // Shaker doors in white oak that open with a push, with nothing on them to hold.
+  sized('Cabinets', 'White oak shaker cabinets, no handles', WHITE_OAK, 36, 24, 36, { ...whiteOak, form: 'push' }),
+  sized('Cupboards', 'White oak shaker cupboards, no handles', WHITE_OAK, 36, 12, 30, { ...whiteOak, form: 'push' }),
+  sized('Tall cabinet', 'White oak shaker tall cabinets, no handles', WHITE_OAK, 24, 24, 84, { ...whiteOak, form: 'push' }),
+  // A hood insert built into a box of the same wood as the cabinets, which hides it and its duct: only its steel underside, filters and lights show.
+  // Under a cupboard: a stainless hood 6 in. tall, deeper than the cupboard so it reaches over the front burners, its duct up through the cupboard.
+  sized('Range hood', 'Stainless under-cabinet hood', BRUSHED, 30, 20, 6, { form: 'under' }),
+  sized('Range hood', 'White oak shaker hood cover over a stainless insert', WHITE_OAK, 30, 21, 18, { ...whiteOak, form: 'cover' }),
 
   // Counters people are choosing most now, as slabs. Stone varies slab to slab, so these are only a start.
   top('White quartz', 'hsl(45, 12%, 95%)', gen('plaster', 48, 6, 'hsl(45, 12%, 96%)', 'hsl(42, 10%, 91%)')),
+  // One even white all through, with no veins or flecks.
+  top('White quartz, no veins', 'hsl(45, 10%, 96%)'),
   top('Soapstone', 'hsl(200, 6%, 26%)', gen('marble', 60, 18, 'hsl(200, 6%, 25%)', 'hsl(200, 6%, 50%)')),
   top('Black granite, honed', 'hsl(220, 6%, 13%)', gen('plaster', 48, 4, 'hsl(220, 6%, 13%)', 'hsl(220, 6%, 19%)')),
   top('Salt and pepper granite', 'hsl(30, 4%, 70%)', gen('terrazzo', 24, 0.3, 'hsl(30, 4%, 78%)', 'hsl(220, 6%, 18%)', 'hsl(30, 6%, 52%)', 'hsl(20, 10%, 62%)')),
@@ -78,6 +90,7 @@ export const SAMPLES: Option[] = [
   sized('Tall cabinet', 'Walnut tall cabinet', WALNUT, 24, 24, 84, walnut), sized('Tall cabinet', 'Sage tall cabinet', 'hsl(108, 13%, 56%)', 24, 24, 84), sized('Tall cabinet', 'White tall cabinet', WHITE, 24, 24, 84),
   // The only appliances here are the two that are staying and the four being considered, at the sizes on their makers' sheets. Anything else is added as a product of your own.
   appliance('Refrigerator', 'Frigidaire top freezer fridge, white, here now', 'Frigidaire', 'FFHT2045VW', 'hsl(45, 8%, 95%)', 30, 32, 66.375, 'top-freezer'),
+  appliance('Refrigerator', 'Frigidaire top freezer fridge, stainless steel', 'Frigidaire', 'FFHT2045VS', BRUSHED, 30, 32, 66.375, 'top-freezer'),
   appliance('Refrigerator', 'Samsung French door fridge, stainless', 'Samsung', 'RF18A5101SR', BRUSHED, 32.125, 28.125, 70, 'french'),
   // To the cooktop at its lowest. Its back guard goes up to 46 5/16 in.
   appliance('Range', 'Samsung gas range, stainless', 'Samsung', 'NX60A6511SS', BRUSHED, 29.9375, 26.4375, 36.125, 'guard'),
@@ -86,6 +99,10 @@ export const SAMPLES: Option[] = [
   appliance('Dishwasher', 'Maytag dishwasher, stainless, here now', 'Maytag', 'MDB4949SKZ', BRUSHED, 23.875, 24.5, 33.625, 'pocket'),
   appliance('Washer', 'GE stacked washer and dryer, white', 'GE', 'GUD24ESSMWW', WHITE, 23.75, 27.375, 74.875, 'stacked'),
   sized('Kitchen sink', 'Steel single-bowl sink', STEEL, 33, 21, 9, { form: 'single' }), sized('Kitchen sink', 'Brushed stainless single-bowl sink', BRUSHED, 33, 21, 9, { form: 'single' }), sized('Kitchen sink', 'Steel sink', STEEL, 30, 21, 9), sized('Kitchen sink', 'White sink', WHITE, 30, 21, 9),
+  // The bowl is 30 1/2 by 16 1/2 and 9 1/2 deep inside, with an inch of flange all around under the counter.
+  sized('Kitchen sink', 'Stainless single-bowl undermount sink', BRUSHED, 32.5, 18.5, 9.5, { form: 'undermount' }),
+  // A tall arc that swings over the sink, with one lever on the right.
+  sized('Kitchen faucet', 'Stainless gooseneck faucet, single handle on the right', BRUSHED, 10, 10, 16, { form: 'gooseneck' }),
 
   sample('Interior door', 'White door', 'hsl(45, 16%, 95%)'), sample('Interior door', 'Walnut door', WALNUT, walnut), sample('Interior door', 'Teal door', 'hsl(184, 38%, 34%)'), sample('Interior door', 'Orange door', 'hsl(18, 66%, 50%)'), sample('Interior door', 'Yellow door', 'hsl(44, 76%, 56%)'),
   sample('Closet door', 'White closet door', 'hsl(45, 16%, 95%)'), sample('Closet door', 'Walnut closet door', WALNUT, walnut), sample('Closet door', 'Cane closet door', OAK, { gen: gen('cane', 4, 1, 'hsl(36, 52%, 68%)', 'hsl(33, 42%, 46%)') }),

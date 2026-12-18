@@ -3,6 +3,7 @@ import { PLAN } from '../data/house';
 import { startingCatalog, strip, upToDate } from '../data/defaultProject';
 import { withoutFree } from './free';
 import { oneFloor, usedIn } from '../model/apply';
+import { keptOff } from '../model/place';
 import type { House, Option, Project } from '../model/types';
 import { houseAt, planOf } from './carry';
 import { asJson, diff, patch, same, type Json } from './change';
@@ -71,7 +72,7 @@ export function decodeShare(code: string): Shared | 'old' | null {
     // Links made before the house was measured again only say what differed from the measurements of the time.
     const from = planOf(raw.p), start = houseAt(from), base = raw.b ? strip(start, from) : start, h = raw.h as Record<string, unknown>;
     const sentHouse: House = parseHouse({ ...Object.fromEntries(LISTS.map((k) => [k, patchList(base[k], h[k] as ListDiff | undefined)])), roof: h.roof ?? base.roof });
-    const house = from < PLAN ? upToDate(sentHouse, from) : sentHouse;
+    const fresh = from < PLAN ? upToDate(sentHouse, from) : sentHouse, house = { ...fresh, things: keptOff(fresh, fresh.things) };
     const sent = new Map<string, Json>((raw.o as Json[]).map((o) => [String(o.id), o]));
     const ours = startingCatalog(), ids = new Set([...ours.map((s) => s.id), ...sent.keys()]);
     const catalog = [...ids].map((id) => { const seed = ours.find((s) => s.id === id); return parseOption(seed ? patch(asJson(seed), sent.get(id) ?? {}) : sent.get(id)); });

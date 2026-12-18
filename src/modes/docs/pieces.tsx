@@ -2,8 +2,9 @@ import type { ReactNode } from 'react';
 import { coverOf } from '../../model/apply';
 import { RAISED_BAR, WALL_AREA } from '../../model/categories';
 import { cellsArea, facesOf, floorCells, formatIn, isFlat, OUTSIDE, wallBox, wallLine } from '../../model/structure';
-import { corners, counterOf, hasCounter, mountOf, shapeOf, thingSize } from '../../model/things';
-import type { Lookup, Opening, Project, Room, Thing } from '../../model/types';
+import { corners, mountOf, shapeOf, thingSize } from '../../model/things';
+import { counterLines } from '../../model/counters';
+import type { House, Lookup, Opening, Project, Room, Thing } from '../../model/types';
 
 /** What every sheet of the drawings is made from: dimensions, tags, symbols, tables and notes. One unit is a 96th of an inch of paper. */
 
@@ -105,14 +106,15 @@ export function OpeningPlan({ o, p, tag, s: u = 1 }: { o: Opening; p: Project; t
   return <g>{parts}</g>;
 }
 
-export function ThingPlan({ t, lookup, tag }: { t: Thing; lookup: Lookup; tag?: string }) {
+export function ThingPlan({ t, lookup, tag, h }: { t: Thing; lookup: Lookup; tag?: string; h?: House }) {
   const c = corners(t, lookup), [x, y] = [c.reduce((s, q) => s + q[0], 0) / 4, c.reduce((s, q) => s + q[1], 0) / 4];
-  return <g><polygon points={c.map((q) => q.join(',')).join(' ')} fill="hsla(200, 30%, 90%, 0.6)" stroke={INK} strokeWidth={0.6} /><CounterEdge t={t} lookup={lookup} />{tag && <Tag x={x} y={y} text={tag} />}</g>;
+  return <g><polygon points={c.map((q) => q.join(',')).join(' ')} fill="hsla(200, 30%, 90%, 0.6)" stroke={INK} strokeWidth={0.6} /><CounterEdge t={t} lookup={lookup} h={h} />{tag && <Tag x={x} y={y} text={tag} />}</g>;
 }
 /** Where a counter hangs past its cabinet. */
-export function CounterEdge({ t, lookup, s = 1 }: { t: Thing; lookup: Lookup; s?: number }) {
-  if (!t.over || !hasCounter(t)) return null;
-  return <polygon points={corners(counterOf(t, thingSize(t, lookup(t.optionId))), lookup).map((q) => q.join(',')).join(' ')} fill="none" stroke={INK} strokeWidth={0.6 * s} />;
+/** A counter's edge, where it isn't the cabinet's. Counters that run into each other are one surface, outlined once. */
+export function CounterEdge({ t, lookup, s = 1, h }: { t: Thing; lookup: Lookup; s?: number; h?: House }) {
+  const lines = counterLines(h ?? { things: [t] } as House, t, lookup);
+  return lines.length ? <g>{lines.map(([a, b], i) => <line key={i} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} stroke={INK} strokeWidth={0.6 * s} />)}</g> : null;
 }
 
 /** Ceiling lights, fans, switches and outlets by their usual symbols. */

@@ -3,8 +3,8 @@ import type { Shape, Thing } from './types';
 
 /** How a piece is drawn: its doors, drawers, shelves or opening. */
 export type Form =
-  | 'doorDrawer' | 'drawers' | 'sink' | 'pullout' | 'microwave' | 'open' | 'blind' | 'susan'
-  | 'doors' | 'glass' | 'wine' | 'diagonal' | 'blindWall'
+  | 'doorDrawer' | 'drawers' | 'sink' | 'sinkTilt' | 'pullout' | 'microwave' | 'open' | 'blind' | 'susan'
+  | 'doors' | 'glass' | 'wine' | 'diagonal' | 'blindWall' | 'susanWall' | 'spacer' | 'panel'
   | 'pantry' | 'oven';
 
 /**
@@ -36,9 +36,14 @@ const square = (ws: number[], h: number): Fit[] => ws.map((w) => ({ w, d: w, h }
 
 export const PIECES: Piece[] = [
   // Cabinets, on the floor.
+  // A strip of the cabinets' wood, flush with their doors, cut to fill what is left between a cabinet and a wall, an appliance or another cabinet,
+  // so doors can open past what is beside them. It comes 3, 6 or 9 in. wide and is cut down to fit.
+  { id: 'base-spacer', name: 'Spacer', shape: 'cabinetBase', form: 'spacer', fits: depths([3, 6, 9], [24, 21, 18, 15, 12], [36]) },
+  { id: 'wall-spacer', name: 'Spacer', shape: 'cabinetUpper', form: 'spacer', fits: depths([3, 6, 9], [12, 15, 24], [12, 15, 18, 24, 30, 36, 42]) },
   { id: 'base', name: 'Cabinet, door and drawer', shape: 'cabinetBase', form: 'doorDrawer', fits: depths(steps(9, 36), [24, 21, 18, 15], [36]) },
   { id: 'base-drawers', name: 'Three-drawer cabinet', shape: 'cabinetBase', form: 'drawers', fits: depths([12, 15, 18, 21, 24, 30, 36], [24, 21, 18, 15], [36]) },
   { id: 'base-sink', name: 'Sink cabinet', shape: 'cabinetBase', form: 'sink', fits: each([24, 30, 33, 36, 42], 24, [36]), special: true },
+  { id: 'base-sink-tilt', name: 'Sink cabinet with tilt-out trays', shape: 'cabinetBase', form: 'sinkTilt', fits: each([24, 30, 33, 36, 42], 24, [36]), special: true },
   { id: 'base-trash', name: 'Pull-out trash cabinet', shape: 'cabinetBase', form: 'pullout', fits: each([15, 18], 24, [36]), special: true },
   { id: 'base-spice', name: 'Pull-out spice rack', shape: 'cabinetBase', form: 'pullout', fits: each([9], 24, [36]), special: true },
   { id: 'base-microwave', name: 'Microwave cabinet', shape: 'cabinetBase', form: 'microwave', fits: each([24, 27, 30], 24, [36]), special: true },
@@ -54,8 +59,11 @@ export const PIECES: Piece[] = [
   { id: 'wall-wine', name: 'Wine rack cupboard', shape: 'cabinetUpper', form: 'wine', fits: each([30, 36], 12, [12, 15, 18]), special: true },
   { id: 'wall-end', name: 'End shelf cupboard, open', shape: 'cabinetUpper', form: 'open', fits: each([9, 12], 12, [30, 36, 42]), special: true },
   { id: 'wall-diagonal', name: 'Corner cupboard, door across the corner', shape: 'cabinetUpper', form: 'diagonal', fits: each([24], 24, [30, 36, 42]), corner: true },
+  { id: 'wall-susan', name: 'Corner cupboard, square, two doors folding into the corner, with a lazy Susan', shape: 'cabinetUpper', form: 'susanWall', fits: each([21, 24], 24, [30, 36, 42]), corner: true },
   { id: 'wall-blind', name: 'Blind corner cupboard', shape: 'cabinetUpper', form: 'blindWall', fits: each([24, 27, 30, 33, 36], 12, [30, 36, 42]), corner: true },
   // Tall cabinets, from the floor up past the cupboards.
+  // A board of the cabinets' wood, floor to the cupboards' tops, that closes off the side of a fridge or a run, so it reads as built in.
+  { id: 'tall-panel', name: 'End panel', shape: 'cabinetTall', form: 'panel', fits: depths([0.75], [24, 25.5], [84, 90, 96]) },
   { id: 'tall-pantry', name: 'Pantry', shape: 'cabinetTall', form: 'pantry', fits: each([18, 24, 30], 24, [84, 90, 96]) },
   { id: 'tall-utility', name: 'Utility cabinet, 12 in. deep or more', shape: 'cabinetTall', form: 'pantry', fits: depths([18, 24], [12, 15, 18, 21], [84, 90, 96]) },
   { id: 'tall-oven', name: 'Wall oven cabinet', shape: 'cabinetTall', form: 'oven', fits: each([30, 33], 24, [84, 90, 96]), special: true },
@@ -68,7 +76,7 @@ export function formOf(t: Pick<Thing, 'piece' | 'corner'>, shape: Shape): Form {
   const p = pieceById(t.piece);
   if (p) return p.form;
   if (shape === 'cabinetBase') return t.corner ? 'blind' : 'doorDrawer';
-  if (shape === 'cabinetUpper') return t.corner ? 'diagonal' : 'doors';
+  if (shape === 'cabinetUpper') return t.corner ? 'susanWall' : 'doors';
   return 'pantry';
 }
 
@@ -89,7 +97,7 @@ export function pieceOf(t: Pick<Thing, 'piece' | 'corner' | 'size' | 'deep'>, sh
   if (own && own.shape === shape) return own;
   const d = t.deep ?? t.size.d;
   if (shape === 'cabinetBase') return pieceById(t.corner ? 'base-blind' : d < 14 ? 'base-shallow' : 'base');
-  if (shape === 'cabinetUpper') return pieceById(t.corner ? 'wall-diagonal' : d > 16 ? 'wall-fridge' : t.size.h < 30 ? 'wall-short' : 'wall');
+  if (shape === 'cabinetUpper') return pieceById(t.corner ? 'wall-susan' : d > 16 ? 'wall-fridge' : t.size.h < 30 ? 'wall-short' : 'wall');
   if (shape === 'cabinetTall') return pieceById(d < 23 ? 'tall-utility' : 'tall-pantry');
   return undefined;
 }

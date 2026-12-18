@@ -256,6 +256,8 @@ export type Lookup = (id: string | null | undefined) => Option | undefined;
 /** What you can point at. */
 export type Target =
   | { kind: 'thing'; id: string }
+  /** The counter over a cabinet, with every counter it makes one surface with. */
+  | { kind: 'top'; id: string }
   | { kind: 'opening'; id: string }
   | { kind: 'wall'; room: string; face: string }
   | { kind: 'floor'; room: string }

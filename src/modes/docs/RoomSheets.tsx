@@ -231,7 +231,8 @@ const isHole = (t: Thing) => shapeOf(t) === 'ventHole';
 function appliancesOf(p: Project, lookup: Lookup, room: Room): { name: string; out: boolean; t: Thing }[] {
   const house = defaultHouse();
   return APPLIANCES.flatMap(([id, name]) => {
-    const now = p.things.find((q) => q.id === id), t = now ?? house.things.find((q) => q.id === id);
+    // Another of the same kind in the room counts, like the stripped house's new range.
+    const was = house.things.find((q) => q.id === id), now = p.things.find((q) => q.id === id) ?? (was && p.things.find((q) => q.category === was.category && roomOf(p, q, lookup) === room.id)), t = now ?? was;
     if (!t || roomOf(now ? p : house, t, lookup) !== room.id || !WALLS_ONLY.has(room.id)) return [];
     const { on, ...rest } = t;
     return [{ name, out: !now, t: { ...rest, elev: shapeOf(t) === 'sink' ? 36 : t.elev } }];

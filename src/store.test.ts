@@ -9,7 +9,7 @@ describe('two houses', () => {
   it('starts stripped, and for looking around', () => {
     const s = useStore.getState();
     expect(s.house).toBe('stripped'); expect(s.mode).toBe('view');
-    expect(s.project.things.filter((t) => !IN_WALL.has(t.category)).map((t) => t.category)).toEqual(['Tub', 'Tub', 'Skylight']);
+    expect(s.project.things.filter((t) => !IN_WALL.has(t.category)).map((t) => t.category)).toEqual(['Tub', 'Tub', 'Skylight', 'Range', 'Cabinets', 'Dishwasher', 'Cabinets', 'Kitchen sink', 'Kitchen faucet', 'Refrigerator', ...Array(3).fill('Cabinets'), ...Array(6).fill('Cupboards'), 'Cabinets', ...Array(3).fill('Cupboards'), 'Tall cabinet', ...Array(3).fill('Cupboards'), 'Range hood']);
   });
 
   it('keeps the changes and the undo of each', () => {

@@ -229,7 +229,7 @@ function sheetsFor(p: Project, lookup: Lookup, tags: Map<string, string>): Sheet
   }));
   const list: Sheet[] = [
     { id: 'A-101', title: 'Floor plan', scale: 0.125, body: (c) => <PlanBase p={c.p} tags={c.tags} label={(r) => { const z = roomSize(c.p, r); return [z.text, sqFt(z.area)]; }} /> },
-    { id: 'A-102', title: 'Furniture and fixture plan', scale: 0.125, body: (c) => <PlanBase p={c.p} label={() => []}>{floorThings.map((t) => <ThingPlan key={t.id} t={t} lookup={c.lookup} tag={c.tags.get(t.id)} />)}</PlanBase> },
+    { id: 'A-102', title: 'Furniture and fixture plan', scale: 0.125, body: (c) => <PlanBase p={c.p} label={() => []}>{floorThings.map((t) => <ThingPlan key={t.id} t={t} h={c.p} lookup={c.lookup} tag={c.tags.get(t.id)} />)}</PlanBase> },
     { id: 'A-103', title: 'Finish plan', scale: 0.125, body: (c) => (
       <PlanBase p={c.p} fill={(r) => { const o = c.lookup(r.cover.floor?.optionId); return o ? o.swatch.replace(/hsl\(([^)]+)\)/, (_, v: string) => `hsla(${v}, 0.35)`) : 'hsl(0, 0%, 97%)'; }}
         label={(r) => [`Floor ${codeOf(c.codes, 'F', r.cover.floor?.optionId, r.now.replace('-', ' ')) ?? ''}`, r.sky ? '' : `Ceiling ${codeOf(c.codes, 'C', r.cover.ceiling?.optionId, 'painted') ?? ''}`, `Walls ${[...new Set(facesOf(c.p, r.id).map((f) => codeOf(c.codes, 'W', coverOf(r, { kind: 'wall', room: r.id, face: f.id })?.optionId, 'painted')))].join(', ')}`]} />

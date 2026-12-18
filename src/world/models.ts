@@ -1,11 +1,10 @@
 import * as THREE from 'three';
 import { lightness, shade } from '../model/color';
-import { COUNTER, overhangOf, shapeOf, tierGap } from '../model/things';
+import { COUNTER, overhangOf, shapeOf, tierGap, undermountBowl } from '../model/things';
 import { boxesIn } from '../model/stock';
 import { formOf, pieceById } from '../model/pieces';
+import { across, DOOR_EVERY, DOOR_THICK, DRAWER_EVERY, FILLER, hingeLeft, SWING, travelOf, UPPER_EVERY } from '../model/fronts';
 
-/** A box narrower than any cabinet, in a project from before fillers were taken out, is drawn as a plain panel. */
-const FILLER = 6;
 import type { Lookup, Option, Shape, Textures, Thing } from '../model/types';
 import { frenchDoors, frontDishwasher, gasRange, slideInRange, stackedLaundry, topFreezer } from './appliances';
 import { Kit, type Hole } from './kit';
@@ -24,6 +23,10 @@ export interface Stuff {
   top?: Option;
   /** Sinks let into the top, in the thing's own inches. */
   holes: Hole[];
+  /** The parts of its counter to draw, where a counter before it in the same surface covers the rest, in its own inches. All of it when there are none. */
+  tops?: { x: number; z: number; w: number; d: number }[];
+  /** For a hood: the hole in the wall behind it that its duct goes out through, across it from its middle and up from its bottom, and how big round the duct is. */
+  duct?: { x: number; up: number; r: number };
   /** Where dishwashers go under a counter, from left to right. */
   bays: [number, number][];
   /** For a skylight. */
@@ -46,13 +49,13 @@ const TODAY: Partial<Record<Shape, string>> = {
 };
 const METAL = new Set<Shape>(['faucet', 'trim', 'sconce', 'towelBar', 'paperHolder', 'floorLamp', 'ceilingLight']);
 
-/** Doors or drawers across a width, each close to a target size. */
 /** The stock boxes of a run of cabinets, left to right, each with whether it is a filler. A run without them, or resized since, is one box. */
 const boxesOf = (t: Thing, w: number) => {
   let at = -w / 2;
-  return boxesIn(t, w).map((bw) => { const a = at; at += bw; return { a, b: at, filler: bw < FILLER }; });
+  // A spacer is one plain panel, whatever its width.
+  const spacer = pieceById(t.piece)?.form === 'spacer';
+  return boxesIn(t, w).map((bw) => { const a = at; at += bw; return { a, b: at, filler: spacer || bw < FILLER }; });
 };
-const across = (w: number, target: number) => { const n = Math.max(1, Math.round(w / target)), each = w / n; return Array.from({ length: n }, (_, i) => ({ x: -w / 2 + each * (i + 0.5), w: each, i, n })); };
 
 /** A run of cabinets longer than the model is made of several side by side, instead of one that's stretched. */
 function fromFile(t: Thing, size: { w: number; d: number; h: number }, { files, textures }: Stuff, { look, sizeIn }: Option): THREE.Group | undefined {
@@ -116,8 +119,11 @@ export function buildThing(t: Thing, size: { w: number; d: number; h: number }, 
   return out;
 }
 
-function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mats, textures, option, top, holes, bays, well, gap, outer }: Stuff): THREE.Group {
-  const k = new Kit(), shape = shapeOf(t), color = option?.swatch ?? t.now ?? TODAY[shape] ?? PORCELAIN;
+function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mats, textures, option, top, holes, tops, duct, bays, well, gap, outer }: Stuff): THREE.Group {
+  let k = new Kit();
+  /** A counter, drawn apart so it can be pointed at by itself. */
+  let counterKit: Kit | undefined;
+  const shape = shapeOf(t), color = option?.swatch ?? t.now ?? TODAY[shape] ?? PORCELAIN;
   if (option?.isNone) return new THREE.Group();
   const flat = (c: string, rough = 0.55, metal = 0) => mats.flat(c, rough, metal), both = { side: THREE.DoubleSide };
   const glow = (c?: string, strength?: number, cloth?: boolean) => mats.glow(c, strength, cloth);
@@ -134,21 +140,38 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
   };
   /** Shaker and inset doors are a frame of rails and stiles around a panel set back in it. */
   const framed = !!option && /shaker|inset|raised/i.test(option.name) && option.form !== 'slab';
-  /** A door or drawer front, standing a little proud. */
+  /** One of the pieces a home center sells, at its real depth: a box as deep as it is sold, with 1/2 in. doors on its front. */
+  const catalog = !!pieceById(t.piece), ft = catalog ? DOOR_THICK : 0.75;
+  /** A door or drawer front on the front of the box, at z. */
   const front = (x: number, y: number, fw: number, fh: number, z: number, m: THREE.Material = face) => {
-    const W = fw - 0.3, H = fh - 0.3, r = Math.min(2.4, W * 0.2, H * 0.2), y0 = y + 0.15;
-    if (!framed || W < 7 || H < 5) return k.box(m, W, H, 0.75, x, y0, z + 0.37);
-    return k.box(m, W - r * 2 + 0.2, H - r * 2 + 0.2, 0.4, x, y0 + r - 0.1, z + 0.2).box(m, r, H, 0.75, x - W / 2 + r / 2, y0, z + 0.37).box(m, r, H, 0.75, x + W / 2 - r / 2, y0, z + 0.37)
-      .box(m, W - r * 2, r, 0.75, x, y0, z + 0.37).box(m, W - r * 2, r, 0.75, x, y0 + H - r, z + 0.37);
+    const W = fw - 0.3, H = fh - 0.3, r = Math.min(2.4, W * 0.2, H * 0.2), y0 = y + 0.15, panel = ft * 0.55;
+    if (!framed || W < 7 || H < 5) return k.box(m, W, H, ft, x, y0, z + ft / 2);
+    return k.box(m, W - r * 2 + 0.2, H - r * 2 + 0.2, panel, x, y0 + r - 0.1, z + panel / 2).box(m, r, H, ft, x - W / 2 + r / 2, y0, z + ft / 2).box(m, r, H, ft, x + W / 2 - r / 2, y0, z + ft / 2)
+      .box(m, W - r * 2, r, ft, x, y0, z + ft / 2).box(m, W - r * 2, r, ft, x, y0 + H - r, z + ft / 2);
   };
-  /** One of the pieces a home center sells, at its real depth. */
-  const catalog = !!pieceById(t.piece);
+  /** What opens: drawn by itself, to turn on its hinges or slide out. */
+  // A part drawn while another is being drawn hangs on that one and moves with it, like a door that folds on another.
+  type Part = { kit: Kit; move: Move; kids: Part[] };
+  const parts: Part[] = [];
+  let into = parts;
+  const part = (move: Move, draw: () => void) => { const was = k, up = into, me: Part = { kit: (k = new Kit()), move, kids: [] }; into = me.kids; draw(); k = was; into = up; up.push(me); };
+  /** A door hinged up one side, at x and z, swinging out from the front. */
+  const hinged = (x: number, z: number, left: boolean, draw: () => void) => part({ turn: left ? -SWING : SWING, at: [x, 0, z], axis: 'y' }, draw);
+  /** A drawer with its box behind its front, which slides straight out. */
+  const drawerPart = (x: number, y: number, fw: number, fh: number, z: number, deep: number, tall = false) => part({ out: travelOf(deep) }, () => {
+    const travel = travelOf(deep), bw = fw - 2.5, bh = Math.max(2, fh - 2.5), bz = z - travel / 2;
+    front(x, y, fw, fh, z); pull(x, y + fh - Math.min(3, fh / 2), z, tall);
+    k.box(body, bw, 0.5, travel, x, y + 1, bz).box(body, 0.5, bh, travel, x - bw / 2 + 0.25, y + 1, bz).box(body, 0.5, bh, travel, x + bw / 2 - 0.25, y + 1, bz).box(body, bw, bh, 0.5, x, y + 1, z - travel + 0.25);
+  });
   const knobs = !option && shape.startsWith('cabinet'), cream = flat('hsl(42, 30%, 85%)', 0.35);
-  // Slab doors open with a push or from the gap above, so they have nothing to hold.
-  const slab = option?.form === 'slab', pull = (x: number, y: number, z: number, tall = true) => (slab ? k : held(x, y, z, tall));
+  // Slab doors open with a push or from the gap above, so they have nothing to hold, and neither do any made to open with a push.
+  const slab = option?.form === 'slab' || option?.form === 'push', pull = (x: number, y: number, z: number, tall = true) => (slab ? k : held(x, y, z, tall));
   const held = (x: number, y: number, z: number, tall = true) => (knobs ? k.rod(cream, 0.3, [x, y, z + 0.6], [x, y, z + 1.4]).ball(cream, 0.75, 0.75, 0.5, x, y, z + 1.6) : tall ? k.rod(brass, 0.22, [x, y - 2, z + 1.6], [x, y + 2, z + 1.6]).rod(brass, 0.18, [x, y - 1.7, z + 0.6], [x, y - 1.7, z + 1.6]).rod(brass, 0.18, [x, y + 1.7, z + 0.6], [x, y + 1.7, z + 1.6]) : k.rod(brass, 0.22, [x - 2, y, z + 1.6], [x + 2, y, z + 1.6]).rod(brass, 0.18, [x - 1.7, y, z + 0.6], [x - 1.7, y, z + 1.6]).rod(brass, 0.18, [x + 1.7, y, z + 0.6], [x + 1.7, y, z + 1.6]));
-  /** Sides, back and bottom, left open on top for a sink. */
-  const carcass = (cw: number, ch: number, cd: number, y: number, z0 = 0, m: THREE.Material = body, x = 0) => k.box(m, 0.75, ch, cd, x - cw / 2 + 0.375, y, z0 + cd / 2).box(m, 0.75, ch, cd, x + cw / 2 - 0.375, y, z0 + cd / 2).box(m, cw - 1.5, ch, 0.5, x, y, z0 + 0.25).box(m, cw - 1.5, 0.75, cd, x, y, z0 + cd / 2).box(m, cw - 1.5, ch, 0.5, x, y, z0 + cd - 0.25);
+  /** Sides, back and bottom, left open on top for a sink, and in front where its doors and drawers close over it. */
+  const carcass = (cw: number, ch: number, cd: number, y: number, z0 = 0, m: THREE.Material = body, x = 0, open = false) => {
+    k.box(m, 0.75, ch, cd, x - cw / 2 + 0.375, y, z0 + cd / 2).box(m, 0.75, ch, cd, x + cw / 2 - 0.375, y, z0 + cd / 2).box(m, cw - 1.5, ch, 0.5, x, y, z0 + 0.25).box(m, cw - 1.5, 0.75, cd, x, y, z0 + cd / 2);
+    return open ? k : k.box(m, cw - 1.5, ch, 0.5, x, y, z0 + cd - 0.25);
+  };
   const splayed = (x: number, z: number, y: number, lean = 1.6) => k.rod(legs, 0.5, [x + Math.sign(x) * lean * 0.5, 0, z + (z > d / 2 ? lean : -lean) * 0.4], [x, y, z], 0.85);
   const fourLegs = (y: number, inX = 3, inZ = 3) => { for (const x of [-w / 2 + inX, w / 2 - inX]) for (const z of [inZ, d - inZ]) splayed(x, z, y); };
 
@@ -212,6 +235,15 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
       break;
     }
     case 'faucet':
+      if (option?.form === 'gooseneck') {
+        // A round base, a straight body, and a tall arc that comes down over the middle of the sink. The one lever is on the right, as you face it, and swings back.
+        const m = metal(), z = 1.3, reach = d - 0.8, top = h - 0.6;
+        k.post(m, 1.25, 1.4, 0.6, 0, 0, z).post(m, 0.75, 0.8, h * 0.42, 0, 0.6, z);
+        k.pipe(m, 0.5, [[0, h * 0.42, z], [0, h * 0.78, z], [0, top, z + reach * 0.25], [0, top, z + reach * 0.6], [0, h * 0.82, reach], [0, h * 0.58, reach]]);
+        k.post(m, 0.62, 0.55, 1.4, 0, h * 0.5, reach);
+        k.post(m, 0.55, 0.6, 1.1, 1.05, h * 0.25, z).rod(m, 0.3, [1.05, h * 0.25 + 1.1, z], [2.1, h * 0.25 + 4.2, z - 1.2], 0.22);
+        break;
+      }
       if (h > 10) k.post(face, 0.9, 1.1, 1, 0, 0, 1.6).pipe(face, 0.5, [[0, 0.5, 1.6], [0, h * 0.7, 1.6], [0, h - 0.5, d * 0.4], [0, h * 0.85, d * 0.85], [0, h * 0.58, d * 0.95]]).rod(face, 0.34, [0.8, 3, 1.6], [3, 4.5, 1.6]);
       else {
         k.post(face, 0.85, 1, 0.5, 0, 0, 1).pipe(face, 0.42, [[0, 0.3, 1], [0, h * 0.75, 1.1], [0, h - 0.4, d * 0.5], [0, h * 0.62, d]]);
@@ -388,45 +420,75 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
       for (let i = 0; i < ends.length; i += 2) {
         const [a, b] = [ends[i], ends[i + 1]];
         if (b - a < 1) continue;
+        const inner = deep - 0.8;
         k.box(dark, b - a, kick, deep - 3.8, (a + b) / 2, 0, z0 + (deep - 3.8) / 2);
-        carcass(b - a, ch, deep - 0.8, kick, z0, body, (a + b) / 2);
-        // Nothing opens behind the cabinets around the corner. A filler is one plain panel.
+        carcass(b - a, ch, inner, kick, z0, body, (a + b) / 2, true);
+        // Nothing opens behind the cabinets around the corner: a blind panel closes it. A filler is one plain panel.
         const blind = kind === 'blind';
         const [a2, b2] = [blind && t.flip && i === 0 ? a + d : a, blind && !t.flip && i + 2 === ends.length ? b - d : b], z = cd - 0.8, y0 = kick + 0.2, y1 = h - slab;
+        if (a2 > a) front((a + a2) / 2, y0, a2 - a, ch - 0.2, z); if (b2 < b) front((b2 + b) / 2, y0, b - b2, ch - 0.2, z);
         for (const o of boxes) {
           const [p, q] = [Math.max(o.a, a2), Math.min(o.b, b2)], mid = (p + q) / 2;
           if (q - p < (o.filler ? 0.5 : 6)) continue;
           if (o.filler) { front(mid, y0, q - p, ch - 0.2, z); continue; }
-          const side = (c: { i: number; n: number; w: number }) => (c.n === 1 || c.i % 2 === 0 ? 1 : -1) * (c.w / 2 - 1.8);
+          /** A shelf halfway up behind the doors. */
+          const shelf = (y: number) => k.box(body, q - p - 1.5, 0.75, inner - 1.5, mid, y, z0 + inner / 2 + 0.25);
           if (kind === 'drawers') {
-            // A shallow drawer on top of two deep ones.
+            // A shallow drawer on top of two deep ones, each coming all the way out.
             const deepOne = (ch - drawer) / 2;
-            for (const c of across(q - p, 36)) for (const [y, fh] of [[y1 - drawer, drawer], [y0 + deepOne, deepOne], [y0, deepOne]]) { front(mid + c.x, y, c.w, fh, z); pull(mid + c.x, y + fh - Math.min(3, fh / 2), z, false); }
+            for (const c of across(q - p, DRAWER_EVERY)) for (const [y, fh] of [[y1 - drawer, drawer], [y0 + deepOne, deepOne], [y0, deepOne]]) drawerPart(mid + c.x, y, c.w, fh, z, inner);
           } else if (kind === 'pullout') {
-            // One front that slides out with the bins or the racks on it.
-            front(mid, y0, q - p, ch - 0.2, z); pull(mid, y1 - 3, z, false);
+            // One front that slides all the way out with the racks on it.
+            part({ out: travelOf(inner) }, () => {
+              const travel = travelOf(inner), rw = q - p - 2;
+              front(mid, y0, q - p, ch - 0.2, z); pull(mid, y1 - 3, z, false);
+              for (const y of [y0 + 2, y0 + ch * 0.38, y0 + ch * 0.7]) k.box(steel, rw, 0.3, travel, mid, y, z - travel / 2).box(steel, rw, 2, 0.15, mid, y, z - travel + 0.1);
+              k.box(steel, 0.4, ch - 3, 0.4, mid - rw / 2, y0 + 1, z - travel + 0.3).box(steel, 0.4, ch - 3, 0.4, mid + rw / 2, y0 + 1, z - travel + 0.3);
+            });
           } else if (kind === 'microwave') {
             // A shelf for the microwave, open in front, over a drawer.
-            const shelf = Math.min(17, ch - 8), sy = y1 - shelf - 0.75, mw = q - p - 2.5, mh = Math.min(14, shelf - 2.5);
-            k.box(deeper, q - p - 1.5, shelf, 0.2, mid, sy, z - 0.1).box(body, q - p - 1.5, 0.75, deep - 1, mid, sy - 0.75, z0 + (deep - 1) / 2);
+            const shelfH = Math.min(17, ch - 8), sy = y1 - shelfH - 0.75, mw = q - p - 2.5, mh = Math.min(14, shelfH - 2.5);
+            k.box(deeper, q - p - 1.5, shelfH, 0.2, mid, sy, z - 0.1).box(body, q - p - 1.5, 0.75, deep - 1, mid, sy - 0.75, z0 + (deep - 1) / 2);
             k.box(steel, mw, mh, 1.2, mid, sy, z - 0.6).box(black, mw * 0.62, mh - 3, 0.1, mid - mw * 0.14, sy + 1.5, z + 0.02).box(dark, mw * 0.2, mh - 3, 0.1, mid + mw * 0.36, sy + 1.5, z + 0.02);
-            front(mid, y0, q - p, sy - 0.75 - y0, z); pull(mid, sy - 4, z, false);
+            drawerPart(mid, y0, q - p, sy - 0.75 - y0, z, inner);
           } else if (kind === 'open') {
             // Open shelves at the end of a row.
             k.box(deeper, q - p - 1.5, ch - 1.5, 0.1, mid, y0 + 0.5, z + 0.05);
             for (const y of [y0, y0 + (ch - 0.75) / 2, y1 - 0.75]) k.box(body, q - p - 1.5, 0.75, 0.4, mid, y, z + 0.3);
           } else {
             // A drawer over doors, or on a sink cabinet a panel that only tips out, with nothing behind it.
-            const sink = kind === 'sink';
-            for (const c of across(q - p, 18)) {
-              front(mid + c.x, y1 - drawer, c.w, drawer, z); if (!sink || c.n === 1) pull(mid + c.x, y1 - drawer / 2, z, false);
-              front(mid + c.x, y0, c.w, ch - drawer - 0.2, z); pull(mid + c.x + side(c), y1 - drawer - 4, z);
+            // With tilt-out trays, each panel tips forward on hinges at its bottom, with a shallow tray on its back for sponges.
+            const sink = kind === 'sink' || kind === 'sinkTilt', trays = kind === 'sinkTilt';
+            if (!sink) shelf(y0 + (ch - drawer) / 2);
+            for (const c of across(q - p, DOOR_EVERY)) {
+              const x = mid + c.x;
+              if (!sink) drawerPart(x, y1 - drawer, c.w, drawer, z, inner);
+              else if (!trays) { front(x, y1 - drawer, c.w, drawer, z); if (c.n === 1) pull(x, y1 - drawer / 2, z, false); }
+              else part({ turn: 0.45, at: [0, y1 - drawer, z], axis: 'x' }, () => {
+                const tw = c.w - 3, ty = y1 - drawer + 1.2, th = drawer - 2.4;
+                front(x, y1 - drawer, c.w, drawer, z); pull(x, y1 - drawer / 2, z, false);
+                k.box(deeper, tw, 0.1, 2.6, x, ty, z - 1.3).box(deeper, 0.1, th, 2.6, x - tw / 2, ty, z - 1.3).box(deeper, 0.1, th, 2.6, x + tw / 2, ty, z - 1.3).box(deeper, tw, th, 0.1, x, ty, z - 2.6);
+                for (const e of [-1, 1]) k.box(steel, 0.6, 0.4, 1, x + e * (c.w / 2 - 1), y1 - drawer + 0.4, z - 0.5);
+              });
+              // A blind corner door hinges on the side away from the corner, and swings two trays out of it with it, to reach what is back there.
+              const left = blind ? !t.flip : hingeLeft(c), dh = ch - drawer - 0.2;
+              hinged(x + (left ? -1 : 1) * (c.w / 2 - 0.15), z, left, () => {
+                front(x, y0, c.w, dh, z); pull(x - (left ? -1 : 1) * (c.w / 2 - 1.8), y1 - drawer - 4, z);
+                if (blind) for (const y of [y0 + 2.5, y0 + dh / 2 + 1]) {
+                  const tw = c.w - 2.5, td = inner - 4, tx = x + (left ? 1 : -1) * 0.5, tz = z - 0.5 - td / 2;
+                  k.box(steel, tw, 0.3, td, tx, y, tz).box(steel, tw, 1.6, 0.2, tx, y, tz - td / 2).box(steel, 0.2, 1.6, td, tx - tw / 2, y, tz).box(steel, 0.2, 1.6, td, tx + tw / 2, y, tz);
+                }
+              });
             }
           }
         }
       }
-      const o = overhangOf(t);
-      k.slab(m, w + o.left + o.right, slab, d + o.front + o.back, (o.right - o.left) / 2, h - slab, (d + o.front - o.back) / 2, 0, holes);
+      const o = overhangOf(t), was = k;
+      k = counterKit = new Kit();
+      // Where it runs into another counter it is one surface with it: only what that one doesn't cover is drawn, square, so the two meet with no seam.
+      if (tops) for (const q of tops) k.slab(m, q.w, slab, q.d, q.x, h - slab, q.z, 0.01, holes.filter((s) => Math.abs(s.x - q.x) < q.w / 2 && Math.abs(s.z - q.z) < q.d / 2));
+      else k.slab(m, w + o.left + o.right, slab, d + o.front + o.back, (o.right - o.left) / 2, h - slab, (d + o.front - o.back) / 2, 0, holes);
+      k = was;
       break;
     }
     case 'ledge': {
@@ -457,15 +519,49 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
     case 'cabinetUpper': {
       const kind = formOf(t, shape);
       if (kind === 'diagonal') {
-        // As deep as its neighbors at both ends, with the front cut across.
+        // As deep as its neighbors at both ends, with the front cut across. Inside, a lazy Susan: round shelves that turn, so nothing is lost in the corner.
         const s = t.flip ? -1 : 1, c = Math.min(12.5, w / 2, d / 2), x = s * (w / 2), a = new THREE.Vector2(-x, c), b = new THREE.Vector2(x - s * c, d), o = new THREE.Shape([[-x, 0], [x, 0], [x, d], [b.x, b.y], [a.x, a.y]].map(([p, q]) => new THREE.Vector2(p, q)));
-        k.add(body, new THREE.ExtrudeGeometry(o, { depth: h, bevelEnabled: false }).rotateX(Math.PI / 2).translate(0, h, 0));
-        const len = a.distanceTo(b), n = new THREE.Vector2(-s * (d - c), w - c).normalize(), turn = Math.atan2(n.x, n.y), at = (g: THREE.BufferGeometry) => g.rotateY(turn).translate((a.x + b.x) / 2, 0, (a.y + b.y) / 2);
-        k.add(face, at(new THREE.BoxGeometry(len - 1, h - 0.3, 0.75).translate(0, h / 2, 0.38))).add(knobs ? cream : brass, at(new THREE.SphereGeometry(0.75, 16, 12).translate(s * (len / 2 - 2.4), 4, 1.5)));
+        const plate = (y: number) => k.add(body, new THREE.ExtrudeGeometry(o, { depth: 0.75, bevelEnabled: false }).rotateX(Math.PI / 2).translate(0, y + 0.75, 0));
+        plate(0); plate(h - 0.75);
+        k.box(body, w, h, 0.5, 0, 0, 0.25).box(body, 0.5, h, d, x - s * 0.25, 0, d / 2).box(body, 0.75, h, c, -x + s * 0.375, 0, c / 2).box(body, c, h, 0.75, x - s * (c / 2), 0, d - 0.375);
+        const cut = new THREE.Vector2(-s * (d - c), w - c).normalize(), into = Math.abs((0 - a.x) * cut.x + (0 - a.y) * cut.y), r = Math.max(4, Math.min(w / 2, d / 2, into + Math.min(w, d) / 2) - 2.5), sx = s * Math.max(0, w / 2 - r - 1.5), sz = Math.min(d / 2, r + 1.5);
+        k.post(steel, 0.5, 0.5, h - 1.5, sx, 0.75, sz);
+        for (const y of [1, h / 3 + 0.5, (h * 2) / 3]) k.post(body, r, r, 0.6, sx, y, sz, 40).post(deeper, r, r, 1.2, sx, y + 0.6, sz, 40);
+        const len = a.distanceTo(b), turn = Math.atan2(cut.x, cut.y), at = (g: THREE.BufferGeometry) => g.rotateY(turn).translate((a.x + b.x) / 2, 0, (a.y + b.y) / 2);
+        // The door hinges at the end against the wall and swings out across the corner.
+        part({ turn: -s * SWING, at: [a.x, 0, a.y], axis: 'y' }, () => {
+          k.add(face, at(new THREE.BoxGeometry(len - 1, h - 0.3, ft).translate(0, h / 2, ft / 2)));
+          // A door that opens with a push has nothing on it.
+          if (!slab) k.add(knobs ? cream : brass, at(new THREE.SphereGeometry(0.75, 16, 12).translate(s * (len / 2 - 2.4), 4, 1.5)));
+        });
         break;
       }
-      const z = catalog ? d : d - 0.8, lo = h > 16 ? 4 : h / 2, shelves = (x: number, bw: number) => { for (let y = 0.75 + (h - 1.5) / Math.max(1, Math.round(h / 13)); y < h - 2; y += (h - 1.5) / Math.max(1, Math.round(h / 13))) k.box(body, bw - 1.5, 0.75, 0.4, x, y, z + 0.3); };
-      k.box(body, w, h, z, 0, 0, z / 2);
+      if (kind === 'susanWall') {
+        // An L into the corner, 12 in. deep along each wall, all square. Its two doors meet at the inside corner and fold together as they open,
+        // the first hinged at its end, the second on the first, and inside is a lazy Susan with a quarter cut out of each shelf where the doors are.
+        const s = t.flip ? -1 : 1, X = (x: number) => s * x, arm = Math.min(12, w - 6, d - 6), ix = X(w / 2 - arm), iz = arm, wl = w - arm, wr = d - arm;
+        k.box(body, w, 0.75, arm, 0, 0, arm / 2).box(body, arm, 0.75, d - arm, X(w / 2 - arm / 2), 0, arm + (d - arm) / 2);
+        k.box(body, w, 0.75, arm, 0, h - 0.75, arm / 2).box(body, arm, 0.75, d - arm, X(w / 2 - arm / 2), h - 0.75, arm + (d - arm) / 2);
+        k.box(body, w, h, 0.5, 0, 0, 0.25).box(body, 0.5, h, d, X(w / 2 - 0.25), 0, d / 2).box(body, 0.75, h, arm, X(-w / 2 + 0.375), 0, arm / 2).box(body, arm, h, 0.75, X(w / 2 - arm / 2), 0, d - 0.375);
+        const r = Math.max(4, Math.min(arm - 1, w / 2 - 1.5, d / 2 - 1.5)), pie = (y: number, m: THREE.Material, tk: number) => k.add(m, new THREE.CylinderGeometry(r, r, tk, 40, 1, false, s > 0 ? 0 : Math.PI / 2, Math.PI * 1.5).translate(ix, y + tk / 2, iz));
+        k.post(steel, 0.5, 0.5, h - 1.5, ix + X(0.8), 0.75, iz - 0.8);
+        for (const y of [1, h / 3 + 0.5, (h * 2) / 3]) { pie(y, body, 0.6); pie(y + 0.6, deeper, 0.9); }
+        // The first door, across the front of the arm along the back wall, hinged at the open end; the second, across the other arm, hinged to it at the corner.
+        const ex = X(-w / 2), fz = arm;
+        // Both turn about the outer corners of their fronts, so the second folds flat onto the face of the first.
+        part({ turn: -s * SWING, at: [ex, 0, fz + ft], axis: 'y' }, () => {
+          k.box(face, wl - 0.3, h - 0.3, ft, (ex + ix) / 2, 0.15, fz + ft / 2);
+          part({ turn: -s * (Math.PI / 2), at: [ix - X(ft), 0, fz + ft], axis: 'y' }, () => k.box(face, ft, h - 0.3, wr - ft - 0.15, ix - X(ft / 2), 0.15, fz + ft + (wr - ft - 0.15) / 2));
+        });
+        break;
+      }
+      const z = catalog ? d : d - 0.8, lo = h > 16 ? 4 : h / 2, each = (h - 1.5) / Math.max(1, Math.round(h / 13)), shelves = (x: number, bw: number) => { for (let y = 0.75 + each; y < h - 2; y += each) k.box(body, bw - 1.5, 0.75, 0.4, x, y, z + 0.3); };
+      // Behind doors, a hollow box with shelves in it. Open ones, glass and wine racks are a block with their fronts on it.
+      const hollow = kind === 'doors' || kind === 'blindWall';
+      if (hollow) {
+        k.box(body, 0.75, h, z, -w / 2 + 0.375, 0, z / 2).box(body, 0.75, h, z, w / 2 - 0.375, 0, z / 2).box(body, w - 1.5, 0.75, z, 0, 0, z / 2).box(body, w - 1.5, 0.75, z, 0, h - 0.75, z / 2).box(body, w - 1.5, h, 0.5, 0, 0, 0.25);
+        for (let y = 0.75 + each; y < h - 2; y += each) k.box(body, w - 1.5, 0.75, z - 1.5, 0, y, z / 2 + 0.25);
+      } else k.box(body, w, h, z, 0, 0, z / 2);
       for (const o of boxesOf(t, w)) {
         const mid = (o.a + o.b) / 2, side = (c: { i: number; n: number; w: number }) => (c.n === 1 || c.i % 2 === 0 ? 1 : -1) * (c.w / 2 - 1.8);
         if (o.filler) { front(mid, 0, o.b - o.a, h, z); continue; }
@@ -500,11 +596,16 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
         // A blind corner cupboard is closed where the cupboard around the corner covers it, 12 in. from the corner.
         const blindAt = kind === 'blindWall' ? (t.flip ? o.a === -w / 2 ? 12 : 0 : o.b === w / 2 ? -12 : 0) : 0, p = blindAt > 0 ? o.a + 12 : o.a, q = blindAt < 0 ? o.b - 12 : o.b, m2 = (p + q) / 2;
         if (blindAt) k.box(body, 12, h, 0.4, blindAt > 0 ? o.a + 6 : o.b - 6, 0, z + 0.2);
-        for (const c of across(q - p, 16)) { front(m2 + c.x, 0, c.w, h, z); pull(m2 + c.x + side(c), lo, z); }
+        for (const c of across(q - p, UPPER_EVERY)) {
+          const left = hingeLeft(c, !!t.flip && kind === 'doors'), x = m2 + c.x;
+          hinged(x + (left ? -1 : 1) * (c.w / 2 - 0.15), z, left, () => { front(x, 0, c.w, h, z); pull(x + side(c), lo, z); });
+        }
       }
       break;
     }
     case 'cabinetTall': {
+      // An end panel is one board, floor to top.
+      if (formOf(t, shape) === 'panel') { k.box(body, w, h, d, 0, 0, d / 2); break; }
       const z = catalog ? d : d - 0.8;
       k.box(dark, w, 4, z - 3, 0, 0, (z - 3) / 2).box(body, w, h - 4, z, 0, 4, z / 2);
       if (formOf(t, shape) === 'oven') {
@@ -521,7 +622,15 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
       break;
     }
     case 'sink': {
-      const m = brushed ? mats.brushed(color, true) : lightness(color) > 85 ? mats.flat(color, 0.15, 0, both) : mats.flat(color, 0.28, 0.9, both), two = w > 28 && option?.form !== 'single';
+      const m = brushed ? mats.brushed(color, true) : lightness(color) > 85 ? mats.flat(color, 0.15, 0, both) : mats.flat(color, 0.28, 0.9, both);
+      if (option?.form === 'undermount') {
+        // Under the counter: a flange held up against its underside, and one bowl with nearly straight sides, as deep inside as the sink is tall.
+        const under = -COUNTER, bowl = undermountBowl(w, d);
+        k.slab(m, w, 0.3, d, 0, under - 0.3, d / 2, 1.5, [bowl]);
+        k.bowl(m, bowl, under, h, 0.97).post(dark, 1.6, 1.6, 0.15, bowl.x, under - h + 0.02, bowl.z + bowl.d * 0.2);
+        break;
+      }
+      const two = w > 28 && option?.form !== 'single' && option?.form !== 'undermount';
       const bowls: Hole[] = (two ? [-1, 1] : [0]).map((s) => ({ x: (s * w) / 4, z: d / 2 + 0.6, w: (two ? w / 2 : w) - 2.2, d: d - 4.5, r: 2.5 }));
       k.slab(m, w, 0.35, d, 0, 0, d / 2, 1.5, bowls);
       for (const b of bowls) k.bowl(m, b, 0.3, 7.5, 0.94).post(dark, 1.5, 1.5, 0.15, b.x, -7.2, b.z);
@@ -571,6 +680,20 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
     }
     case 'hood': {
       const m = option ? metal() : flat(color, 0.4), mesh = flat('hsl(210, 4%, 62%)', 0.55, 0.3), lamp = glow();
+      if (option?.form === 'cover') {
+        // A box of cabinet wood from the wall out, its front a panel like the doors, over an insert set up half an inch inside it:
+        // only the insert's steel underside shows, with two filters and a light at each end. Its duct runs back to the wall inside the box.
+        const side = 0.75, liner = metal(STEEL), iw = w - side * 2, id = d - 0.75 - 0.5, up = 0.5;
+        k.box(face, side, h, d, -w / 2 + side / 2, 0, d / 2).box(face, side, h, d, w / 2 - side / 2, 0, d / 2).box(face, iw, 0.75, d - 0.75, 0, h - 0.75, (d - 0.75) / 2);
+        front(0, 0, w, h, d - 0.75);
+        k.box(liner, iw, 0.3, id, 0, up, 0.5 + id / 2).box(liner, iw, up, 0.4, 0, 0, d - 0.95);
+        const fw = (iw - 7) / 2, fd = Math.max(2, id - 5);
+        for (const s of [-1, 1]) {
+          k.box(mesh, fw, 0.12, fd, s * (fw / 2 + 0.6), up - 0.1, 0.5 + 1.5 + fd / 2);
+          k.add(lamp, new THREE.CylinderGeometry(1, 1, 0.12, 20).translate(s * (iw / 2 - 2.2), up - 0.08, d - 4));
+        }
+        break;
+      }
       const canopy = (mat: THREE.Material, y0: number, y1: number, cw: number, cd: number) => {
         const at = [[-w / 2, y0, 0], [w / 2, y0, 0], [w / 2, y0, d], [-w / 2, y0, d], [-cw / 2, y1, 0], [cw / 2, y1, 0], [cw / 2, y1, cd], [-cw / 2, y1, cd]];
         const quads = [[3, 2, 6, 7], [1, 5, 6, 2], [0, 3, 7, 4], [4, 7, 6, 5]], pos: number[] = [];
@@ -598,6 +721,12 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
       for (const s of [-1, 1]) {
         k.box(mesh, fw, 0.12, fd, s * (fw / 2 + 0.5), -0.1, 2.5 + fd / 2);
         k.add(lamp, new THREE.CylinderGeometry(1.1, 1.1, 0.12, 20).translate(s * (w / 2 - 4), -0.08, d - 2));
+      }
+      // Its duct, up out of its top and back into the hole in the wall: through the cupboard over it, where that is.
+      if (duct && duct.up > h) {
+        const r = duct.r, z = r + 0.75, pipe = flat(STEEL, 0.4, 0.8);
+        k.post(pipe, r, r, duct.up - h, duct.x, h, z).ball(pipe, r, r, r, duct.x, duct.up, z);
+        k.rod(pipe, r, [duct.x, duct.up, z], [duct.x, duct.up, -0.5]);
       }
       break;
     }
@@ -794,7 +923,34 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
       k.box(face, w, h, d, 0, 0, d / 2);
   }
   const out = k.build(shape !== 'panel' && shape !== 'rug');
+  if (counterKit) { const c = counterKit.build(); c.name = 'counter'; c.userData.target = { kind: 'top', id: t.id }; out.add(c); }
+  // Each turns about its own spot: its pivot is there, and what is drawn in place sits back by as much inside it.
+  const hang = (list: Part[], on: THREE.Object3D) => {
+    for (const p of list) {
+      const g = p.kit.build(), pivot = new THREE.Group();
+      if ('at' in p.move) { pivot.position.set(...p.move.at); g.position.set(-p.move.at[0], -p.move.at[1], -p.move.at[2]); }
+      pivot.add(g);
+      pivot.userData.move = p.move;
+      on.add(pivot);
+      hang(p.kids, g);
+    }
+  };
+  hang(parts, out);
   return out;
+}
+
+/** How a part opens: turning on hinges at a spot, up and down or across, or sliding straight out the front. */
+type Move = { turn: number; at: [number, number, number]; axis: 'x' | 'y' } | { out: number };
+/** True for a model with doors or drawers that open. */
+export const opensUp = (node: THREE.Object3D) => { let any = false; node.traverse((c) => { if (c.userData.move) any = true; }); return any; };
+/** Open its doors and drawers this far, from 0, shut, to 1, all the way. */
+export function openTo(node: THREE.Object3D, f: number) {
+  node.traverse((c) => {
+    const m = c.userData.move as Move | undefined;
+    if (!m) return;
+    if ('out' in m) c.position.z = m.out * f;
+    else c.rotation[m.axis] = m.turn * f;
+  });
 }
 
 const roundAt = (x: number, y: number, w: number, h: number) => { const s = new THREE.Shape(); s.moveTo(x - w / 2, y - h / 2); s.lineTo(x + w / 2, y - h / 2); s.lineTo(x + w / 2, y + h / 2); s.lineTo(x - w / 2, y + h / 2); return s; };

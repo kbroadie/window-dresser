@@ -34,7 +34,9 @@ export const STOCK: Partial<Record<Shape, Fit[]>> = {
   fridge: [...sizes('Top freezer', [30, 32, 66.375]), ...sizes('French door, counter depth', [32.125, 28.125, 70])],
   // To the cooktop, which sits level with the counter. A freestanding range has a back guard over that.
   range: [...sizes('Here now', [30, 27, 36]), ...sizes('Gas', [29.9375, 26.4375, 36.125]), ...sizes('Slide-in gas', [29.9375, 26.4375, 36.25])],
-  hood: [...sizes('Under a cabinet', [24, 20, 6], [30, 20, 6], [36, 20, 6]), ...sizes('On the wall, with a chimney', [30, 20, 30], [36, 20, 30])],
+  hood: [...sizes('Under a cabinet', [24, 20, 6], [30, 20, 6], [36, 20, 6]), ...sizes('On the wall, with a chimney', [30, 20, 30], [36, 20, 30]),
+    // An insert in a wood cover, as deep as a hood should be to reach over the front burners.
+    ...sizes('Insert in a cover', [30, 18, 18], [30, 21, 18], [30, 22, 18], [36, 21, 18], [36, 22, 18], [30, 21, 24], [36, 21, 24])],
   dishwasher: sizes('Here now', [23.875, 24.5, 33.625]),
   // A kitchen sink is as big as its rim, and as deep as its bowl.
   sink: [...sizes('Single bowl', [25, 22, 9], [30, 21, 9], [33, 21, 9], [33, 22, 9], [36, 21, 10]), ...sizes('Double bowl', [33, 22, 9], [36, 22, 10])],
@@ -99,6 +101,8 @@ export function isReal(t: Thing, size: Size): boolean {
   const fits = fitsOf(t);
   if (!fits) return true;
   const d = deepOf(t, size);
+  // A spacer is cut down to whatever it fills.
+  if (pieceById(t.piece)?.form === 'spacer') return size.w > 0 && size.w <= 9 && fits.some((f) => same(f.d, d) && same(f.h, size.h));
   return boxesIn(t, size.w).every((w) => fits.some((f) => same(f.w, w) && same(f.d, d) && same(f.h, size.h)));
 }
 
@@ -153,11 +157,14 @@ export const withOverhang = (t: Thing, side: keyof Overhang, by: number): Thing 
 /**
  * Which handles it has. Most have their ends. A wall cabinet and a hood have their bottom, so their top stays where it is, and a pantry
  * and a vanity their top. Most have a front, when they come in more than one depth. Floor cabinets come only 34 1/2 in. tall, and each edge
- * of the counter on one has a handle too. A toilet comes only by how far out and how tall, and a faucet isn't pulled at all. Neither is an appliance, which is the size its model is.
+ * of the counter on one has a handle too, but a counter hangs past its cabinet only in front, on the side away from the wall: that is its only handle. A toilet comes only by how far out and how tall, and a faucet isn't pulled at all. Neither is an appliance, which is the size its model is.
  */
 export function gripsOf(t: Thing): Grip[] {
   const shape = shapeOf(t);
-  if (shape === 'cabinetBase') return ['left', 'right', ...(new Set(fitsOf(t)!.filter((f) => !t.boxes || f.w === t.boxes[0]).map((f) => f.d)).size > 1 ? ['out' as const] : []), ...(hasCounter(t) ? ['topLeft', 'topRight', 'topFront', 'topBack'] as const : [])];
+  // A spacer or an end panel is cut to what it fills, and is only measured.
+  const form = pieceById(t.piece)?.form;
+  if (form === 'spacer' || form === 'panel') return [];
+  if (shape === 'cabinetBase') return ['left', 'right', ...(new Set(fitsOf(t)!.filter((f) => !t.boxes || f.w === t.boxes[0]).map((f) => f.d)).size > 1 ? ['out' as const] : []), ...(hasCounter(t) ? ['topFront'] as const : [])];
   if (shape === 'cabinetUpper' || shape === 'hood') return ['left', 'right', 'down', 'out'];
   if (shape === 'cabinetTall' || shape === 'vanity') return ['left', 'right', 'up', 'out'];
   if (shape === 'sink' || shape === 'tub') return ['left', 'right', 'out'];

@@ -1,7 +1,8 @@
 import { compressToEncodedURIComponent } from 'lz-string';
 import { describe, expect, it } from 'vitest';
-import { defaultProject, ENTRY_CABINET, SEED_OPTIONS, SLAB, startOver, strip } from '../data/defaultProject';
+import { defaultProject, ENTRY_CABINET, PLANNED_COFFEE, PLANNED_CORNER, PLANNED_RANGE, PLANNED_SINK, PLANNED_SPICE, SEED_OPTIONS, SHAKER, SLAB, startOver, strip, WHITE_TOP, OAK_FLOOR } from '../data/defaultProject';
 import { PLAN } from '../data/house';
+import { sampleId } from '../data/samples';
 import { plannedProject } from '../data/planned.fixture';
 import { onHouseFloor } from '../model/structure';
 import type { HouseKind } from '../model/types';
@@ -182,6 +183,121 @@ describe('saving and sharing', () => {
     // One that has them and lost one doesn't get it back, and neither does the house as it is now.
     for (const kind of KINDS) { const q = defaultProject(kind); q.things = q.things.filter((t) => t.id !== 'hall-vent'); expect(parseProject(json({ ...q, plan: 23 })).things.some((t) => t.id === 'hall-vent')).toBe(false); }
   });
+  it('adds the range under the hood to a stripped house from before it had one, unless something is in its place', () => {
+    const bare = defaultProject(), byId = (l: { id: string }[]) => [...l].sort((m, n) => (m.id < n.id ? -1 : 1)), was = (plan: number) => ({ ...defaultProject(), ...strip(houseAt(plan), plan), plan });
+    for (const plan of [21, 23, 24]) {
+      expect(was(plan).things.some((t) => t.category === 'Range')).toBe(false);
+      expect(byId(parseProject(json(was(plan))).things), `plan ${plan}`).toEqual(byId(bare.things));
+    }
+    // A cabinet where it would go, or a range of their own, keeps it out.
+    const cabinet = { id: 'my-base', category: 'Cabinets', optionId: null, x: 354.75, y: 178, rot: 0, elev: 0, size: { w: 30, d: 24, h: 36 }, custom: true }, mine = { ...cabinet, id: 'my-range', category: 'Range', x: 300 };
+    for (const t of [cabinet, mine]) { const q = was(24); q.things = [...q.things, t]; expect(parseProject(json(q)).things.filter((x) => x.id === PLANNED_RANGE)).toEqual([]); }
+    // The house as it is now keeps its own range, where it stood.
+    expect(parseProject(json({ ...defaultProject('now'), plan: 24 })).things.filter((t) => t.category === 'Range').map((t) => t.id)).toEqual(['range']);
+  });
+  it('adds the pull-out beside the range to a stripped house from before it had one, unless something is in its place', () => {
+    const bare = defaultProject(), byId = (l: { id: string }[]) => [...l].sort((m, n) => (m.id < n.id ? -1 : 1)), was = (plan: number) => ({ ...defaultProject(), ...strip(houseAt(plan), plan), plan });
+    expect(was(25).things.some((t) => t.id === PLANNED_SPICE)).toBe(false);
+    expect(byId(parseProject(json(was(25))).things)).toEqual(byId(bare.things));
+    const cabinet = { id: 'my-base', category: 'Cabinets', optionId: null, x: 335.25, y: 178, rot: 0, elev: 0, size: { w: 9, d: 24, h: 36 }, custom: true };
+    const q = was(25); q.things = [...q.things, cabinet];
+    expect(parseProject(json(q)).things.filter((x) => x.id === PLANNED_SPICE)).toEqual([]);
+    // The house as it is now gets none.
+    expect(parseProject(json({ ...defaultProject('now'), plan: 25 })).things.some((t) => t.id === PLANNED_SPICE)).toBe(false);
+  });
+  it('puts the dishwasher back in a stripped house from before it was kept, unless something is in its place', () => {
+    const bare = defaultProject(), byId = (l: { id: string }[]) => [...l].sort((m, n) => (m.id < n.id ? -1 : 1)), was = (plan: number) => ({ ...defaultProject(), ...strip(houseAt(plan), plan), plan });
+    for (const plan of [24, 25, 26]) {
+      expect(was(plan).things.some((t) => t.category === 'Dishwasher')).toBe(false);
+      expect(byId(parseProject(json(was(plan))).things), `plan ${plan}`).toEqual(byId(bare.things));
+    }
+    const cabinet = { id: 'my-base', category: 'Cabinets', optionId: null, x: 400.25, y: 271, rot: 90, elev: 0, size: { w: 24, d: 24, h: 36 }, custom: true };
+    const q = was(26); q.things = [...q.things, cabinet];
+    expect(parseProject(json(q)).things.some((t) => t.category === 'Dishwasher')).toBe(false);
+    // A house from before the sink gets the cabinet, the sink and the faucet, unless a sink of its own is there.
+    expect(byId(parseProject(json(was(27))).things)).toEqual(byId(bare.things));
+    const mine = { ...cabinet, id: 'my-sink', category: 'Kitchen sink', x: 300, y: 300, rot: 0, elev: 36, size: { w: 30, d: 21, h: 9 } }, r = was(27); r.things = [...r.things, mine];
+    expect(parseProject(json(r)).things.filter((t) => t.id.startsWith(PLANNED_SINK))).toEqual([]);
+    // The house as it is now keeps its own, under the counter.
+    expect(parseProject(json({ ...defaultProject('now'), plan: 26 })).things.filter((t) => t.category === 'Dishwasher').map((t) => [t.id, t.on])).toEqual([['dishwasher', 'base-2']]);
+  });
+  it('puts white oak on the bare slab of a stripped house from before, and shaker on its cabinets, unless they were changed', () => {
+    const bare = defaultProject(), byId = (l: { id: string }[]) => [...l].sort((m, n) => (m.id < n.id ? -1 : 1)), was = (plan: number) => ({ ...defaultProject(), ...strip(houseAt(plan), plan), plan });
+    const old = was(28);
+    expect(old.rooms.filter(onHouseFloor).every((r) => r.cover.floor?.optionId === SLAB)).toBe(true);
+    expect(old.things.filter((t) => t.category === 'Cabinets').map((t) => [t.optionId, t.topId ?? null, t.piece])).toEqual([[null, null, 'base-spice'], [null, null, 'base-sink']]);
+    const got = parseProject(json(old));
+    expect(byId(got.things)).toEqual(byId(bare.things));
+    expect(got.rooms).toEqual(bare.rooms);
+    // A floor and a cabinet someone picked stay as they are.
+    old.rooms = old.rooms.map((r) => (r.id === 'kitchen' ? { ...r, cover: { floor: { optionId: 'mine' } } } : r));
+    old.things = old.things.map((t) => (t.id === PLANNED_SPICE ? { ...t, optionId: sampleId('Cabinets', 'Walnut cabinets') } : t));
+    const kept = parseProject(json(old));
+    expect(kept.rooms.find((r) => r.id === 'kitchen')!.cover.floor?.optionId).toBe('mine');
+    expect(kept.things.find((t) => t.id === PLANNED_SPICE)!.optionId).toBe(sampleId('Cabinets', 'Walnut cabinets'));
+    expect(kept.things.find((t) => t.id === `${PLANNED_SINK}-cabinet`)).toMatchObject({ optionId: SHAKER, topId: WHITE_TOP, piece: 'base-sink-tilt' });
+  });
+  it('runs the sink counter over the dishwasher and hangs the cupboards in a stripped house from before, unless that counter was changed', () => {
+    const bare = defaultProject(), byId = (l: { id: string }[]) => [...l].sort((m, n) => (m.id < n.id ? -1 : 1)), was = (plan: number) => ({ ...defaultProject(), ...strip(houseAt(plan), plan), plan });
+    const old = was(29), cab = `${PLANNED_SINK}-cabinet`;
+    expect([old.things.find((t) => t.id === cab)!.over, old.things.some((t) => t.category === 'Cupboards')]).toEqual([undefined, false]);
+    expect(byId(parseProject(json(old)).things)).toEqual(byId(bare.things));
+    // Moved, it keeps the counter it had.
+    old.things = old.things.map((t) => (t.id === cab || t.on === cab ? { ...t, y: t.y - 6 } : t));
+    expect(parseProject(json(old)).things.find((t) => t.id === cab)!.over).toBeUndefined();
+  });
+  it('swaps the first cupboards for the grid, the corner cabinet, the fridge and the coffee nook in a stripped house from before, unless they were changed', () => {
+    const bare = defaultProject(), byId = (l: { id: string }[]) => [...l].sort((m, n) => (m.id < n.id ? -1 : 1)), was = (plan: number) => ({ ...defaultProject(), ...strip(houseAt(plan), plan), plan });
+    const old = was(30), first = ['planned-upper-hood', 'planned-upper-left', 'planned-upper-right'];
+    expect(old.things.filter((t) => t.category === 'Cupboards').map((t) => t.id).sort()).toEqual(first);
+    expect(byId(parseProject(json(old)).things)).toEqual(byId(bare.things));
+    // One raised by hand keeps all three, and the cupboards that would hit them don't come.
+    old.things = old.things.map((t) => (t.id === 'planned-upper-hood' ? { ...t, elev: t.elev + 3 } : t));
+    const kept = parseProject(json(old));
+    expect(first.every((id) => kept.things.some((t) => t.id === id))).toBe(true);
+    expect([kept.things.some((t) => t.id === PLANNED_CORNER), kept.things.some((t) => t.id === PLANNED_COFFEE), kept.things.some((t) => t.category === 'Refrigerator')]).toEqual([false, true, true]);
+  });
+  it('pulls the blind corner cabinet clear of the range, squares the corner cupboard and trims the sink counter in a stripped house from before, unless they were changed', () => {
+    const bare = defaultProject(), byId = (l: { id: string }[]) => [...l].sort((m, n) => (m.id < n.id ? -1 : 1)), was = (plan: number) => ({ ...defaultProject(), ...strip(houseAt(plan), plan), plan });
+    const old = was(31), at = (id: string) => old.things.find((t) => t.id === id)!;
+    expect([at(PLANNED_CORNER).size.w, at('planned-upper-corner').piece, at(`${PLANNED_SINK}-cabinet`).over!.front, old.things.some((t) => t.id === 'planned-upper-gap')]).toEqual([45, 'wall-diagonal', 1.5, false]);
+    expect(byId(parseProject(json(old)).things)).toEqual(byId(bare.things));
+    // Moved by hand, the corner stays as it was.
+    old.things = old.things.map((t) => (t.id === 'planned-upper-corner' ? { ...t, elev: t.elev - 3 } : t));
+    expect(parseProject(json(old)).things.find((t) => t.id === PLANNED_CORNER)!.size.w).toBe(45);
+  });
+  it('puts spacers in the corner, the 9 in. cupboard and the L that fits, and the stainless hood under a cupboard, in a stripped house from before, unless they were changed', () => {
+    const bare = defaultProject(), byId = (l: { id: string }[]) => [...l].sort((m, n) => (m.id < n.id ? -1 : 1)), was = (plan: number) => ({ ...defaultProject(), ...strip(houseAt(plan), plan), plan });
+    for (const plan of [32, 33]) {
+      const old = was(plan), at = (id: string) => old.things.find((t) => t.id === id);
+      expect([at(PLANNED_CORNER)!.over?.left, at('planned-upper-corner')!.size.w, !!at('planned-upper-spacer')], String(plan)).toEqual([6.0625, 24, false]);
+      expect(byId(parseProject(json(old)).things), String(plan)).toEqual(byId(bare.things));
+    }
+    // One saved with the counters hanging 1 1/4 in. in front gets 1 1/2.
+    const short = was(34);
+    expect(short.things.find((t) => t.id === `${PLANNED_SINK}-cabinet`)!.over!.front).toBe(1.25);
+    expect(byId(parseProject(json(short)).things)).toEqual(byId(bare.things));
+    // A hood lowered by hand keeps the corner and the hood as they were.
+    const old = was(33);
+    old.things = old.things.map((t) => (t.category === 'Range hood' ? { ...t, elev: t.elev - 1 } : t));
+    const kept = parseProject(json(old));
+    expect([kept.things.find((t) => t.id === 'planned-upper-corner')!.size.w, kept.things.find((t) => t.category === 'Range hood')!.size.d]).toEqual([24, 21]);
+  });
+  it('builds the fridge wall in, with the end panel and the fridge centered in its frame, in a stripped house from before, unless it was changed', () => {
+    const bare = defaultProject(), byId = (l: { id: string }[]) => [...l].sort((m, n) => (m.id < n.id ? -1 : 1)), was = (plan: number) => ({ ...defaultProject(), ...strip(houseAt(plan), plan), plan });
+    const old = was(35), at = (q: { things: { id: string; y: number }[] }, id: string) => q.things.find((t) => t.id === id);
+    expect([at(old, 'planned-coffee-panel'), at(old, 'fridge')!.y]).toEqual([undefined, 261.25]);
+    expect(byId(parseProject(json(old)).things)).toEqual(byId(bare.things));
+    // A fridge moved by hand stays where it was put, and the wall stays as it was.
+    old.things = old.things.map((t) => (t.id === 'fridge' ? { ...t, y: t.y + 1 } : t));
+    const kept = parseProject(json(old));
+    expect([at(kept, 'planned-coffee-panel'), at(kept, 'fridge')!.y]).toEqual([undefined, 262.25]);
+  });
+  it('opens a house with its range flat against the wall with the range 2.5 in. off it', () => {
+    const q = defaultProject(), hole = q.things.find((t) => t.id === 'hood-hole')!;
+    q.things = q.things.map((t) => (t.id === PLANNED_RANGE ? { ...t, y: hole.y } : t));
+    expect(parseProject(json(q)).things.find((t) => t.id === PLANNED_RANGE)!.y - hole.y).toBe(2.5);
+  });
   it('keeps how far a counter hangs over', () => {
     const p = defaultProject('now'), over = { left: 0, right: 3, front: 12, back: 0 };
     p.things.find((t) => t.id === 'base-2')!.over = over;
@@ -254,7 +370,7 @@ describe('starting over', () => {
       expect(back.rooms).toEqual(fresh.rooms.map((r) => (r.id === 'living' ? { ...r, notes: 'Keep the beam' } : r)));
       expect(back.catalog).toEqual(p.catalog);
     }
-    expect(defaultProject().rooms.filter(onHouseFloor).every((r) => r.cover.floor?.optionId === SLAB)).toBe(true);
+    expect(defaultProject().rooms.filter(onHouseFloor).every((r) => r.cover.floor?.optionId === OAK_FLOOR)).toBe(true);
   });
 });
 

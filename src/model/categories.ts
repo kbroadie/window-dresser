@@ -14,7 +14,12 @@ export interface CategoryDef {
   mount?: Mount;
   size?: { w: number; d: number; h: number };
   elev?: number;
+  /** How far its back always stands off the wall behind it, in inches. */
+  offWall?: number;
 }
+
+/** How far something's back always stands off the wall behind it. */
+export const offWallOf = (category: string) => categoryDef(category).offWall ?? 0;
 
 export const CATEGORIES: CategoryDef[] = [
   // The height is how far the bottom of the dome is above the ceiling.
@@ -47,7 +52,8 @@ export const CATEGORIES: CategoryDef[] = [
   { name: 'Baseboard & trim', group: 'Surfaces', kind: 'trim' },
 
   { name: 'Refrigerator', group: 'Kitchen & laundry', kind: 'object', shape: 'fridge', mount: 'floor', size: { w: 30, d: 32, h: 66.375 }, elev: 0 },
-  { name: 'Range', group: 'Kitchen & laundry', kind: 'object', shape: 'range', mount: 'floor', size: { w: 30, d: 27, h: 36 }, elev: 0 },
+  // A range stands 2.5 in. off the wall behind it.
+  { name: 'Range', group: 'Kitchen & laundry', kind: 'object', shape: 'range', mount: 'floor', size: { w: 30, d: 27, h: 36 }, elev: 0, offWall: 2.5 },
   { name: 'Dishwasher', group: 'Kitchen & laundry', kind: 'object', shape: 'dishwasher', mount: 'floor', size: { w: 23.875, d: 24.5, h: 33.625 }, elev: 0 },
   { name: 'Microwave', group: 'Kitchen & laundry', kind: 'object', shape: 'microwave', mount: 'wall', size: { w: 30, d: 15, h: 17 }, elev: 55 },
   { name: 'Countertop', group: 'Kitchen & laundry', kind: 'top' },

@@ -22,6 +22,18 @@ import twentieth from '../data/house-20.json';
 import twentyFirst from '../data/house-21.json';
 import twentySecond from '../data/house-22.json';
 import twentyThird from '../data/house-23.json';
+import twentyFourth from '../data/house-24.json';
+import twentyFifth from '../data/house-25.json';
+import twentySixth from '../data/house-26.json';
+import twentySeventh from '../data/house-27.json';
+import twentyEighth from '../data/house-28.json';
+import twentyNinth from '../data/house-29.json';
+import thirtieth from '../data/house-30.json';
+import thirtyFirst from '../data/house-31.json';
+import thirtySecond from '../data/house-32.json';
+import thirtyThird from '../data/house-33.json';
+import thirtyFourth from '../data/house-34.json';
+import thirtyFifth from '../data/house-35.json';
 import { rotFrom } from '../model/place';
 import { faces, isFlat, wallSpan } from '../model/structure';
 import { remap } from '../model/remap';
@@ -34,7 +46,7 @@ import { asJson, diff, patch, same } from './change';
  */
 
 /** The starting house as it was. */
-export const houseAt = (plan: number): House => (plan >= PLAN ? defaultHouse() : (structuredClone([first, second, third, fourth, fifth, sixth, seventh, eighth, ninth, tenth, eleventh, twelfth, thirteenth, fourteenth, fifteenth, sixteenth, seventeenth, eighteenth, nineteenth, twentieth, twentyFirst, twentySecond, twentyThird][plan - 1] ?? first) as unknown as House));
+export const houseAt = (plan: number): House => (plan >= PLAN ? defaultHouse() : (structuredClone([first, second, third, fourth, fifth, sixth, seventh, eighth, ninth, tenth, eleventh, twelfth, thirteenth, fourteenth, fifteenth, sixteenth, seventeenth, eighteenth, nineteenth, twentieth, twentyFirst, twentySecond, twentyThird, twentyFourth, twentyFifth, twentySixth, twentySeventh, twentyEighth, twentyNinth, thirtieth, thirtyFirst, thirtySecond, thirtyThird, thirtyFourth, thirtyFifth][plan - 1] ?? first) as unknown as House));
 /** Which measurements something saved started from. The first ones weren't marked. */
 export const planOf = (plan: unknown) => (typeof plan === 'number' ? plan : 1);
 

@@ -14,7 +14,7 @@ import type { House, NowFloor, Opening, OpeningKind, Pt, Room, RoomType, Thing, 
 export const NORTH = 180;
 
 /** Goes up when the house is measured again, so saved projects can be brought up to date. */
-export const PLAN = 24;
+export const PLAN = 36;
 
 const wall = (id: string, x0: number, y0: number, x1: number, y1: number, t = 5.5, h?: number): Wall =>
   ({ id, a: [x0, y0], b: [x1, y1], t, ...(h ? { h } : {}) });
@@ -181,7 +181,8 @@ const THINGS: Thing[] = [
   thing('Air vent', 355.125, 130.5, 180, { id: 'hall-vent', elev: 87 }),
   thing('Skylight', 356.25, 102.75, 90, { id: 'hall-skylight', size: { w: 21, d: 13, h: 13 } }),
   // Kitchen
-  thing('Range', 345.75, 178, 0, { id: 'range', size: { w: 30, d: 27, h: 36 } }),
+  // A range stands 2.5 in. off the wall.
+  thing('Range', 345.75, 180.5, 0, { id: 'range', size: { w: 30, d: 27, h: 36 } }),
   thing('Microwave', 345.75, 178, 0, { id: 'microwave' }),
   thing(VENT_HOLE, HOOD_HOLE.x, 178, 0, { id: 'hood-hole', name: 'Range hood vent hole', elev: HOOD_HOLE.up - 3, locked: true }),
   thing('Cabinets', 380.5, 178, 0, { id: 'base-1', ...cut(39.25, 24, 36), corner: true }),

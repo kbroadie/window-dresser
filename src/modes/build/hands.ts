@@ -2,7 +2,7 @@ import { affected, categoriesFor, chosenOn, cover, coverOf, newThing, put, sameT
 import { SAMPLES } from '../../data/samples';
 import { newId } from '../../io/schema';
 import { CATEGORIES, categoryDef, categoryRank, fits, pickableAs, RAISED_BAR, WALL_AREA, type CategoryGroup } from '../../model/categories';
-import { blockedBy, canFlip, canTurn, flipThing, measures, measuresIn, movedTo, moveWall, nameOf, OPENING_NAMES, OPENING_SIZE, placeAt, placeOpening, placeWall, removeWall, faceMeasures, hungOn, roomMeasures, sizesOf, snapsFrom, tape, type TapeEnd, turnThing, type Measure } from '../../model/place';
+import { blockedBy, canFlip, canTurn, flipThing, keptOff, measures, spaceAround, measuresIn, movedTo, moveWall, nameOf, OPENING_NAMES, OPENING_SIZE, placeAt, placeOpening, placeWall, removeWall, faceMeasures, hungOn, roomMeasures, sizesOf, counterSizes, snapsFrom, tape, type TapeEnd, turnThing, type Measure } from '../../model/place';
 import { CUT, edgeOf, gripAt, gripsOf, isStocked, stretch, toStock, type Grip } from '../../model/stock';
 import { categoryOfPiece, pieceById, usualFit } from '../../model/pieces';
 import { faces, formatIn, isFlat, opensHow, wallLine } from '../../model/structure';
@@ -50,6 +50,7 @@ const optionOf = (t: Tool | null) => (t?.kind === 'thing' ? t.thing.category + t
 export function partOf(p: Project, at: Target, z: number, lookup: World['lookup']): Part | undefined {
   if (at.kind === 'floor') return 'floor';
   if (at.kind === 'wall') return 'wall';
+  if (at.kind === 'top') return 'top';
   if (at.kind !== 'thing') return undefined;
   const t = p.things.find((q) => q.id === at.id);
   if (!t) return undefined;
@@ -184,7 +185,7 @@ export class Hands {
     const t = s.tool, held = t?.kind === 'thing' && this.pending?.project.things.find((x) => x.id === t.thing.id);
     const q = this.pending?.project, o = t?.kind === 'opening' && this.pending?.on ? q?.openings.find((x) => x.id === t.opening.id) : undefined, wall = this.wallIn(t);
     const pulled = this.pulling && shown.things.find((x) => x.id === this.pulling);
-    this.world.measure(this.taping ? this.taped : this.sizing ? this.allSizes(shown) : pulled ? sizesOf(shown, pulled, this.world.lookup, this.world.standing()) : held ? measures(q!, held, this.world.lookup) : o ? measuresIn(q!, { opening: o }) : wall ? measuresIn(q!, { wall }) : []);
+    this.world.measure(this.taping ? this.taped : this.sizing ? this.allSizes(shown) : pulled ? (this.pulled && edgeOf(this.pulled as Grip) ? counterSizes(shown, pulled.id, this.world.lookup) : sizesOf(shown, pulled, this.world.lookup, this.world.standing())) : held ? measures(q!, held, this.world.lookup) : o ? measuresIn(q!, { opening: o }) : wall ? measuresIn(q!, { wall }) : []);
     this.world.gridFrom(held ? snapsFrom(q!, held, this.world.lookup) : undefined, held ? hungOn(q!, held) : undefined);
     this.world.grips(this.gripsOn(shown));
     this.problem(t && this.live ? this.pending?.problem : undefined);
@@ -194,7 +195,8 @@ export class Hands {
   sizes(on: boolean) { if (on !== this.sizing) { this.sizing = on; this.see(); } }
 
   /**
-   * The sizes of what is picked, or with nothing picked, of what is under the mouse: a thing's width, depth and height and how high it is off the floor,
+   * The sizes of what is picked, or with nothing picked, of what is under the mouse: a thing's width, depth and height, how high it is off the floor
+   * and how far it is to the nearest wall or thing each way that is 3 in. or more away,
    * a door or window in its wall, or one side of a wall along the floor with the ceiling at its ends.
    */
   private allSizes(p: Project): Measure[] {
@@ -202,8 +204,9 @@ export class Hands {
     const at = s.sel ?? w.at(m.x, m.y)?.target;
     if (at?.kind === 'thing') {
       const ids = s.sel?.kind === 'thing' ? [at.id, ...s.also] : [at.id];
-      return p.things.filter((t) => ids.includes(t.id)).flatMap((t) => sizesOf(p, t, lookup, eye));
+      return p.things.filter((t) => ids.includes(t.id)).flatMap((t) => [...sizesOf(p, t, lookup, eye), ...spaceAround(p, t, lookup)]);
     }
+    if (at?.kind === 'top') return counterSizes(p, at.id, lookup);
     if (at?.kind === 'opening') { const o = p.openings.find((x) => x.id === at.id); return o ? measuresIn(p, { opening: o }) : []; }
     if (at?.kind === 'wall') return faceMeasures(p, at.room, at.face);
     // A floor or ceiling: every wall of the room along the floor, and how high the ceiling is at each corner.
@@ -222,12 +225,14 @@ export class Hands {
     const s = S(), sel = s.sel;
     const face = this.live && !s.tool && sel?.kind === 'wall' ? this.areaOn(p, sel) : undefined;
     if (face) return edgesOf(face.f, face.area).filter((g) => !this.pulled || g.key === this.pulled).map((g) => ({ key: g.key, at: g.at }));
-    const t = this.live && !s.tool && sel?.kind === 'thing' ? p.things.find((x) => x.id === sel.id) : undefined;
+    const t = this.live && !s.tool && (sel?.kind === 'thing' || sel?.kind === 'top') ? p.things.find((x) => x.id === sel.id) : undefined;
     if (!t || t.locked || !isStocked(t)) return [];
+    // A picked cabinet has handles on its box, and a picked counter on its edges.
+    const mine = (g: Grip) => !!edgeOf(g) === (sel!.kind === 'top');
     const size = thingSize(t, this.world.lookup(t.optionId));
     // While one is dragged, only that one shows. An edge of a counter against a wall or the next thing has nowhere to go, so it has none.
     const stuck = (g: Grip) => { const edge = edgeOf(g), trial = edge && !overhangOf(t)[edge] && stretch(t, size, g, 1); return !!trial && !!blockedBy({ ...p, things: p.things.map((x) => (x.id === t.id ? trial : x)) }, trial, this.world.lookup); };
-    return gripsOf(t).filter((g) => (this.pulled ? g === this.pulled : !stuck(g))).map((g) => ({ key: g, at: gripAt(t, size, g, elevOf(p, t, size)).at }));
+    return gripsOf(t).filter((g) => mine(g) && (this.pulled ? g === this.pulled : !stuck(g))).map((g) => ({ key: g, at: gripAt(t, size, g, elevOf(p, t, size)).at }));
   }
 
   private wallIn(t: Tool | null) { return this.pending && (t?.kind === 'wall' ? t.wall.id : t?.kind === 'slide' ? t.wall : undefined); }
@@ -308,6 +313,8 @@ export class Hands {
   /** The nearest sensible thing a finish can go on: walls show through what hangs on them. */
   private brushable(p: Project, at: Target, category: string): Target | undefined {
     if (categoriesFor(p, at).includes(category)) return at;
+    // A counter is on a cabinet: a cabinet's finish goes on that.
+    if (at.kind === 'top') return this.brushable(p, { kind: 'thing', id: at.id }, category);
     const kind = categoryDef(category).kind;
     if (kind === 'trim' && at.kind === 'floor') { const r = p.rooms.find((x) => x.id === at.room); return r && categoriesFor(p, { kind: 'wall', room: r.id, face: '' }).includes(category) ? { kind: 'wall', room: r.id, face: '' } : undefined; }
     return undefined;
@@ -389,7 +396,8 @@ export class Hands {
       if (!t || t.locked) return;
       const wall = mountOf(t) === 'wall', a = alongOf(t.rot);
       // On a wall, left and right follow the wall.
-      const to = wall ? { ...t, x: t.x + a.x * right, y: t.y + a.y * right, elev: Math.max(0, t.elev + up) } : { ...t, x: t.x + dx, y: t.y + dy };
+      // A range can't be nudged closer to the wall behind it than it stands.
+      const to = wall ? { ...t, x: t.x + a.x * right, y: t.y + a.y * right, elev: Math.max(0, t.elev + up) } : keptOff(s.project, [{ ...t, x: t.x + dx, y: t.y + dy }])[0];
       s.edit((p) => ({ ...p, things: movedTo(p.things, t, to) }), `nudge-${t.id}`);
     } else if (s.sel?.kind === 'opening') {
       const id = s.sel.id;
@@ -546,7 +554,7 @@ export class Hands {
 
   /** The next way of laying a tile. */
   relay() {
-    const s = S(), sel = s.sel, c = sel && sel.kind !== 'thing' && sel.kind !== 'opening' && coverOf(s.project.rooms.find((r) => r.id === sel.room)!, sel), option = c && this.world.lookup(c.optionId);
+    const s = S(), sel = s.sel, c = sel && sel.kind !== 'thing' && sel.kind !== 'opening' && sel.kind !== 'top' && coverOf(s.project.rooms.find((r) => r.id === sel.room)!, sel), option = c && this.world.lookup(c.optionId);
     if (!sel || !c || !option) return;
     const ways = layoutChoices(option).filter((w) => !w.blocked).map((w) => w.layout), next = ways[(ways.indexOf(c.layout ?? 'grid') + 1) % ways.length];
     s.edit((p) => cover(p, sel, s.scope, (was) => { const n: Cover = { ...was!, layout: next }; if (next === 'grid') delete n.layout; if (next !== 'checker') delete n.altOptionId; return n; }));
@@ -644,7 +652,7 @@ export class Hands {
         if (a && b) { p.what = 'size'; p.drop = false; p.edge = { edge, room: s.sel.room, face: s.sel.face, area: area.area, px: { x: (b.x - a.x) / 12, y: (b.y - a.y) / 12 }, stamp: Date.now() }; this.pulled = edge; this.see(); }
       }
       // A handle on a picked cabinet pulls it to another stock size.
-      const grip = !t && s.sel?.kind === 'thing' ? (this.world.gripAt(e.clientX, e.clientY, e.pointerType === 'mouse' ? 16 : 26) as Grip | undefined) : undefined, held = grip && s.project.things.find((x) => x.id === (s.sel as { id: string }).id);
+      const grip = !t && (s.sel?.kind === 'thing' || s.sel?.kind === 'top') ? (this.world.gripAt(e.clientX, e.clientY, e.pointerType === 'mouse' ? 16 : 26) as Grip | undefined) : undefined, held = grip && s.project.things.find((x) => x.id === (s.sel as { id: string }).id);
       if (grip && held) {
         const size = thingSize(held, this.world.lookup(held.optionId)), g = gripAt(held, size, grip, elevOf(s.project, held, size)), a = this.world.screen(...g.at), b = this.world.screen(g.at[0] + g.way[0] * 12, g.at[1] + g.way[1] * 12, g.at[2] + g.way[2] * 12);
         if (a && b) { p.what = 'size'; p.drop = false; p.pull = { grip, thing: held, size, px: { x: (b.x - a.x) / 12, y: (b.y - a.y) / 12 }, stamp: Date.now() }; this.pulled = grip; this.see(); }

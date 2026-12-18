@@ -3,8 +3,9 @@ import { ROOFS } from '../data/house';
 import { RAISED_BAR } from '../model/categories';
 import { ceilingSpots, eighths, isBuiltIn, roomBox } from '../model/roomDrawing';
 import { cellsArea, ceilingCells, faces, floorCells, floorPieces, floorsOf, isFlat, joined, middleOf, openingTop, outlineOf, OUTSIDE, roofAt, slabSides, wallBox, wallEnds, wallLine, type Box, type Face, type Slab } from '../model/structure';
-import { alongOf, corners, COUNTER, counterOf, elevOf, frontOf, hasCounter, overhangOf, shapeOf, skylights, thingSize, tierGap } from '../model/things';
+import { alongOf, corners, COUNTER, elevOf, frontOf, hasCounter, overhangOf, shapeOf, skylights, thingSize, tierGap } from '../model/things';
 import type { House, Lookup, Opening, Pt, Shape, Thing, Wall } from '../model/types';
+import { counterLines } from '../model/counters';
 
 /**
  * The house as DXF, which 2020 Design, AutoCAD, SketchUp, Chief Architect and most other design programs open.
@@ -227,7 +228,7 @@ export function planDxf(h: House, lookup: Lookup): string {
   for (const t of blocks(h, lookup)) {
     const c = corners(t, lookup), l = layerOf(t);
     if (['ceilingFan', 'ceilingLight', 'heatLamp'].includes(shapeOf(t))) { const s = thingSize(t, lookup(t.optionId)); d.circle(l, [(c[0][0] + c[2][0]) / 2, (c[0][1] + c[2][1]) / 2], s.w / 2); } else c.forEach((p, i) => d.line(l, p, c[(i + 1) % 4]));
-    if (t.over && hasCounter(t)) corners(counterOf(t, thingSize(t, lookup(t.optionId))), lookup).forEach((p, i, q) => d.line(l, p, q[(i + 1) % 4]));
+    for (const [a, b] of counterLines(h, t, lookup)) d.line(l, a, b);
   }
   for (const r of h.rooms) {
     if (!r.shape.length || r.id === OUTSIDE) continue;

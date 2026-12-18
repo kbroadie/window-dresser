@@ -1,7 +1,10 @@
-import { categoryDef, RAISED_BAR, WALL_AREA } from './categories';
+import { categoryDef, IN_WALL, offWallOf, RAISED_BAR, WALL_AREA } from './categories';
 import { ceilingAt, faces, isFlat, isWay, openingTop, roomAt, wallBox, wallLine, wallSolids, wallSpan, type Face, type Solid } from './structure';
-import { alongOf, backFrom, boxCorners, corners, counterOf, elevOf, family, frontOf, hasCounter, into, middle, mountOf, overhangOf, reachOf, shapeOf, thingSize, thingSolid } from './things';
+import { alongOf, backFrom, boxCorners, corners, COUNTER, counterOf, elevOf, family, frontOf, hasCounter, into, middle, mountOf, overhangOf, reachOf, shapeOf, thingSize, thingSolid } from './things';
 import type { House, Lookup, Opening, OpeningKind, Shape, Target, Thing, Wall } from './types';
+import { DOOR_THICK, reachCorners, reachesOf } from './fronts';
+import { outlineOf, surfaceOf } from './counters';
+import { pieceById } from './pieces';
 
 /** Where things go when you point somewhere. Everything is in inches, so any view can use it. */
 
@@ -166,7 +169,9 @@ export function placeAt(h: House, t: Thing, aim: Aim, lookup: Lookup, { snap = t
       const u0 = (aim.x - m.x) * a.x + (aim.y - m.y) * a.y, v0 = (aim.x - m.x) * f.x + (aim.y - m.y) * f.y;
       const step = (n: number) => (snap ? Math.round(n / STEP) * STEP : n), keep = (n: number, half: number) => Math.max(-half, Math.min(half, n));
       const u = keep(step(u0), Math.max(0, (hs.w - size.w) / 2));
-      const v = sits ? -hs.d / 2 + size.d / 2 + 1.5 : shapeOf(t) === 'sink' ? -hs.d / 2 + size.d / 2 + 2 : keep(step(v0), Math.max(0, (hs.d - size.d) / 2));
+      // A sink goes near the back, but one under the counter comes forward, to 2 in. behind the cabinet's front, to leave room behind it for the faucet.
+      const under = shapeOf(t) === 'sink' && lookup(t.optionId)?.form === 'undermount';
+      const v = sits ? -hs.d / 2 + size.d / 2 + 1.5 : under ? hs.d / 2 - size.d / 2 - 2 : shapeOf(t) === 'sink' ? -hs.d / 2 + size.d / 2 + 2 : keep(step(v0), Math.max(0, (hs.d - size.d) / 2));
       Object.assign(next, backFrom({ x: m.x + a.x * u + f.x * v, y: m.y + a.y * u + f.y * v }, size.d, host.rot), { elev: hz + hs.h, on: host.id });
       return { thing: next };
     }
@@ -188,9 +193,24 @@ export function placeAt(h: House, t: Thing, aim: Aim, lookup: Lookup, { snap = t
       offWalls(h, next, aim, lookup);
       nudge('x'); nudge('y');
     }
+    // A range stands off the wall behind it.
+    Object.assign(next, keptOff(h, [next])[0]);
   }
   const hit = blockedBy(h, next, lookup);
   return hit ? { thing: next, problem: hit } : { thing: next };
+}
+
+/** Whatever has its back to a wall closer than it should stand, like a range, moved out to where it should. */
+export function keptOff(h: House, things: Thing[]): Thing[] {
+  const all = faces(h);
+  return things.map((t) => {
+    const gap = offWallOf(t.category);
+    if (!gap || mountOf(t) !== 'floor') return t;
+    const f = all.find((x) => { const flat = isFlat(x.wall), c = flat ? t.x : t.y, d = ((flat ? t.y : t.x) - x.at) * (x.side === '+' ? 1 : -1); return rotFrom(x) === t.rot && d > -1 && d < gap - 0.01 && x.strips.some((s) => c >= s.c0 - 1 && c <= s.c1 + 1); });
+    if (!f) return t;
+    const flat = isFlat(f.wall), at = f.at + (f.side === '+' ? gap : -gap);
+    return flat ? { ...t, y: at } : { ...t, x: at };
+  });
 }
 
 /** Slide something back out of any wall it reaches into, to the side someone is pointing from. */
@@ -245,6 +265,8 @@ export function fitIssues(h: House, things: Thing[], lookup: Lookup): { id: stri
   return things.flatMap((t) => {
     const hit = blockedBy(h, t, lookup);
     if (hit) return [{ id: t.id, text: `${nameOf(t, lookup)}: ${hit[0].toLowerCase()}${hit.slice(1)}.` }];
+    const stuck = openingHits(h, t, lookup);
+    if (stuck) return [{ id: t.id, text: `${nameOf(t, lookup)}: ${stuck}.` }];
     if (shapeOf(t) !== 'toilet') return [];
     const wide: Thing = { ...t, custom: true, size: { w: 30, d: 24, h: 28 } }, a = corners(wide, lookup);
     const tight = [...wallSolids(h), ...h.things.filter((o) => o.id !== t.id && ['vanity', 'tub', 'cabinetBase'].includes(shapeOf(o))).map((o) => thingSolid(h, o, lookup))]
@@ -253,30 +275,78 @@ export function fitIssues(h: House, things: Thing[], lookup: Lookup): { id: stri
   });
 }
 
+/** What something takes up on the plan: its outline, or for a square corner cupboard, the two arms of its L, which leave the inside of the corner open. */
+function outlinesOf(t: Thing, lookup: Lookup): [number, number][][] {
+  if (pieceById(t.piece)?.form !== 'susanWall') return [corners(t, lookup)];
+  const { w, d } = t.size, arm = Math.min(12, w - 6, d - 6), s = t.flip ? -1 : 1, a = alongOf(t.rot), f = frontOf(t.rot);
+  const rect = (u0: number, u1: number, v0: number, v1: number): [number, number][] => [[u0, v0], [u1, v0], [u1, v1], [u0, v1]].map(([u, v]) => [t.x + a.x * s * u + f.x * v, t.y + a.y * s * u + f.y * v]);
+  return [rect(-w / 2, w / 2, 0, arm), rect(w / 2 - arm, w / 2, arm, d)];
+}
+
+/**
+ * What a stock cabinet's drawers or doors would run into, opened all the way: an appliance, another thing, or a wall in front of it.
+ * A drawer comes out as far as its box is deep, less 3 in., and a door swings through a square as wide as it is.
+ */
+export function openingHits(h: House, t: Thing, lookup: Lookup): string | undefined {
+  const reaches = reachesOf(t);
+  if (!reaches.length) return undefined;
+  const others = h.things.filter((o) => o.id !== t.id && o.on !== t.id && t.on !== o.id && !IN_WALL.has(o.category) && mountOf(o) !== 'ceiling' && shapeOf(o) !== 'rug');
+  for (const r of reaches) {
+    const c = reachCorners(t, r), past = reachCorners(t, r, true);
+    const o = others.find((x) => { const s = thingSolid(h, x, lookup); return meets([r.z0, r.z1], [s.z0, s.z1]) && outlinesOf(x, lookup).some((q) => into(past, q) > 0.3); });
+    if (o) return `its ${r.what}s would hit the ${nameOf(o, lookup)}`;
+    if (wallSolids(h).some((w) => meets([r.z0, r.z1], [w.z0, w.z1]) && into(c, boxCorners(w)) > 0.3)) return `its ${r.what}s would hit the wall`;
+  }
+  return undefined;
+}
+
 /** How far something is from its neighbors, for showing while it moves. */
 export function measures(h: House, t: Thing, lookup: Lookup): Measure[] {
   const me = thingSolid(h, t, lookup), hung = mountOf(t) === 'wall';
   return gaps(me, around(h, t, lookup), mountOf(t) === 'floor' ? 2 : shapeOf(t) === 'skylight' ? me.z0 + 11 : (me.z0 + me.z1) / 2, t.rot % 90 === 0 && hung ? (t.rot % 180 === 0 ? 'y' : 'x') : undefined, hung);
 }
 
-/** How wide, deep and tall something is, along the edges nearest you, and how high it is off the floor when it is off it. */
+/** Space to remember around something that stands in place, like an appliance: how far it is to the nearest wall or thing each way, where that is 3 in. or more. Closer than that, it is as good as touching. */
+export const SPACE = 3;
+export function spaceAround(h: House, t: Thing, lookup: Lookup): Measure[] {
+  return measures(h, t, lookup).filter((m) => m.length >= SPACE);
+}
+
+/**
+ * How wide, deep and tall something is, along the edges nearest you, and how high it is off the floor when it is off it.
+ * A cabinet is its box, up to the underside of its counter, which is picked and measured on its own, and a stock one's doors stand on the front of that.
+ */
 export function sizesOf(h: House, t: Thing, lookup: Lookup, eye?: { x: number; y: number }): Measure[] {
-  const s = thingSolid(h, t, lookup), near = (a: number, b: number, v?: number) => (v !== undefined && Math.abs(v - b) < Math.abs(v - a) ? b : a);
-  const x = near(s.x0, s.x1, eye?.x), y = near(s.y1, s.y0, eye?.y), cx = (s.x0 + s.x1) / 2, cy = (s.y0 + s.y1) / 2;
-  const out: Measure[] = [
-    { from: [s.x0, y, s.z1], to: [s.x1, y, s.z1], length: s.x1 - s.x0 },
-    { from: [x, s.y0, s.z1], to: [x, s.y1, s.z1], length: s.y1 - s.y0 },
-    { from: [x, y, s.z0], to: [x, y, s.z1], length: s.z1 - s.z0 },
-  ];
+  const z = thingSize(t, lookup(t.optionId)), whole = thingSolid(h, t, lookup), s = hasCounter(t) ? { ...whole, z1: whole.z1 - COUNTER } : whole;
+  const near = (a: number, b: number, v?: number) => (v !== undefined && Math.abs(v - b) < Math.abs(v - a) ? b : a);
+  const x = near(s.x0, s.x1, eye?.x), y = near(s.y1, s.y0, eye?.y);
+  const out: Measure[] = [{ from: [s.x0, y, s.z1], to: [s.x1, y, s.z1], length: s.x1 - s.x0 }, { from: [x, s.y0, s.z1], to: [x, s.y1, s.z1], length: s.y1 - s.y0 }, { from: [x, y, s.z0], to: [x, y, s.z1], length: s.z1 - s.z0 }];
+  const cx = (s.x0 + s.x1) / 2, cy = (s.y0 + s.y1) / 2;
   if (s.z0 > 0.4) out.push({ from: [cx, cy, 0], to: [cx, cy, s.z0], length: s.z0 });
-  // How far its counter hangs past each side.
-  if (t.over && hasCounter(t)) {
-    const z = thingSize(t, lookup(t.optionId)), m = middle(t, z.d), a = alongOf(t.rot), f = frontOf(t.rot), o = overhangOf(t);
-    for (const [v, by, half] of [[{ x: -a.x, y: -a.y }, o.left, z.w / 2], [a, o.right, z.w / 2], [f, o.front, z.d / 2], [{ x: -f.x, y: -f.y }, o.back, z.d / 2]] as const) {
-      if (by > 0.1) out.push({ from: [m.x + v.x * half, m.y + v.y * half, s.z1], to: [m.x + v.x * (half + by), m.y + v.y * (half + by), s.z1], length: by });
+  if (pieceById(t.piece) && (shapeOf(t) === 'cabinetBase' || shapeOf(t) === 'cabinetUpper')) {
+    const m = middle(t, z.d), a = alongOf(t.rot), f = frontOf(t.rot), u = z.w / 2 - 1, at = { x: m.x - a.x * u + f.x * (z.d / 2), y: m.y - a.y * u + f.y * (z.d / 2) }, mid = (s.z0 + s.z1) / 2;
+    out.push({ from: [at.x, at.y, mid], to: [at.x + f.x * DOOR_THICK, at.y + f.y * DOOR_THICK, mid], length: DOOR_THICK });
+  }
+  return out.filter((q) => q.length > 0.05);
+}
+
+/**
+ * A counter, measured as the whole surface it makes with the counters it runs into: every edge of it, how thick it is,
+ * and how far it hangs past the boxes of the cabinets under it, where it does.
+ */
+export function counterSizes(h: House, id: string, lookup: Lookup): Measure[] {
+  const ids = surfaceOf(h, id, lookup), o = outlineOf(h, ids, lookup);
+  if (!o) return [];
+  const out: Measure[] = o.edges.map((e) => ({ from: [e.a[0], e.a[1], o.z], to: [e.b[0], e.b[1], o.z], length: Math.hypot(e.b[0] - e.a[0], e.b[1] - e.a[1]) }));
+  const c = o.edges[0].a;
+  out.push({ from: [c[0], c[1], o.z - COUNTER], to: [c[0], c[1], o.z], length: COUNTER });
+  for (const t of h.things.filter((x) => ids.includes(x.id))) {
+    const z = thingSize(t, lookup(t.optionId)), m = middle(t, z.d), a = alongOf(t.rot), f = frontOf(t.rot), over = overhangOf(t);
+    for (const [v, by, half] of [[{ x: -a.x, y: -a.y }, over.left, z.w / 2], [a, over.right, z.w / 2], [f, over.front, z.d / 2], [{ x: -f.x, y: -f.y }, over.back, z.d / 2]] as const) {
+      if (by > 0.1) out.push({ from: [m.x + v.x * half, m.y + v.y * half, o.z], to: [m.x + v.x * (half + by), m.y + v.y * (half + by), o.z], length: by });
     }
   }
-  return out.filter((m) => m.length > 0.05);
+  return out.filter((q) => q.length > 0.05);
 }
 
 /** The same for a door or window in its wall, or for a whole wall. */
@@ -442,9 +512,10 @@ export function moveWall(h: House, id: string, by: number, lookup: Lookup): Hous
   const t = run[0].t / 2, roots = h.things.filter((x) => !x.on);
   let things = h.things;
   for (const r of roots) {
-    const s = thingSolid(h, r, lookup), [p0, p1, q0, q1] = k ? [s.y0, s.y1, s.x0, s.x1] : [s.x0, s.x1, s.y0, s.y1];
+    // What stands off the wall, like a range, goes with it too.
+    const s = thingSolid(h, r, lookup), [p0, p1, q0, q1] = k ? [s.y0, s.y1, s.x0, s.x1] : [s.x0, s.x1, s.y0, s.y1], off = offWallOf(r.category);
     if (q1 < lo || q0 > hi) continue;
-    if (Math.abs(p0 - line - t) <= 1.5 || Math.abs(p1 - line + t) <= 1.5) things = movedTo(things, things.find((x) => x.id === r.id)!, { ...r, ...(k ? { y: r.y + by } : { x: r.x + by }) });
+    if (Math.abs(p0 - line - t - off) <= 1.5 || Math.abs(p1 - line + t + off) <= 1.5) things = movedTo(things, things.find((x) => x.id === r.id)!, { ...r, ...(k ? { y: r.y + by } : { x: r.x + by }) });
   }
   return { ...h, walls, rooms, low, things };
 }

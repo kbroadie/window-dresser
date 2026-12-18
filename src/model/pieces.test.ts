@@ -10,7 +10,8 @@ describe('stock pieces', () => {
     expect(new Set(PIECES.map((p) => p.id)).size).toBe(PIECES.length);
     for (const p of PIECES) {
       expect(p.fits.length, p.id).toBeGreaterThan(0);
-      for (const f of p.fits) expect([f.w, f.d, f.h].every((n) => Number.isInteger(n) && n > 0), p.id).toBe(true);
+      // But an end panel, which is a board 3/4 in. thick, and as deep as a counter.
+      for (const f of p.fits) expect([f.w, f.d, f.h].every((n) => (p.form === 'panel' ? n > 0 : Number.isInteger(n) && n > 0)), p.id).toBe(true);
       const t = { ...newThing(categoryOfPiece(p), null, 'x'), piece: p.id, size: usualFit(p), custom: true, ...(p.corner ? { corner: true } : {}) };
       expect(shapeOf(t), p.id).toBe(p.shape);
       expect(fitsOf(t), p.id).toBe(p.fits);
@@ -20,7 +21,7 @@ describe('stock pieces', () => {
 
   it('includes special pieces and corner cabinets and cupboards', () => {
     expect(PIECES.filter((p) => p.special).map((p) => p.id)).toEqual(expect.arrayContaining(['base-sink', 'base-trash', 'base-microwave', 'wall-glass', 'wall-wine', 'tall-oven']));
-    expect(PIECES.filter((p) => p.corner).map((p) => p.id)).toEqual(['base-blind', 'base-susan', 'wall-diagonal', 'wall-blind']);
+    expect(PIECES.filter((p) => p.corner).map((p) => p.id)).toEqual(['base-blind', 'base-susan', 'wall-diagonal', 'wall-susan', 'wall-blind']);
     expect(pieceById('base-susan')!.fits.every((f) => f.w === f.d)).toBe(true);
   });
 

@@ -174,7 +174,7 @@ const savePrefs = () => {
 /** What was open along the bar before something was picked, to go back to after. */
 let before: { category: string | null; group: CategoryGroup | null } = { category: null, group: null };
 /** How much a change takes in, remembered for each kind of thing. */
-const scopes: Record<Target['kind'], Scope> = { thing: 'one', opening: 'one', wall: 'room', floor: 'one', ceiling: 'one' };
+const scopes: Record<Target['kind'], Scope> = { thing: 'one', top: 'one', opening: 'one', wall: 'room', floor: 'one', ceiling: 'one' };
 export const savePose = (p: Pose) => { pose = p; savePrefs(); };
 export const saveBackup = (at: string) => { backup = at; savePrefs(); };
 
@@ -195,7 +195,7 @@ export function keepSame<T>(was: T, now: T): T {
 /** Let go of anything that isn't in the house any more. */
 const alsoThere = (p: Project, also: string[]) => (also.length ? also.filter((id) => p.things.some((t) => t.id === id)) : also);
 const stillThere = (p: Project, sel: Target | null) =>
-  sel && (sel.kind === 'thing' ? p.things.some((t) => t.id === sel.id) : sel.kind === 'opening' ? p.openings.some((o) => o.id === sel.id) : p.rooms.some((r) => r.id === sel.room)) ? sel : null;
+  sel && (sel.kind === 'thing' || sel.kind === 'top' ? p.things.some((t) => t.id === sel.id) : sel.kind === 'opening' ? p.openings.some((o) => o.id === sel.id) : p.rooms.some((r) => r.id === sel.room)) ? sel : null;
 
 export const otherKind = (k: HouseKind): HouseKind => (k === 'stripped' ? 'now' : 'stripped');
 /** A house with the products, measures and room notes of the other one. */

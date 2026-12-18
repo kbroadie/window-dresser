@@ -78,12 +78,18 @@ describe('the mouse', () => {
     mouse.up(2); lock(); expect(doc.pointerLockElement).toBeNull();
   });
 
-  it('flies with the keys only while the right button is down, no faster on a slant, and faster with Shift', () => {
-    const far = (...codes: string[]) => { const s = setup({ roomBounds: undefined }); for (const k of codes) s.key(k); s.mouse.down(2); s.run(1); const a = s.camera.position.clone(); s.run(1); return s.camera.position.distanceTo(a); };
-    const s = setup(); s.key('KeyW'); s.run(1); near(s.camera.position, [0, 1.65, 0]);
-    expect(far('KeyW')).toBeCloseTo(4, 0); expect(far('KeyW', 'KeyD')).toBeCloseTo(far('KeyW'), 3);
-    expect(far('KeyW', 'ShiftLeft') / far('KeyW')).toBeCloseTo(2.5, 2);
-    expect(far('KeyE')).toBeCloseTo(4, 0);
+  it('flies with the keys, with or without the right button, no faster on a slant, and faster with Shift', () => {
+    const far = (codes: string[], button = false) => { const s = setup({ roomBounds: undefined }); for (const k of codes) s.key(k); if (button) s.mouse.down(2); s.run(1); const a = s.camera.position.clone(); s.run(1); return s.camera.position.distanceTo(a); };
+    expect(far(['KeyW'])).toBeCloseTo(4, 0); expect(far(['KeyW'], true)).toBeCloseTo(far(['KeyW']), 3);
+    expect(far(['KeyW', 'KeyD'])).toBeCloseTo(far(['KeyW']), 3);
+    expect(far(['KeyW', 'ShiftLeft']) / far(['KeyW'])).toBeCloseTo(2.5, 2);
+    expect(far(['KeyE'])).toBeCloseTo(4, 0);
+  });
+
+  it('goes up and down with Q and E only with the right button where they do something else', () => {
+    const s = setup({ roomBounds: undefined }); s.c.liftKeys = false;
+    s.key('KeyE'); s.run(1); near(s.camera.position, [0, 1.65, 0]);
+    s.mouse.down(2); s.run(1); expect(s.camera.position.y).toBeGreaterThan(3);
   });
 
   it('changes how fast it flies with the wheel, between a half and 25', () => {

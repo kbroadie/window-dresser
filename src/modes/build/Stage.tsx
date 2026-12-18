@@ -62,7 +62,8 @@ export default function Stage() {
   useEffect(() => { rig?.world.hold('dialog', dialog); }, [rig, dialog]);
   useEffect(() => { rig?.world.setGrid(build); }, [rig, build]);
   // While editing, the numbers are your favorites.
-  useEffect(() => { if (rig?.world.controls) rig.world.controls.cardinalKeys = !build; }, [rig, build]);
+  // While editing, E grabs and Q swaps, so going up and down takes the right button.
+  useEffect(() => { if (rig?.world.controls) { rig.world.controls.cardinalKeys = !build; rig.world.controls.liftKeys = !build; } }, [rig, build]);
   useEffect(() => { rig?.world.setDetail(detail); }, [rig, detail]);
   useEffect(() => { rig?.world.setFraming(framing); }, [rig, framing]);
   useEffect(() => (rig ? pad(rig) : undefined), [rig]);
@@ -143,7 +144,7 @@ function Stick() {
 
 /* ---------- Keys ---------- */
 
-/** Keys that do something for as long as you hold them. The camera has its own, for while the right button is held. */
+/** Keys that do something for as long as you hold them. The camera has its own: W A S D, and Q and E. */
 const HELD = new Set(['ShiftLeft', 'ShiftRight', 'PageUp', 'PageDown']);
 const ARROWS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 

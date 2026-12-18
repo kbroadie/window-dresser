@@ -13,7 +13,7 @@ import { lamps } from '../modes/build/lamps';
 import { lastBackup, otherKind, plainView, saveBackup, useStore, withShared, type OptionsPage } from '../store';
 
 const HOUSES: { kind: HouseKind; icon: IconName; label: string; tip: string }[] = [
-  { kind: 'stripped', icon: 'walls', label: 'Stripped', tip: 'Down to the slab and walls, with the cabinets, fixtures, flooring and inside doors out' },
+  { kind: 'stripped', icon: 'walls', label: 'Stripped', tip: 'Down to the walls, with white oak floors, the old cabinets, fixtures and inside doors out, and a new range under the hood with a pull-out beside it, and the dishwasher kept beside a new sink, with the fridge, a coffee nook and cabinets all on one grid' },
   { kind: 'now', icon: 'house', label: 'As it is', tip: 'The house the way it is today' },
 ];
 const DETAILS: [number, string][] = [[0.5, 'Low'], [0.75, 'Medium'], [1, 'High']];
@@ -139,7 +139,7 @@ function Settings() {
 }
 
 const MOVES: [string, string][] = [
-  ['Right-drag', 'Look around'], ['Hold right + W A S D', 'Move the way you look, or walk when you are on foot'], ['Hold right + Q, E', 'Down, up'], ['Hold right + Shift', 'Faster'], ['Hold right + scroll', 'Change how fast you move'],
+  ['Right-drag', 'Look around'], ['W A S D', 'Move the way you look, or walk when you are on foot'], ['Q, E', 'Down, up (hold right too while editing)'], ['Shift', 'Faster'], ['Hold right + scroll', 'Change how fast you move'],
   ['Middle-drag, or Alt + drag', 'Go around what you are looking at'], ['With Shift too', 'Slide the view'], ['Scroll', 'Toward what is under the mouse, or away'],
   ['F', 'Frame what is picked, or the room'], ['G', 'On foot at eye height, or off'], ['T', 'From a corner above with the roof off, or back'], ['1 to 4', 'Face north, east, south or west, when you aren\'t editing'],
 ];
@@ -148,7 +148,7 @@ const ABOVE: [string, string][] = [
   ['Drag', 'Slide the house'], ['Right-drag', 'Turn it, and tip it up to straight down'], ['Scroll', 'Zoom on what is under the mouse'], ['W A S D', 'Slide it without a mouse'], ['Click the compass', 'Look from the next corner'],
 ];
 const DOES: [string, string][] = [
-  ['V', 'Editing on or off'], ['Click, or E', 'Open a door or window, press a switch, or turn a lamp on or off'], ['Shift', 'Hold to see sizes'], ['K', 'Tape measure: two walls, the floor and the ceiling, or any two spots'],
+  ['V', 'Editing on or off'], ['Click, or E', 'Open a door, a window or a cabinet, press a switch, or turn a lamp on or off'], ['Shift', 'Hold to see sizes, and the space around a thing'], ['K', 'Tape measure: two walls, the floor and the ceiling, or any two spots'],
   ['Arrow keys', 'Move and turn without a mouse'], ['Page Up, Down', 'Look up, down'], ['Esc', 'Shut what is open, then Options'],
 ];
 const SWITCHES: [string, string][] = [

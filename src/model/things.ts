@@ -64,10 +64,16 @@ export function thingSolid(h: House, t: Thing, lookup: Lookup): Solid {
 
 /** How thick a counter is. */
 export const COUNTER = 1.5;
+/** An undermount sink's bowl, which is also the hole in the counter over it: inside an inch of flange all around, with tight corners. */
+export const undermountBowl = (w: number, d: number) => ({ x: 0, z: d / 2, w: w - 2, d: d - 2, r: 1.25 });
 /** Whether it is a floor cabinet with a straight counter of its own. A lazy Susan's is an L that the counters beside it carry on from. */
 export const hasCounter = (t: Pick<Thing, 'category' | 'piece'>) => shapeOf(t) === 'cabinetBase' && t.piece !== 'base-susan';
-/** How far the counter hangs past each side of the cabinet. Over a stock cabinet it is usually 25 1/2 in. deep, and the ones in the house now are level with theirs. */
-export const overhangOf = (t: Thing): Overhang => t.over ?? { left: 0, right: 0, front: pieceById(t.piece) ? 1.5 : 0, back: 0 };
+/** How far a counter over a stock cabinet hangs past the front of its box: 3/4 in. past its 1/2 in. doors. */
+export const COUNTER_FRONT = 1.5;
+/** How far the counter hangs past each side of the cabinet. Over a stock cabinet's 24 in. box it is 25 1/4 in. deep, and the ones in the house now are level with theirs. */
+export const overhangOf = (t: Thing): Overhang => t.over ?? { left: 0, right: 0, front: pieceById(t.piece) ? COUNTER_FRONT : 0, back: 0 };
+/** Whether its counter is a size of its own, apart from the cabinet's box: a stock cabinet's always is, and so is any pulled past its cabinet. */
+export const ownCounter = (t: Thing) => hasCounter(t) && (!!t.over || !!pieceById(t.piece));
 /** The counter by itself, where it is. */
 export function counterOf(t: Thing, size: { w: number; d: number; h: number }): Thing {
   const o = overhangOf(t), a = alongOf(t.rot), f = frontOf(t.rot), { over, ...rest } = t, u = (o.right - o.left) / 2;
