@@ -563,6 +563,8 @@ export function roomMeasures(h: House, roomId: string): Measure[] {
 }
 
 /** The same for one side of one wall: how long it is along the floor, and how high the ceiling is at its ends. */
+/** Lower than this, a wall is a half wall: a counter's height or so, with nothing over it. */
+const HALF_WALL = 60;
 export function faceMeasures(h: House, roomId: string, faceId: string): Measure[] {
   const f = faces(h).find((q) => q.room === roomId && q.id === faceId);
   return f ? measureFace(h, f, new Set()) : [];
@@ -582,9 +584,10 @@ function measureFace(h: House, f: Face, seen: Set<string>): Measure[] {
       if (r.c1 - r.c0 < 1) continue;
       const [ax, ay] = at(r.c0, 1), [bx, by] = at(r.c1, 1);
       out.push({ from: [ax, ay, 0], to: [bx, by, 0], length: r.c1 - r.c0 });
-      // The ceiling just inside the corner: a half wall's own top isn't the ceiling.
+      // The ceiling just inside the corner: a half wall's own top isn't the ceiling. A wall cut short of the ceiling and open above, though, is as tall as itself.
+      const short = f.wall.h !== undefined && f.wall.h >= HALF_WALL, own = (c: number) => { const st = strips.find((q) => c >= q.c0 - 0.01 && c <= q.c1 + 0.01); return st && st.t0 + ((st.t1 - st.t0) * (c - st.c0)) / (st.c1 - st.c0 || 1); };
       for (const [c, inward] of [[r.c0, 1], [r.c1, -1]]) {
-        const [x, y] = at(c), key = `${Math.round(x)},${Math.round(y)}`, top = ceilingAt(h, ...at(c + inward, 1)) ?? 0;
+        const [x, y] = at(c), key = `${Math.round(x)},${Math.round(y)}`, top = (short ? own(c) : undefined) ?? ceilingAt(h, ...at(c + inward, 1)) ?? 0;
         if (seen.has(key) || !Number.isFinite(top) || top <= 0) continue;
         seen.add(key);
         out.push({ from: [x, y, 0], to: [x, y, top], length: top });

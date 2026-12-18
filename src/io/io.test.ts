@@ -293,6 +293,16 @@ describe('saving and sharing', () => {
     const kept = parseProject(json(old));
     expect([at(kept, 'planned-coffee-panel'), at(kept, 'fridge')!.y]).toEqual([undefined, 262.25]);
   });
+  it('swaps the fridge and the coffee nook, and makes the nook deeper, in a stripped house from before, unless it was changed', () => {
+    const bare = defaultProject(), byId = (l: { id: string }[]) => [...l].sort((m, n) => (m.id < n.id ? -1 : 1)), was = (plan: number) => ({ ...defaultProject(), ...strip(houseAt(plan), plan), plan });
+    const old = was(36), at = (q: { things: { id: string; y: number; size: { d: number } }[] }, id: string) => q.things.find((t) => t.id === id)!;
+    expect([at(old, 'fridge').y, at(old, 'planned-coffee').y, at(old, 'planned-coffee').size.d]).toEqual([261.875, 231.5, 24]);
+    expect(byId(parseProject(json(old)).things)).toEqual(byId(bare.things));
+    // A fridge moved by hand stays where it was put, and the wall stays as it was.
+    old.things = old.things.map((t) => (t.id === 'fridge' ? { ...t, y: t.y + 1 } : t));
+    const kept = parseProject(json(old));
+    expect([at(kept, 'fridge').y, at(kept, 'planned-coffee').y, at(kept, 'planned-coffee').size.d]).toEqual([262.875, 231.5, 24]);
+  });
   it('opens a house with its range flat against the wall with the range 2.5 in. off it', () => {
     const q = defaultProject(), hole = q.things.find((t) => t.id === 'hood-hole')!;
     q.things = q.things.map((t) => (t.id === PLANNED_RANGE ? { ...t, y: hole.y } : t));

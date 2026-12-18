@@ -6,7 +6,7 @@ import { formOf, pieceById } from '../model/pieces';
 import { across, DOOR_EVERY, DOOR_THICK, DRAWER_EVERY, FILLER, hingeLeft, SWING, travelOf, UPPER_EVERY } from '../model/fronts';
 
 import type { Lookup, Option, Shape, Textures, Thing } from '../model/types';
-import { frenchDoors, frontDishwasher, gasRange, slideInRange, stackedLaundry, topFreezer } from './appliances';
+import { frenchDoors, frontDishwasher, gasRange, hollow, slideInRange, stackedLaundry, topFreezer } from './appliances';
 import { Kit, type Hole } from './kit';
 import { CLEAR } from './lens';
 import type { Files } from './files';
@@ -129,7 +129,8 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
   const glow = (c?: string, strength?: number, cloth?: boolean) => mats.glow(c, strength, cloth);
   const white = mats.flat(shape === 'toilet' || shape === 'tub' ? color : PORCELAIN, 0.14, 0, both), chrome = flat(CHROME, 0.16, 1), steel = flat(STEEL, 0.34, 0.9), dark = flat(DARK, 0.35), brass = flat(BRASS, 0.26, 0.95), black = flat(DARK, 0.08);
   const face = option && (option.gen || option.textureId || option.look?.maps) ? mats.product(option, textures, {}, undefined, 'plain') : METAL.has(shape) ? flat(color, 0.24, 0.95) : flat(color, 0.5);
-  const body = flat(color, 0.5), deeper = flat(shade(color, -9), 0.6), legs = flat(option?.gen?.kind === 'wood' ? shade(color, -6) : 'hsl(24, 34%, 28%)', 0.5);
+  // A cabinet is the same wood all over, sides, top, bottom and shelves, not only on its doors.
+  const body = /^cabinet/.test(shape) && option && (option.gen || option.textureId || option.look?.maps) ? face : flat(color, 0.5), deeper = flat(shade(color, -9), 0.6), legs = flat(option?.gen?.kind === 'wood' ? shade(color, -6) : 'hsl(24, 34%, 28%)', 0.5);
   const brushed = !option ? shape === 'dishwasher' : /brushed|stainless/i.test(option.name), metal = (c = color) => (brushed ? mats.brushed(c) : flat(c, 0.3, 0.75));
   const counter = top ? mats.product(top, textures) : undefined;
   /** An appliance handle: a steel bar from one point on the front to another, on a post at each end. */
@@ -156,6 +157,8 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
   let into = parts;
   const part = (move: Move, draw: () => void) => { const was = k, up = into, me: Part = { kit: (k = new Kit()), move, kids: [] }; into = me.kids; draw(); k = was; into = up; up.push(me); };
   /** A door hinged up one side, at x and z, swinging out from the front. */
+  /** The same, for an appliance's maker, which draws on the kit it is handed. */
+  const made = (move: Move, draw: (on: Kit) => void) => part(move, () => draw(k));
   const hinged = (x: number, z: number, left: boolean, draw: () => void) => part({ turn: left ? -SWING : SWING, at: [x, 0, z], axis: 'y' }, draw);
   /** A drawer with its box behind its front, which slides straight out. */
   const drawerPart = (x: number, y: number, fw: number, fh: number, z: number, deep: number, tall = false) => part({ out: travelOf(deep) }, () => {
@@ -605,7 +608,7 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
     }
     case 'cabinetTall': {
       // An end panel is one board, floor to top.
-      if (formOf(t, shape) === 'panel') { k.box(body, w, h, d, 0, 0, d / 2); break; }
+      if (formOf(t, shape) === 'panel') { k.box(face, w, h, d, 0, 0, d / 2); break; }
       const z = catalog ? d : d - 0.8;
       k.box(dark, w, 4, z - 3, 0, 0, (z - 3) / 2).box(body, w, h - 4, z, 0, 4, z / 2);
       if (formOf(t, shape) === 'oven') {
@@ -625,9 +628,10 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
       const m = brushed ? mats.brushed(color, true) : lightness(color) > 85 ? mats.flat(color, 0.15, 0, both) : mats.flat(color, 0.28, 0.9, both);
       if (option?.form === 'undermount') {
         // Under the counter: a flange held up against its underside, and one bowl with nearly straight sides, as deep inside as the sink is tall.
+        // Its drain is at the back, 3 1/4 in. from the back of the bowl, so the cabinet under it has room in front and the bowl's floor is clear to stack in.
         const under = -COUNTER, bowl = undermountBowl(w, d);
         k.slab(m, w, 0.3, d, 0, under - 0.3, d / 2, 1.5, [bowl]);
-        k.bowl(m, bowl, under, h, 0.97).post(dark, 1.6, 1.6, 0.15, bowl.x, under - h + 0.02, bowl.z + bowl.d * 0.2);
+        k.bowl(m, bowl, under, h, 0.97).post(dark, 1.6, 1.6, 0.15, bowl.x, under - h + 0.02, bowl.z - bowl.d / 2 + 3.25);
         break;
       }
       const two = w > 28 && option?.form !== 'single' && option?.form !== 'undermount';
@@ -638,20 +642,25 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
     }
     case 'microwave': {
       const m = option && lightness(color) < 80 ? metal() : flat(color, 0.35), pane = flat(option ? 'hsl(215, 6%, 14%)' : 'hsl(45, 6%, 72%)', 0.15), side = Math.min(7, w * 0.24), vent = Math.min(3, h * 0.17);
-      k.box(m, w, h, d - 1, 0, 0, (d - 1) / 2).box(m, w - side - 0.2, h - vent - 0.3, 1, -side / 2, 0, d - 0.5).box(m, side - 0.2, h - vent - 0.3, 1, (w - side) / 2, 0, d - 0.5);
-      k.box(pane, w - side - 6, h - vent - 5, 0.1, -side / 2 - 0.8, 2.4, d + 0.02).box(dark, side - 2, 1.4, 0.1, (w - side) / 2, h - vent - 3, d + 0.02);
+      // Its oven, open behind the door, which swings on hinges on the left.
+      hollow(k, m, flat('hsl(40, 10%, 88%)', 0.5), w - side, h - vent, d - 1, -side / 2, 0, 1);
+      k.box(m, w - side, vent, d - 1, -side / 2, h - vent, (d - 1) / 2).box(m, side, h, d - 1, (w - side) / 2, 0, (d - 1) / 2).box(m, side - 0.2, h - vent - 0.3, 1, (w - side) / 2, 0, d - 0.5);
+      part({ turn: -Math.PI / 2, at: [-w / 2, 0, d], axis: 'y' }, () => {
+        k.box(m, w - side - 0.2, h - vent - 0.3, 1, -side / 2, 0, d - 0.5).box(pane, w - side - 6, h - vent - 5, 0.1, -side / 2 - 0.8, 2.4, d + 0.02);
+        k.rod(m, 0.45, [w / 2 - side - 1.2, 2.4, d + 1], [w / 2 - side - 1.2, h - vent - 2.6, d + 1]);
+      });
+      k.box(dark, side - 2, 1.4, 0.1, (w - side) / 2, h - vent - 3, d + 0.02);
       for (let i = 0; i < 3; i++) k.box(dark, w - 2, 0.25, 0.1, 0, h - vent + 0.6 + i * 0.75, d - 0.98);
-      k.rod(m, 0.45, [w / 2 - side - 1.2, 2.4, d + 1], [w / 2 - side - 1.2, h - vent - 2.6, d + 1]);
       break;
     }
     case 'fridge': {
       const steel = option ? /steel|silver|gray/i.test(option.name + option.swatch) || (lightness(color) < 80 && lightness(color) > 55) : false;
-      (option?.form === 'french' ? frenchDoors : topFreezer)({ k, mats, w, d, h, color, steel });
+      (option?.form === 'french' ? frenchDoors : topFreezer)({ k, mats, part: made, w, d, h, color, steel });
       break;
     }
     case 'range': {
-      if (option?.form === 'guard') { gasRange({ k, mats, w, d, h, color, steel: brushed }); break; }
-      if (option?.form === 'slide-in') { slideInRange({ k, mats, w, d, h, color, steel: brushed }); break; }
+      if (option?.form === 'guard') { gasRange({ k, mats, part: made, w, d, h, color, steel: brushed }); break; }
+      if (option?.form === 'slide-in') { slideInRange({ k, mats, part: made, w, d, h, color, steel: brushed }); break; }
       // A slide-in range, no deeper than the counter beside it. Two cast iron grates stand on feet over the burners, from end to end,
       // with fingers that reach in over each burner for a pot to sit on. A black cooktop can go over the steel oven.
       const m = option && lightness(color) < 80 ? metal() : flat(color, 0.35), gas = !option || /\bgas\b/i.test(option.name), iron = flat('hsl(215, 4%, 14%)', 0.6);
@@ -733,17 +742,19 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
     case 'dishwasher': {
       // A flush door with the controls along its top edge, out of sight, and a bar to pull it open.
       const m = (!option || lightness(color) < 80) ? metal() : flat(color, 0.35);
-      if (!option || option.form === 'pocket') { frontDishwasher({ k, mats, w, d, h, color, steel: lightness(color) < 80 }); break; }
+      if (!option || option.form === 'pocket') { frontDishwasher({ k, mats, part: made, w, d, h, color, steel: lightness(color) < 80 }); break; }
       k.box(dark, w - 1, 4, d - 3, 0, 0, (d - 3) / 2).box(m, w, h - 4, d, 0, 4, d / 2).box(dark, w - 0.6, 0.25, 0.1, 0, h - 4.5, d + 0.01);
       bar(-w / 2 + 3, h - 7, w / 2 - 3, h - 7);
       break;
     }
     case 'washer': case 'dryer': {
-      if (option?.form === 'stacked') { stackedLaundry({ k, mats, w, d, h, color, steel: false }); break; }
+      if (option?.form === 'stacked') { stackedLaundry({ k, mats, part: made, w, d, h, color, steel: false }); break; }
       const m = flat(color, 0.3), y = h * 0.46, r = w * 0.31;
       k.soft(m, w, h - 0.5, d - 0.6, 0, 0.5, (d - 0.6) / 2, 0.8).box(dark, w - 2, h * 0.11, 0.3, 0, h * 0.85, d - 0.55);
       const ring = (m2: THREE.Material, r1: number, r2: number, z: number, deep: number) => k.add(m2, new THREE.CylinderGeometry(r1, r2, deep, 40).rotateX(Math.PI / 2).translate(0, y, z));
-      ring(steel, r, r + 0.8, d - 0.2, 1); ring(shape === 'washer' ? black : flat('hsl(210, 5%, 30%)', 0.2), r - 1.5, r - 1.5, d + 0.2, 0.5);
+      // The drum behind a round door on hinges on the left.
+      k.add(dark, new THREE.CylinderGeometry(r - 0.6, r - 0.6, 0.1, 40).rotateX(Math.PI / 2).translate(0, y, d - 0.55));
+      part({ turn: -Math.PI / 2, at: [-(r + 0.8), 0, d + 0.3], axis: 'y' }, () => { ring(steel, r, r + 0.8, d - 0.2, 1); ring(shape === 'washer' ? black : flat('hsl(210, 5%, 30%)', 0.2), r - 1.5, r - 1.5, d + 0.2, 0.5); });
       k.rod(steel, 1.6, [w * 0.3, h * 0.905, d - 0.5], [w * 0.3, h * 0.905, d + 0.5]);
       break;
     }
@@ -940,7 +951,7 @@ function build(t: Thing, { w, d, h }: { w: number; d: number; h: number }, { mat
 }
 
 /** How a part opens: turning on hinges at a spot, up and down or across, or sliding straight out the front. */
-type Move = { turn: number; at: [number, number, number]; axis: 'x' | 'y' } | { out: number };
+export type Move = { turn: number; at: [number, number, number]; axis: 'x' | 'y' } | { out: number };
 /** True for a model with doors or drawers that open. */
 export const opensUp = (node: THREE.Object3D) => { let any = false; node.traverse((c) => { if (c.userData.move) any = true; }); return any; };
 /** Open its doors and drawers this far, from 0, shut, to 1, all the way. */

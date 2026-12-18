@@ -2,10 +2,29 @@ import * as THREE from 'three';
 import { shade } from '../model/color';
 import { roundRect, type Kit } from './kit';
 import type { Materials } from './materials';
+import type { Move } from './models';
 
 /** The appliances in the house and the ones being considered, drawn part by part from the makers' photos. The back is at z 0, the front at z d, and x 0 is the middle. */
 
-export interface Make { k: Kit; mats: Materials; w: number; d: number; h: number; color: string; steel: boolean }
+export interface Make {
+  k: Kit; mats: Materials; w: number; d: number; h: number; color: string; steel: boolean;
+  /** Draws a door or a drawer by itself, on the kit it is given, so it opens: turning on its hinges or sliding out. */
+  part: (move: Move, draw: (k: Kit) => void) => void;
+}
+/** How far a door opens: straight out from the front, or down flat. */
+const OPEN = Math.PI / 2;
+
+/** A box open at the front, its walls t thick and its back at z 0: one material outside and another lining it. */
+export function hollow(k: Kit, out: THREE.Material, lining: THREE.Material, w: number, h: number, d: number, x: number, y: number, t: number) {
+  const iw = w - 2 * t, ih = h - 2 * t, id = d - t, iz = t + id / 2;
+  k.box(out, w, h, t, x, y, t / 2).box(out, t, h, d, x - w / 2 + t / 2, y, d / 2).box(out, t, h, d, x + w / 2 - t / 2, y, d / 2).box(out, iw, t, d, x, y, d / 2).box(out, iw, t, d, x, y + h - t, d / 2);
+  k.box(lining, iw, ih, 0.05, x, y + t, t + 0.025).box(lining, 0.05, ih, id, x - iw / 2 + 0.025, y + t, iz).box(lining, 0.05, ih, id, x + iw / 2 - 0.025, y + t, iz).box(lining, iw, 0.05, id, x, y + t, iz).box(lining, iw, 0.05, id, x, y + h - t - 0.05, iz);
+}
+/** A bin open at the top, its front at z. */
+function bin(k: Kit, m: THREE.Material, w: number, h: number, d: number, x: number, y: number, z: number) {
+  const t = 0.25;
+  k.box(m, w, t, d, x, y, z - d / 2).box(m, w, h, t, x, y, z - t / 2).box(m, w, h, t, x, y, z - d + t / 2).box(m, t, h, d, x - w / 2 + t / 2, y, z - d / 2).box(m, t, h, d, x + w / 2 - t / 2, y, z - d / 2);
+}
 
 type Spot = [number, number];
 const INK = 'hsl(215, 6%, 7%)', GRAPHITE = 'hsl(215, 4%, 18%)', SILVER = 'hsl(210, 4%, 82%)';
@@ -104,69 +123,101 @@ function disc(k: Kit, m: THREE.Material, r: number, deep: number, x: number, y: 
 const plate = (k: Kit, m: THREE.Material, w: number, h: number, deep: number, dx: number, dy: number, x: number, y: number, z: number, lean = 0) => k.add(m, new THREE.BoxGeometry(w, h, deep).translate(dx, dy, deep / 2).rotateX(-lean).translate(x, y, z));
 
 /** Frigidaire FFHT2045VW: two gently curved doors with no handles to stick out. The refrigerator door is scooped out along its top to pull by. */
-export function topFreezer({ k, mats, w, d, h, color, steel }: Make) {
+export function topFreezer({ k, mats, w, d, h, color, steel, part }: Make) {
   const skin = steel ? mats.brushed(color) : mats.flat(color, 0.32), box = mats.flat(steel ? 'hsl(210, 3%, 46%)' : shade(color, -1), 0.45), dark = mats.flat(GRAPHITE, 0.6), trim = mats.flat('hsl(210, 4%, 64%)', 0.4), shadow = mats.flat(steel ? 'hsl(210, 3%, 40%)' : shade(color, -9), 0.5);
   const split = h * 0.655, back = d - 2.35, deep = 1.65, sag = 0.7, out = (x: number) => back + deep + sag * (1 - ((2 * x) / w) ** 2);
-  k.soft(box, w - 0.3, h - 1.5, back - 0.35, 0, 0.9, (back - 0.35) / 2, 0.4).box(dark, w - 1.6, h - 3, 0.4, 0, 1.6, back - 0.2);
+  const on = (draw: (k: Kit) => void) => part({ turn: OPEN, at: [w / 2 - 0.05, 0, back + deep], axis: 'y' }, draw);
+  // The box, open at the front and lined in white, with the freezer over a shelf of its own. Glass shelves and two crispers stop short of the bins on the doors, and a wire shelf is in the freezer.
+  const liner = mats.flat('hsl(40, 12%, 95%)', 0.35), clear = mats.flat('hsl(195, 14%, 86%)', 0.08, 0.1), gasket = mats.flat('hsl(210, 3%, 30%)', 0.7), sd = back - 0.35, t = 1.6, iw = w - 0.3 - 2 * t, reach = sd - 4, rz = t + (reach - t) / 2;
+  hollow(k, box, liner, w - 0.3, h - 1.5, sd, 0, 0.9, t);
+  k.box(liner, iw, 2.4, sd - t, 0, split - 1.4, t + (sd - t) / 2);
+  for (const y of [split * 0.36, split * 0.6, split * 0.8]) k.box(clear, iw - 0.2, 0.2, reach - t, 0, y, rz).box(trim, iw - 0.2, 0.5, 0.3, 0, y - 0.15, reach);
+  for (const x of [-1, 1]) bin(k, clear, iw / 2 - 0.4, split * 0.36 - 3.4, reach - t - 0.5, x * (iw / 4 + 0.05), 2.6, reach - 0.2);
+  k.box(trim, iw - 0.2, 0.25, reach - t, 0, split + (h - split) * 0.45, rz);
+  // The inside of each door: a white liner in a gray gasket, with bins.
+  const inside = (y0: number, y1: number, bins: number[]) => on((k) => { k.box(gasket, w - 1.2, y1 - y0 - 0.6, 0.3, 0, y0 + 0.3, back - 0.15).box(liner, w - 3.8, y1 - y0 - 2.6, 0.5, 0, y0 + 1.3, back - 0.25); for (const y of bins) bin(k, clear, w - 6, 2.6, 3, 0, y, back - 0.5); });
+  inside(split + 0.4, h - 0.45, [split + (h - split) * 0.35]);
+  inside(1.9, split - 0.2, [split * 0.25, split * 0.5, split * 0.75]);
   // The grille at the floor, and the wheels behind it.
   k.box(shadow, w - 1, 1.5, 0.5, 0, 0.15, back - 0.2);
   for (let i = 0; i < 16; i++) k.box(dark, 1.1, 0.18, 0.06, -w / 2 + 2.6 + (i * (w - 5.2)) / 15, 0.85, back + 0.06);
   for (const x of [-1, 1]) for (const z of [2.5, back - 3]) k.add(dark, new THREE.CylinderGeometry(0.75, 0.75, 1, 20).rotateZ(Math.PI / 2).translate(x * (w / 2 - 2), 0.75, z));
-  front(k, skin, rect(w - 0.1, h - 0.45 - split - 0.4, 0, split + 0.4, 0.35), back, deep, { ease: 0.3, sag, over: w });
+  on((k) => front(k, skin, rect(w - 0.1, h - 0.45 - split - 0.4, 0, split + 0.4, 0.35), back, deep, { ease: 0.3, sag, over: w }));
   // The lower door, with its scoop.
   const y0 = 1.9, s = new THREE.Shape(), x1 = w / 2 - 0.05, a = w * 0.455, b = w * 0.375, low = split - 1.75, r = 0.35;
   s.moveTo(-x1 + r, y0); s.lineTo(x1 - r, y0); s.quadraticCurveTo(x1, y0, x1, y0 + r); s.lineTo(x1, split); s.lineTo(a, split);
   s.bezierCurveTo(a - 0.9, split - 0.1, b + 0.9, low, b, low); s.lineTo(-b, low); s.bezierCurveTo(-b - 0.9, low, -a + 0.9, split - 0.1, -a, split); s.lineTo(-x1, split); s.lineTo(-x1, y0 + r); s.quadraticCurveTo(-x1, y0, -x1 + r, y0);
-  front(k, skin, s, back, deep, { ease: 0.16, sag, over: w });
+  on((k) => front(k, skin, s, back, deep, { ease: 0.16, sag, over: w }));
   // The floor of the scoop slopes back and up behind the edge, under a gray strip along the freezer door.
-  across(k, shadow, [[back, low - 0.4], [back + deep - 0.35, low - 0.4], [back + deep - 0.5, low + 0.15], [back + 0.5, split - 0.15], [back, split - 0.15]], a * 2);
-  front(k, trim, rect(w - 0.4, 0.28, 0, split + 0.1, 0.1), back + 0.2, deep - 0.15, { ease: 0.05, sag, over: w });
+  on((k) => across(k, shadow, [[back, low - 0.4], [back + deep - 0.35, low - 0.4], [back + deep - 0.5, low + 0.15], [back + 0.5, split - 0.15], [back, split - 0.15]], a * 2));
+  on((k) => front(k, trim, rect(w - 0.4, 0.28, 0, split + 0.1, 0.1), back + 0.2, deep - 0.15, { ease: 0.05, sag, over: w }));
   // The hinge cover, the name, and a pin between the doors.
   k.soft(box, 3.2, 0.75, 2.6, w / 2 - 2, h - 0.75, back - 0.4, 0.3).rod(trim, 0.2, [w / 2 - 1, split - 0.1, back + 0.9], [w / 2 - 1, split + 0.5, back + 0.9]);
   const nx = w / 2 - 3.3, ny = h - 2.9, nz = out(nx), turn = Math.atan2(out(nx - 1) - out(nx + 1), 2), tag = new Array<[THREE.Material, THREE.BufferGeometry]>();
   tag.push([trim, new THREE.BoxGeometry(3.1, 0.72, 0.08)], [mats.flat(SILVER, 0.3, 0.5), new THREE.BoxGeometry(2.96, 0.58, 0.12)]);
-  for (const [m, g] of tag) k.add(m, g.rotateY(turn).translate(nx, ny, nz));
-  word(k, dark, 'FRIGIDAIRE', nx, ny, nz + 0.1, 2.6, 0.26);
+  on((k) => { for (const [m, g] of tag) k.add(m, g.rotateY(turn).translate(nx, ny, nz)); word(k, dark, 'FRIGIDAIRE', nx, ny, nz + 0.1, 2.6, 0.26); });
 }
 
 /** Samsung RF18A5101SR: two flat doors over a drawer, pulled from a recess between them, on a dark gray box with black feet. */
-export function frenchDoors({ k, mats, w, d, h, color, steel }: Make) {
+export function frenchDoors({ k, mats, w, d, h, color, steel, part }: Make) {
   const skin = steel ? mats.brushed(color) : mats.flat(color, 0.35), box = mats.flat('hsl(210, 4%, 33%)', 0.45, 0.3), black = mats.flat(INK, 0.5), dark = mats.flat(GRAPHITE, 0.45), bright = mats.flat(SILVER, 0.25, 0.8);
   const foot = h * 0.026, top = h * 0.4, split = h * 0.427, deep = 2.75, back = d - deep;
-  k.box(box, w - 0.25, h - foot - 0.9, back - 0.45, 0, foot, (back - 0.45) / 2).box(black, w - 0.9, h - foot - 1.4, 0.5, 0, foot + 0.3, back - 0.22);
+  const liner = mats.flat('hsl(40, 12%, 95%)', 0.35), clear = mats.flat('hsl(195, 14%, 86%)', 0.08, 0.1), sd = back - 0.45, t = 1.4, reach = sd - 4;
+  k.box(box, w - 0.25, split - foot, sd, 0, foot, sd / 2).box(black, w - 0.9, split - foot - 0.5, 0.5, 0, foot + 0.3, back - 0.22);
+  hollow(k, box, liner, w - 0.25, h - 0.9 - split, sd, 0, split, t);
+  for (const f of [0.22, 0.45, 0.68]) k.box(clear, w - 0.25 - 2 * t - 0.2, 0.2, reach - t, 0, split + (h - split) * f, t + (reach - t) / 2);
   for (const x of [-1, 1]) {
     for (const z of [2, back - 1.4]) k.post(black, 0.8, 0.95, foot * 0.6, x * (w / 2 - 1.6), 0, z, 24).post(dark, 0.35, 0.35, foot * 0.5, x * (w / 2 - 1.6), foot * 0.55, z);
     k.soft(black, 3, 1.1, 1.3, x * (w / 2 - 1.7), foot - 0.9, back - 1, 0.25);
     // A door, with the bright edge that runs around it, and the hinge over it.
     const dw = w / 2 - 0.16, at = x * (w / 4 + 0.08);
-    front(k, skin, rect(dw, h - split - 0.1, at, split, 0.16), back, deep, { ease: 0.14 });
-    k.box(bright, 0.07, h - split - 0.5, deep - 0.5, x * (w / 2 - 0.01), split + 0.2, back + deep / 2 - 0.1);
-    k.box(black, 0.12, h - split - 0.3, deep - 0.5, x * 0.12, split + 0.1, back + deep / 2 - 0.3);
+    part({ turn: x * OPEN, at: [x * (w / 2 - 0.05), 0, d], axis: 'y' }, (k) => {
+      front(k, skin, rect(dw, h - split - 0.1, at, split, 0.16), back, deep, { ease: 0.14 });
+      k.box(bright, 0.07, h - split - 0.5, deep - 0.5, x * (w / 2 - 0.01), split + 0.2, back + deep / 2 - 0.1);
+      k.box(black, 0.12, h - split - 0.3, deep - 0.5, x * 0.12, split + 0.1, back + deep / 2 - 0.3);
+      k.box(liner, dw - 2, h - split - 2.5, 0.4, at, split + 1.2, back - 0.2);
+      for (const f of [0.25, 0.55, 0.8]) bin(k, clear, dw - 3, 2.5, 3, at, split + (h - split) * f, back - 0.4);
+    });
     k.soft(black, 3.4, 0.8, 3.4, x * (w / 2 - 1.9), h - 0.92, back - 1.2, 0.3);
     // The two ends of the recess, shaped to a hand.
     across(k, skin, [[back, top], [d - 0.12, top], [d - 0.4, split - 0.5], [back, split - 0.35]], 1.3, x * (w / 2 - 0.75));
     across(k, box, [[back, top - 0.1], [d - 0.6, top - 0.1], [back + 0.9, split - 0.55], [back, split - 0.55]], 2.6, x * (w / 2 - 2.7));
   }
-  front(k, skin, rect(w - 0.12, top - foot, 0, foot, 0.16), back, deep, { ease: 0.14 });
-  for (const x of [-1, 1]) k.box(bright, 0.07, top - foot - 0.5, deep - 0.5, x * (w / 2 - 0.01), foot + 0.2, back + deep / 2 - 0.1);
+  part({ out: 18 }, (k) => {
+    front(k, skin, rect(w - 0.12, top - foot, 0, foot, 0.16), back, deep, { ease: 0.14 });
+    for (const x of [-1, 1]) k.box(bright, 0.07, top - foot - 0.5, deep - 0.5, x * (w / 2 - 0.01), foot + 0.2, back + deep / 2 - 0.1);
+    bin(k, liner, w - 3, top - foot - 3, 20, 0, foot + 1, back - 0.1);
+  });
   across(k, dark, [[back, top - 0.1], [d - 0.9, top - 0.1], [back + 0.7, top + 0.7], [back, split - 0.3]], w - 8); k.box(black, w - 0.6, 0.3, deep - 0.5, 0, split - 0.32, back + deep / 2 - 0.2);
   word(k, mats.flat('hsl(210, 4%, 40%)', 0.4), 'SAMSUNG', w / 2 - 3.3, h - 1.9, d + 0.01, 3.5, 0.5);
 }
 
+/** A range's box, from y0 to y3, with the oven open between y1 and y2 and its back at z 0: dark enamel inside, with two chrome racks. */
+function oven(k: Kit, mats: Materials, m: THREE.Material, w: number, d: number, y0: number, y1: number, y2: number, y3: number) {
+  const enamel = mats.flat('hsl(220, 10%, 12%)', 0.25), wire = mats.flat('hsl(215, 4%, 70%)', 0.25, 0.85), t = 2.2, ow = w - 2 * t - 0.4, rd = d - t - 1.2;
+  k.box(m, w, y1 - y0, d, 0, y0, d / 2).box(m, w, y3 - y2, d, 0, y2, d / 2);
+  hollow(k, m, enamel, w, y2 - y1, d, 0, y1, t);
+  for (const y of [y1 + (y2 - y1) * 0.3, y1 + (y2 - y1) * 0.58]) {
+    k.box(wire, ow, 0.25, 0.25, 0, y, t + 0.3).box(wire, ow, 0.25, 0.25, 0, y, t + rd);
+    for (let i = 0; i <= 12; i++) k.box(wire, 0.15, 0.15, rd, -ow / 2 + (i * ow) / 12, y + 0.05, t + 0.3 + rd / 2);
+  }
+}
+
 /** Samsung NX60A6511SS: five sealed burners under three cast iron grates, a griddle in the middle, a black glass oven door and a panel along the back. */
-export function gasRange({ k, mats, w, d, h, color, steel }: Make) {
+export function gasRange({ k, mats, w, d, h, color, steel, part }: Make) {
   const skin = steel ? mats.brushed(color) : mats.flat(color, 0.35), black = mats.flat(INK, 0.28), glass = mats.flat('hsl(220, 8%, 4%)', 0.06), iron = mats.flat('hsl(215, 4%, 11%)', 0.75), dark = mats.flat(GRAPHITE, 0.5), bright = mats.flat(SILVER, 0.22, 0.85), mark = mats.flat('hsl(210, 4%, 62%)', 0.5);
   const v = h / 36.125, Y = (n: number) => n * v;
   // The box, its feet, and the ribs pressed into its sides.
-  k.box(black, w - 0.5, Y(33), d - 2.2, 0, Y(1.1), (d - 2.2) / 2);
+  oven(k, mats, black, w - 0.5, d - 2.2, Y(1.1), Y(6.85), Y(30.9), Y(34.1));
   for (const x of [-1, 1]) {
     for (const z of [2.4, d - 4]) k.post(dark, 0.7, 0.85, Y(1.2), x * (w / 2 - 2), 0, z);
     for (let i = 0; i < 4; i++) k.soft(black, 0.3, Y(24), 1.1, x * (w / 2 - 0.22), Y(5), 5 + i * 4.6, 0.14);
   }
   // The drawer, with the dark slot over it that it is pulled by.
-  front(k, skin, rect(w, Y(5.1), 0, Y(1.1), 0.18), d - 2.2, 2.05, { ease: 0.13 });
+  part({ out: 14 }, (k) => { front(k, skin, rect(w, Y(5.1), 0, Y(1.1), 0.18), d - 2.2, 2.05, { ease: 0.13 }); bin(k, black, w - 3, Y(3.8), 20, 0, Y(1.1) + 0.4, d - 2.25); });
   k.box(black, w - 0.4, Y(0.8), 1.2, 0, Y(6.1), d - 1.5);
   // The door: steel under and over a sheet of black glass, with a window in it and the racks behind.
+  part({ turn: OPEN, at: [0, Y(6.85), d], axis: 'x' }, (k) => {
   front(k, skin, rect(w, Y(3.2), 0, Y(6.85), 0.15), d - 2.2, 2.2, { ease: 0.12 });
   front(k, glass, rect(w, Y(17.6), 0, Y(10.08), 0.08), d - 2.2, 2.16, { ease: 0.05 });
   front(k, skin, rect(w, Y(3.1), 0, Y(27.7), 0.15), d - 2.2, 2.2, { ease: 0.12 });
@@ -177,6 +228,7 @@ export function gasRange({ k, mats, w, d, h, color, steel }: Make) {
   // A wide flat handle that bows out, standing on a block at each end.
   front(k, skin, rect(w - 1, Y(1.45), 0, Y(28.5), 0.3), d + 0.75, 0.55, { ease: 0.16, sag: 0.9, over: w - 1, whole: true });
   for (const x of [-1, 1]) k.soft(skin, 1.5, Y(1.2), 1.1, x * (w / 2 - 1.4), Y(28.62), d + 0.45, 0.2);
+  });
   // The knobs, on a panel that leans back.
   const p0 = Y(31), p1 = Y(34.5), in1 = 0.75, lean = Math.atan2(in1, p1 - p0), ky = (p0 + p1) / 2, kz = d - in1 / 2;
   across(k, skin, [[d - 4, p0], [d - 0.1, p0], [d, p0 + 0.1], [d - in1, p1], [d - 4, p1]], w); k.box(black, w - 0.3, 0.3, 2, 0, p0 - 0.22, d - 1.4);
@@ -224,11 +276,11 @@ export function gasRange({ k, mats, w, d, h, color, steel }: Make) {
 }
 
 /** Samsung NSG6DG8100SR: the knobs and the clock on a black panel that leans back over the door, a steel hook of a handle all the way across, and three grates from the front to the vents at the back. */
-export function slideInRange({ k, mats, w, d, h, color, steel }: Make) {
+export function slideInRange({ k, mats, w, d, h, color, steel, part }: Make) {
   const skin = steel ? mats.brushed(color) : mats.flat(color, 0.35), black = mats.flat(INK, 0.42), matte = mats.flat('hsl(215, 5%, 9%)', 0.65), enamel = mats.flat('hsl(220, 7%, 5%)', 0.16), glass = mats.flat('hsl(220, 8%, 4%)', 0.06), iron = mats.flat('hsl(215, 4%, 11%)', 0.75), dark = mats.flat(GRAPHITE, 0.5), slot = mats.flat('hsl(220, 10%, 2%)', 0.9), bright = mats.flat(SILVER, 0.22, 0.85), mark = mats.flat('hsl(210, 4%, 62%)', 0.5);
   const v = h / 36.25, u = w / 29.94, Y = (n: number) => n * v, X = (n: number) => n * u;
   // The box, its feet, and the two panels pressed into each side.
-  k.box(black, w - 0.4, Y(34.4), d - 2.2, 0, Y(1.1), (d - 2.2) / 2);
+  oven(k, mats, black, w - 0.4, d - 2.2, Y(1.1), Y(6.85), Y(30.6), Y(35.5));
   for (const x of [-1, 1]) {
     for (const z of [2.4, d - 4]) k.post(dark, 0.7, 0.85, Y(1.2), x * (w / 2 - 2), 0, z);
     for (let i = 0; i < 3; i++) k.soft(black, 0.24, Y(30.5), 0.5, x * (w / 2 - 0.16), Y(2.6), d - 3.4 - i * 0.85, 0.1);
@@ -237,9 +289,10 @@ export function slideInRange({ k, mats, w, d, h, color, steel }: Make) {
   // The drawer, with a dip in the middle of its top edge to pull it by.
   const s = new THREE.Shape(), a = w / 2, y0 = Y(1.1), y1 = Y(6.1);
   s.moveTo(-a, y0); s.lineTo(a, y0); s.lineTo(a, y1); s.lineTo(X(4.4), y1); s.lineTo(X(3.9), y1 - 0.4); s.lineTo(-X(3.9), y1 - 0.4); s.lineTo(-X(4.4), y1); s.lineTo(-a, y1); s.lineTo(-a, y0);
-  front(k, skin, s, d - 2.2, 2.1, { ease: 0.06 });
+  part({ out: 14 }, (k) => { front(k, skin, s, d - 2.2, 2.1, { ease: 0.06 }); bin(k, matte, w - 3, Y(3.8), 20, 0, Y(1.1) + 0.4, d - 2.25); });
   k.box(slot, w - 0.4, Y(1.5), 1.3, 0, Y(5.5), d - 1.6);
   // The door: one sheet of black glass, with a window in it and the racks behind, and steel over it.
+  part({ turn: OPEN, at: [0, Y(6.85), d], axis: 'x' }, (k) => {
   front(k, glass, rect(w, Y(20.75), 0, Y(6.85), 0.08), d - 2.2, 2.16, { ease: 0.05 });
   front(k, skin, rect(w, Y(3.2), 0, Y(27.65), 0.06), d - 2.2, 2.2, { ease: 0.05 });
   const pane = mats.flat('hsl(220, 4%, 9%)', 0.1), rack = mats.flat('hsl(220, 3%, 17%)', 0.3), ww = X(19.4), wy = Y(14.9), wh = Y(9.35);
@@ -249,6 +302,7 @@ export function slideInRange({ k, mats, w, d, h, color, steel }: Make) {
   // The handle: a shelf out from the steel with a lip turned down in front, so fingers go up behind it.
   const ht = Y(29.5), hb = Y(28.05), out = d + 1.4375;
   across(k, skin, [[d - 0.05, ht - 0.28], [out - 0.45, ht - 0.28], [out - 0.45, hb], [out - 0.06, hb], [out, hb + 0.06], [out, ht - 0.06], [out - 0.06, ht], [d - 0.05, ht]], w + 0.1);
+  });
   // The gap over the door that the oven breathes through.
   k.box(slot, w - 0.3, Y(0.6), 1.6, 0, Y(30.75), d - 1.5);
   // The control panel, leaning back, with a narrow flat edge along its top.
@@ -314,13 +368,22 @@ export function slideInRange({ k, mats, w, d, h, color, steel }: Make) {
 }
 
 /** Maytag MDB4949SKZ: a flat steel door with a long pocket near the top, and the buttons in a block in the middle of it. */
-export function frontDishwasher({ k, mats, w, d, h, color, steel }: Make) {
+export function frontDishwasher({ k, mats, w, d, h, color, steel, part }: Make) {
   const skin = steel ? mats.brushed(color) : mats.flat(color, 0.35), scoop = mats.flat(steel ? 'hsl(210, 3%, 78%)' : shade(color, -4), 0.34, steel ? 0.35 : 0), shadow = mats.flat('hsl(210, 3%, 48%)', 0.5), black = mats.flat(INK, 0.45), felt = mats.flat('hsl(50, 6%, 80%)', 0.95), dark = mats.flat(GRAPHITE, 0.45), bright = mats.flat(SILVER, 0.25, 0.8), white = mats.flat('hsl(0, 0%, 96%)', 0.4);
   const foot = 2.25, deep = 1.5, back = d - deep, tall = h - foot, pw = w * 0.882, ph = 2.15, py = h - 2.15 - ph, cw = w * 0.45;
   // The tub in its blanket, the black frame the door shuts on, and the toe panel set back under it.
-  k.soft(felt, w - 1.3, h - 4.2, back - 1.5, 0, 3.6, (back - 1.5) / 2, 1).box(dark, w - 1, 3.6, back - 3, 0, 0.2, (back - 3) / 2 + 0.5);
-  k.box(black, w - 0.35, h - 2.6, 1.3, 0, 2.2, back - 0.75).box(black, w - 0.9, foot + 0.6, 0.6, 0, 0, d - 3);
+  const tub = mats.flat('hsl(210, 4%, 74%)', 0.3, 0.7), wire = mats.flat('hsl(210, 4%, 56%)', 0.45, 0.4), fy = 2.2, fh = h - 2.6, fz = back - 0.75, rw = w - 4.4, rd = back - 4;
+  hollow(k, felt, tub, w - 1.3, h - 4.2, back - 0.2, 0, 3.6, 0.6);
+  k.box(dark, w - 1, 3.6, back - 3, 0, 0.2, (back - 3) / 2 + 0.5);
+  k.box(black, 0.9, fh, 1.3, -(w - 0.35) / 2 + 0.45, fy, fz).box(black, 0.9, fh, 1.3, (w - 0.35) / 2 - 0.45, fy, fz).box(black, w - 0.35, 1.6, 1.3, 0, fy, fz).box(black, w - 0.35, 1, 1.3, 0, fy + fh - 1, fz);
+  k.box(black, w - 0.9, foot + 0.6, 0.6, 0, 0, d - 3);
+  // The racks, with rows of tines in the lower one for plates.
+  for (const [y, tall] of [[5, 5], [h * 0.52, 4]]) bin(k, wire, rw, tall, rd, 0, y, back - 1.6);
+  for (let r = 0; r < 4; r++) for (let i = 0; i < 11; i++) k.box(wire, 0.12, 4, 0.12, -rw / 2 + 1 + (i * (rw - 2)) / 10, 5.2, back - 3 - (r * (rd - 3)) / 3);
   for (const x of [-1, 1]) disc(k, dark, 0.22, 0.08, x * (w / 2 - 1.3), 0.9, d - 2.72);
+  part({ turn: OPEN, at: [0, foot, d], axis: 'x' }, (k) => {
+  // The inside of the door, steel, with the cup for the soap.
+  k.box(tub, w - 2.6, h - 5.8, 0.5, 0, 4, back - 0.25).box(dark, 3.6, 2.2, 0.3, 0, h * 0.55, back - 0.6);
   front(k, skin, cut(rect(w, tall, 0, foot, 0.14), pw, ph, 0, py, 0.1), back, deep, { ease: 0.1 });
   // The pocket: its floor rises to the back, with the vent up in the left corner.
   k.box(shadow, pw + 0.2, ph + 0.2, 0.1, 0, py - 0.1, back + 0.07);
@@ -340,10 +403,11 @@ export function frontDishwasher({ k, mats, w, d, h, color, steel }: Make) {
   const by = foot + 3.4;
   front(k, bright, rect(3.05, 1.1, 0, by - 0.55, 0.1), d - 0.02, 0.1, { ease: 0.03 }); front(k, mats.flat('hsl(224, 52%, 27%)', 0.3), rect(2.86, 0.92, 0, by - 0.46, 0.08), d, 0.12, { ease: 0.03 });
   word(k, white, 'MAYTAG', 0, by, d + 0.13, 2.4, 0.46);
+  });
 }
 
 /** GE GUD24ESSMWW: a washer with a lid on top, and a dryer held over it on a tall back, with the knobs for both along its lower edge. */
-export function stackedLaundry({ k, mats, w, d, h, color }: Make) {
+export function stackedLaundry({ k, mats, w, d, h, color, part }: Make) {
   const skin = mats.flat(color, 0.3), lid = mats.flat(shade(color, 1), 0.22), gray = mats.flat('hsl(210, 4%, 80%)', 0.45), seam = mats.flat('hsl(210, 3%, 52%)', 0.6), dark = mats.flat(GRAPHITE, 0.5), chrome = mats.flat(SILVER, 0.2, 0.85), ink = mats.flat('hsl(212, 8%, 48%)', 0.6), blue = mats.flat('hsl(205, 60%, 52%)', 0.5);
   const v = h / 74.875, Y = (n: number) => n * v, deck = Y(32.6), low = Y(47.2), out = d * 0.8;
   // The washer: a plain front, a top that laps over it, and the lid.
@@ -351,8 +415,10 @@ export function stackedLaundry({ k, mats, w, d, h, color }: Make) {
   k.soft(skin, w - 0.1, Y(30.3), d - 0.5, 0, 0.8, (d - 0.5) / 2, 0.55).box(seam, w - 0.5, 0.2, d - 0.9, 0, Y(31), (d - 0.9) / 2);
   k.soft(skin, w, deck - Y(31.15), d, 0, Y(31.15), d / 2, 0.55);
   const lw = w - 3.4, l0 = 7.4, l1 = d - 2, ld = l1 - l0, lz = (l0 + l1) / 2;
-  k.slab(seam, lw + 0.3, 0.05, ld + 0.3, 0, deck - 0.01, lz, 1.4).add(lid, new THREE.ExtrudeGeometry(roundRect(new THREE.Shape(), lw, ld, 1.3), { depth: 0.22, bevelEnabled: true, bevelThickness: 0.16, bevelSize: 0.22, bevelOffset: -0.22, bevelSegments: 4, curveSegments: 10 }).rotateX(-Math.PI / 2).translate(0, deck + 0.14, lz));
-  k.slab(gray, 5, 0.03, 0.8, 0, deck + 0.52, l1 - 0.75, 0.38); for (const x of [-1, 1]) k.soft(skin, 1.5, 0.5, 1, x * (lw / 2 - 1.6), deck + 0.05, l0 - 0.3, 0.2);
+  const drum = mats.flat('hsl(210, 4%, 24%)', 0.5), basket = mats.flat(SILVER, 0.3, 0.8), tr = Math.min(lw, ld) / 2 - 1.2, lift = (draw: (k: Kit) => void) => part({ turn: -0.85, at: [0, deck, l0], axis: 'x' }, draw);
+  k.slab(seam, lw + 0.3, 0.05, ld + 0.3, 0, deck - 0.01, lz, 1.4).add(basket, new THREE.CylinderGeometry(tr + 0.6, tr + 0.6, 0.04, 48).translate(0, deck + 0.045, lz)).add(drum, new THREE.CylinderGeometry(tr, tr, 0.04, 48).translate(0, deck + 0.06, lz));
+  lift((k) => k.add(lid, new THREE.ExtrudeGeometry(roundRect(new THREE.Shape(), lw, ld, 1.3), { depth: 0.22, bevelEnabled: true, bevelThickness: 0.16, bevelSize: 0.22, bevelOffset: -0.22, bevelSegments: 4, curveSegments: 10 }).rotateX(-Math.PI / 2).translate(0, deck + 0.14, lz)));
+  lift((k) => k.slab(gray, 5, 0.03, 0.8, 0, deck + 0.52, l1 - 0.75, 0.38)); for (const x of [-1, 1]) k.soft(skin, 1.5, 0.5, 1, x * (lw / 2 - 1.6), deck + 0.05, l0 - 0.3, 0.2);
   // The back that holds the dryer up, with a panel pressed into it, and a flange down each side.
   const tall = low - deck;
   k.box(skin, w - 1, tall + 0.6, 4.6, 0, deck - 0.3, 2.3);
@@ -363,10 +429,12 @@ export function stackedLaundry({ k, mats, w, d, h, color }: Make) {
   k.soft(skin, w - 0.4, h - 0.5 - low, out - 0.4, 0, low, (out - 0.4) / 2, 0.7).soft(skin, 8, 0.6, 2, 0, h - 0.62, 1.8, 0.25);
   const dw = w * 0.8, y0 = Y(52), y1 = Y(70.1), big = 3.6, sm = 1.1;
   const doorway = (by: number) => { const s = new THREE.Shape(), x = dw / 2 + by, a = y0 - by, b = y1 + by; s.moveTo(-x + big, a); s.lineTo(x - big, a); s.bezierCurveTo(x - big * 0.5, a, x, a + big * 0.5, x, a + big); s.lineTo(x, b - sm); s.quadraticCurveTo(x, b, x - sm, b); s.lineTo(-x + sm, b); s.quadraticCurveTo(-x, b, -x, b - sm); s.lineTo(-x, a + big); s.bezierCurveTo(-x, a + big * 0.5, -x + big * 0.5, a, -x + big, a); return s; };
-  front(k, skin, doorway(0.65), out - 0.6, 0.45, { ease: 0.15 }); front(k, seam, doorway(0.16), out - 0.5, 0.39, { ease: 0.02 }); front(k, lid, doorway(0), out - 0.4, 0.95, { ease: 0.34 });
+  front(k, skin, doorway(0.65), out - 0.6, 0.45, { ease: 0.15 }); front(k, seam, doorway(0.16), out - 0.5, 0.39, { ease: 0.02 }); front(k, drum, doorway(-1.2), out - 0.5, 0.42, { ease: 0.02 });
+  const swing = (draw: (k: Kit) => void) => part({ turn: OPEN, at: [dw / 2 + 0.2, 0, out + 0.55], axis: 'y' }, draw);
+  swing((k) => front(k, lid, doorway(0), out - 0.4, 0.95, { ease: 0.34 }));
   // Its handle, hollowed behind to get fingers around, and the hinges across from it.
   const hx = -dw / 2 + 1.75, hy = Y(59.2), hh = Y(8.8);
-  front(k, gray, rect(1.5, hh - 0.6, hx + 0.9, hy + 0.3, 0.5), out + 0.5, 0.07, { ease: 0.02 }); k.soft(lid, 1.35, hh, 1.15, hx, hy, out + 0.95, 0.42);
+  swing((k) => { front(k, gray, rect(1.5, hh - 0.6, hx + 0.9, hy + 0.3, 0.5), out + 0.5, 0.07, { ease: 0.02 }); k.soft(lid, 1.35, hh, 1.15, hx, hy, out + 0.95, 0.42); });
   for (const y of [Y(55.4), Y(66)]) k.soft(chrome, 0.4, 1.7, 0.5, dw / 2 + 0.2, y, out - 0.02, 0.12);
   // The controls, on a panel that leans out to you at its foot.
   const c0 = low + 0.2, c1 = Y(52.2), foot = out + 0.55, head = out - 0.15, lean = Math.atan2(foot - head, c1 - c0), cm = (c0 + c1) / 2, cz = (foot + head) / 2 + 0.01, put = (m: THREE.Material, dx: number, dy: number, pw: number, ph: number) => plate(k, m, pw, ph, 0.02, dx, dy, 0, cm, cz, lean);

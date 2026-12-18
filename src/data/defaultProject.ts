@@ -51,7 +51,7 @@ const SPACED = 33;
 /** Through this plan the counters hung 1 1/4 in. past the boxes in front. */
 const FRONTED = 34;
 /** Through this plan the fridge's wall had no end panel. */
-const FRIDGED = 35;
+const FRIDGED = 35, FRAMED = 36;
 
 /** Through this plan the stripped house had its half walls cut down this low, to carry a counter. Now they are as tall as they are, in both houses. */
 const CUT = 21, CUT_TO = 34.5;
@@ -190,11 +190,13 @@ const cornerRun = (h: House, plan = PLAN): Thing[] => {
   ];
 };
 /** A saved house whose planned corner, and hood, are all as they were planned at one plan gets them as planned at another. */
-const replanned = (h: House, from: number, to: number, hood = false, make: (h: House, plan: number) => Thing[] = cornerRun): House => {
-  const was = [...make(h, from), ...(hood ? hoodOver(h, from) : [])].map(styled), now = [...make(h, to), ...(hood ? hoodOver(h, to) : [])].map(styled);
+const replanned = (h: House, from: number, to: number, hood = false, make: (h: House, plan: number) => Thing[] = cornerRun, move = (q: House): House => q): House => {
+  const was = [...make(h, from), ...(hood ? hoodOver(h, from) : [])].map(styled);
   const mine = h.things.filter((t) => was.some((w) => w.id === t.id));
   if (!was.length || mine.length !== was.length || !mine.every((t) => same(t, was.find((w) => w.id === t.id)))) return h;
-  const all = { ...h, things: [...h.things.filter((t) => !mine.includes(t)), ...now] }, lookup = makeLookup([]);
+  // What else moves for them moves first, so they are laid out around it where it will be.
+  const moved = move(h), now = [...make(moved, to), ...(hood ? hoodOver(moved, to) : [])].map(styled);
+  const all = { ...moved, things: [...moved.things.filter((t) => !was.some((w) => w.id === t.id)), ...now] }, lookup = makeLookup([]);
   return now.some((t) => blockedBy(all, t, lookup)) ? h : all;
 };
 /** A house saved with the blind corner cabinet in the corner, as it came, gets it pulled clear of the range, and the cupboards over it to match. */
@@ -245,40 +247,47 @@ const plainer = (h: House): House => ({ ...h, things: h.things.map((t) => (t.id.
 export const PLANNED_COFFEE = 'planned-coffee';
 /**
  * The fridge's wall, as one built-in unit between the two walls that end it, as it is planned at a plan, the latest unless one is given.
- * To the right of the fridge, as you face it, where the pantry was, a coffee nook: a three-drawer cabinet against the wall there, as wide in 3 in. steps as fits,
- * with the counter, an open backsplash for the coffee maker, and over it a cupboard on the same lines as the rest.
- * Between the nook and the fridge, a 3/4 in. end panel of the cabinets' wood from the floor to the cupboards' tops, as deep as the counter, which closes off the counter's end
+ * To the left of the fridge, as you face it, against the entry's wall, a coffee nook: a three-drawer cabinet 27 in. deep, as wide in 3 in. steps as fits,
+ * with the counter, an open backsplash for the coffee maker, and over it a cupboard on the same lines as the rest. The fridge stands at the furnace closet's wall, and the cupboard over it is 27 in. deep.
+ * Between the nook and the fridge, a 3/4 in. end panel of the cabinets' wood from the floor to the cupboards' tops, as deep as the nook's counter, which closes off the counter's end
  * and the side of the cupboard over the fridge, so the fridge stands in a frame of the panel and the wall past it, centered in it. Over the fridge, a 24 in. deep cupboard
  * as wide as the fridge, centered over it, on the line of the one over the range and as tall as clears the fridge. Every cupboard door beside the panel or a wall
  * has a spacer between, so it opens all the way: those over the fridge fill the frame, and the nook's cupboard is 3 in. narrower than its cabinet, with 1 1/2 in. on each side.
+ * Through plan 36 the nook was on the fridge's right, where the pantry was, 24 in. deep, the fridge stood at the entry's wall, and the cupboard over it was 24 in. deep.
  * Through plan 35 there was no panel, the fridge stood where it does now, the cupboard over it was centered on it with gaps on both sides, and the nook's cupboard was as wide as its cabinet.
  */
-export const PANEL = { thick: 0.75, d: 25.5 }, NOOK_SIDES = 1.5;
-/** Where the fridge's wall is: the nook's width and the wall it is against, the panel's face toward the fridge, the wall past the fridge, and the middle of the frame between them. */
+export const PANEL = { thick: 0.75 }, NOOK_SIDES = 1.5, NOOK_DEEP = 27, OVER_FRIDGE = 27;
+/**
+ * Where the fridge's wall is: which way the nook is from the fridge along it, how deep, its width and the wall it is against,
+ * the panel's face toward the fridge, the wall past the fridge, and the middle of the frame between them.
+ */
 const fridgeWall = (h: House, fridge: Thing, plan: number) => {
-  const framed = plan > FRIDGED, panel = framed ? PANEL.thick : 0, side = alongIs(fridge) + fridge.size.w / 2, wall = wallBeside(h, fridge, 1), other = wallBeside(h, fridge, -1);
-  const w = wall === undefined ? 0 : Math.min(36, down3(wall - side - panel)), nook = w >= 12, from = nook ? wall! - w - panel : side;
-  return { framed, panel, wall, other, w, nook, from, mid: framed && other !== undefined ? snap((from + other) / 2) : alongIs(fridge) };
+  const framed = plan > FRIDGED, s: -1 | 1 = plan > FRAMED ? -1 : 1, deep = plan > FRAMED ? NOOK_DEEP : 24, panel = framed ? PANEL.thick : 0;
+  const here = alongIs(fridge), wall = wallBeside(h, fridge, s), other = wallBeside(h, fridge, s > 0 ? -1 : 1);
+  // Through plan 36 the nook took what was left between the fridge and the wall. After, the fridge comes to it, so it takes what the whole wall leaves.
+  const room = wall === undefined ? 0 : s < 0 && other !== undefined ? Math.abs(wall - other) - fridge.size.w - panel : s * (wall - here) - fridge.size.w / 2 - panel;
+  const w = Math.min(36, down3(room)), nook = w >= 12, from = nook ? wall! - s * (w + panel) : here + (s * fridge.size.w) / 2;
+  return { framed, s, deep, panel, wall, other, w, nook, from, mid: framed && other !== undefined ? snap((from + other) / 2) : here };
 };
 const coffeeNook = (h: House, plan = PLAN): Thing[] => {
   const fridge = h.things.find((t) => t.category === 'Refrigerator') ?? keptFridge(h, plan)[0];
   if (!fridge) return [];
-  const { framed, panel, wall, other, w, nook, from, mid } = fridgeWall(h, fridge, plan), over = down3(LINE.top - fridge.size.h - 1), up = framed ? w - 2 * NOOK_SIDES : w;
-  const cup = framed ? mid : alongIs(fridge), gap = other === undefined ? 0 : snap(cup - fridge.size.w / 2 - other);
-  const fridgeUp = (u: number, id: string, piece: string, wide: number) => cupboard(fridge, u, id, piece, { w: wide, d: 24, h: over }, LINE.top - over);
+  const { framed, s, deep, panel, wall, other, w, nook, from, mid } = fridgeWall(h, fridge, plan), over = down3(LINE.top - fridge.size.h - 1), up = framed ? w - 2 * NOOK_SIDES : w;
+  const cup = framed ? mid : alongIs(fridge), gap = other === undefined ? 0 : snap(s * (cup - other) - fridge.size.w / 2), at = wall! - (s * w) / 2;
+  const fridgeUp = (u: number, id: string, piece: string, wide: number) => cupboard(fridge, u, id, piece, { w: wide, d: deep === NOOK_DEEP ? OVER_FRIDGE : 24, h: over }, LINE.top - over);
   return [
     ...(nook ? [
-      cabinet(fridge, wall! - w / 2, PLANNED_COFFEE, 'base-drawers', w),
-      cupboard(fridge, wall! - w / 2, `${PLANNED_COFFEE}-upper`, 'wall', { w: up, d: 12, h: 30 }, LINE.under),
+      cabinet(fridge, at, PLANNED_COFFEE, 'base-drawers', w, { size: { w, d: deep, h: 36 } }),
+      cupboard(fridge, at, `${PLANNED_COFFEE}-upper`, 'wall', { w: up, d: 12, h: 30 }, LINE.under),
       ...(framed ? [
-        ...[wall! - NOOK_SIDES / 2, wall! - w + NOOK_SIDES / 2].map((u, i) => cupboard(fridge, u, `${PLANNED_COFFEE}-spacer-${i + 1}`, 'wall-spacer', { w: NOOK_SIDES, d: 12, h: 30 }, LINE.under)),
-        thing('Tall cabinet', ...xy(alongTo(fridge, wall! - w - panel / 2)), fridge.rot, { id: `${PLANNED_COFFEE}-panel`, piece: 'tall-panel', size: { w: panel, d: PANEL.d, h: LINE.top }, custom: true }),
+        ...[wall! - (s * NOOK_SIDES) / 2, wall! - s * (w - NOOK_SIDES / 2)].map((u, i) => cupboard(fridge, u, `${PLANNED_COFFEE}-spacer-${i + 1}`, 'wall-spacer', { w: NOOK_SIDES, d: 12, h: 30 }, LINE.under)),
+        thing('Tall cabinet', ...xy(alongTo(fridge, wall! - s * (w + panel / 2))), fridge.rot, { id: `${PLANNED_COFFEE}-panel`, piece: 'tall-panel', size: { w: panel, d: deep + COUNTER_FRONT, h: LINE.top }, custom: true }),
       ] : []),
     ] : []),
     ...(over >= 12 ? [fridgeUp(cup, `${PLANNED_UPPER}-fridge`, 'wall-fridge', fridge.size.w)] : []),
     ...(framed && over >= 12 && gap > 0.25 && gap <= 9 ? [
-      fridgeUp(cup - fridge.size.w / 2 - gap / 2, `${PLANNED_UPPER}-fridge-spacer-1`, 'wall-spacer', gap),
-      fridgeUp(from - gap / 2, `${PLANNED_UPPER}-fridge-spacer-2`, 'wall-spacer', gap),
+      fridgeUp(cup - s * (fridge.size.w / 2 + gap / 2), `${PLANNED_UPPER}-fridge-spacer-1`, 'wall-spacer', gap),
+      fridgeUp(from - (s * gap) / 2, `${PLANNED_UPPER}-fridge-spacer-2`, 'wall-spacer', gap),
     ] : []),
   ];
 };
@@ -286,8 +295,14 @@ const coffeeNook = (h: House, plan = PLAN): Thing[] => {
 const framedFridge = (h: House): House => {
   const fridge = h.things.find((t) => t.id === 'fridge'), was = fridge && keptFridge(h, FRIDGED)[0];
   if (!fridge || !was || fridge.x !== was.x || fridge.y !== was.y || fridge.rot !== was.rot) return h;
-  const now = replanned(h, FRIDGED, PLAN, false, coffeeNook);
-  return now === h ? h : { ...now, things: now.things.map((t) => (t.id === 'fridge' ? { ...t, ...xyOf(alongTo(t, fridgeWall(now, t, PLAN).mid)) } : t)) };
+  const now = replanned(h, FRIDGED, FRAMED, false, coffeeNook);
+  return now === h ? h : { ...now, things: now.things.map((t) => (t.id === 'fridge' ? { ...t, ...xyOf(alongTo(t, fridgeWall(now, t, FRAMED).mid)) } : t)) };
+};
+/** A house saved with the nook on the fridge's right, as it was in plan 36, gets the fridge and the nook swapped and the nook deeper, unless that wall or the fridge were changed. */
+const swappedFridge = (h: House): House => {
+  const fridge = h.things.find((t) => t.id === 'fridge'), was = fridge && keptFridge(h, FRAMED)[0];
+  if (!fridge || !was || fridge.x !== was.x || fridge.y !== was.y || fridge.rot !== was.rot) return h;
+  return replanned(h, FRAMED, PLAN, false, coffeeNook, (q) => ({ ...q, things: q.things.map((t) => (t.id === 'fridge' ? { ...t, ...xyOf(alongTo(t, fridgeWall(q, t, PLAN).mid)) } : t)) }));
 };
 /** The Maytag dishwasher that is staying, where it stands now, under the counter on the family room's wall. With the counter gone, it stands on its own. */
 const keptDishwasher = (h: House): Thing[] => {
@@ -386,7 +401,8 @@ export function upToDate(h: House, plan: number): House {
   const plain = plan <= HOODED ? plainer(pulled) : pulled;
   const spaced = plan <= SPACED ? respaced(plain) : plain;
   const front = plan <= FRONTED ? fronted(spaced) : spaced;
-  return plan <= FRIDGED ? framedFridge(front) : front;
+  const framed = plan <= FRIDGED ? framedFridge(front) : front;
+  return plan <= FRAMED ? swappedFridge(framed) : framed;
 }
 function carried(h: House, plan: number): House {
   // A stripped one had its half walls cut down, and after that, none of the house's vents, switches and outlets.

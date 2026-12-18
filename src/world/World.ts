@@ -791,8 +791,9 @@ export class World {
   /** Open or shut it, turn a lamp on or off, or the lights a switch works. */
   use(id: string) {
     const b = this.things.get(id);
-    if (b?.bulbs.length) this.lamp(id);
-    else if (b?.moves && !this.works(id)) { const a = this.ajarThings.get(id) ?? { open: 0, want: 0 }; a.want = a.want > 0.5 ? 0 : 1; this.ajarThings.set(id, a); }
+    // Something with doors opens, even with a light on it, like a range's clock.
+    if (b?.moves) { const a = this.ajarThings.get(id) ?? { open: 0, want: 0 }; a.want = a.want > 0.5 ? 0 : 1; this.ajarThings.set(id, a); }
+    else if (b?.bulbs.length) this.lamp(id);
     else if (b) this.flip(id); else this.house.use(id);
     this.redraw();
   }

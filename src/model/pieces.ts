@@ -39,9 +39,9 @@ export const PIECES: Piece[] = [
   // A strip of the cabinets' wood, flush with their doors, cut to fill what is left between a cabinet and a wall, an appliance or another cabinet,
   // so doors can open past what is beside them. It comes 3, 6 or 9 in. wide and is cut down to fit.
   { id: 'base-spacer', name: 'Spacer', shape: 'cabinetBase', form: 'spacer', fits: depths([3, 6, 9], [24, 21, 18, 15, 12], [36]) },
-  { id: 'wall-spacer', name: 'Spacer', shape: 'cabinetUpper', form: 'spacer', fits: depths([3, 6, 9], [12, 15, 24], [12, 15, 18, 24, 30, 36, 42]) },
+  { id: 'wall-spacer', name: 'Spacer', shape: 'cabinetUpper', form: 'spacer', fits: depths([3, 6, 9], [12, 15, 24, 27], [12, 15, 18, 24, 30, 36, 42]) },
   { id: 'base', name: 'Cabinet, door and drawer', shape: 'cabinetBase', form: 'doorDrawer', fits: depths(steps(9, 36), [24, 21, 18, 15], [36]) },
-  { id: 'base-drawers', name: 'Three-drawer cabinet', shape: 'cabinetBase', form: 'drawers', fits: depths([12, 15, 18, 21, 24, 30, 36], [24, 21, 18, 15], [36]) },
+  { id: 'base-drawers', name: 'Three-drawer cabinet', shape: 'cabinetBase', form: 'drawers', fits: depths([12, 15, 18, 21, 24, 30, 36], [24, 27, 21, 18, 15], [36]) },
   { id: 'base-sink', name: 'Sink cabinet', shape: 'cabinetBase', form: 'sink', fits: each([24, 30, 33, 36, 42], 24, [36]), special: true },
   { id: 'base-sink-tilt', name: 'Sink cabinet with tilt-out trays', shape: 'cabinetBase', form: 'sinkTilt', fits: each([24, 30, 33, 36, 42], 24, [36]), special: true },
   { id: 'base-trash', name: 'Pull-out trash cabinet', shape: 'cabinetBase', form: 'pullout', fits: each([15, 18], 24, [36]), special: true },
@@ -55,7 +55,7 @@ export const PIECES: Piece[] = [
   { id: 'wall', name: 'Cupboard', shape: 'cabinetUpper', form: 'doors', fits: [...depths(steps(9, 36), [12, 15], [30, 36, 42]), ...depths(steps(24, 36), [12, 15], SHORT)] },
   { id: 'wall-short', name: 'Short cupboard, over a microwave or hood', shape: 'cabinetUpper', form: 'doors', fits: depths(steps(24, 36), [12, 15, 18], SHORT), special: true, usual: { w: 30, d: 12, h: 12 } },
   { id: 'wall-glass', name: 'Glass door cupboard', shape: 'cabinetUpper', form: 'glass', fits: each([15, 18, 24, 30, 36], 12, [30, 36, 42]), special: true },
-  { id: 'wall-fridge', name: 'Cupboard over a fridge, 24 in. deep', shape: 'cabinetUpper', form: 'doors', fits: depths(steps(24, 36), [24, 21, 18], SHORT), special: true, usual: { w: 36, d: 24, h: 12 } },
+  { id: 'wall-fridge', name: 'Cupboard over a fridge', shape: 'cabinetUpper', form: 'doors', fits: depths(steps(24, 36), [24, 27, 21, 18], SHORT), special: true, usual: { w: 36, d: 24, h: 12 } },
   { id: 'wall-wine', name: 'Wine rack cupboard', shape: 'cabinetUpper', form: 'wine', fits: each([30, 36], 12, [12, 15, 18]), special: true },
   { id: 'wall-end', name: 'End shelf cupboard, open', shape: 'cabinetUpper', form: 'open', fits: each([9, 12], 12, [30, 36, 42]), special: true },
   { id: 'wall-diagonal', name: 'Corner cupboard, door across the corner', shape: 'cabinetUpper', form: 'diagonal', fits: each([24], 24, [30, 36, 42]), corner: true },
@@ -63,7 +63,7 @@ export const PIECES: Piece[] = [
   { id: 'wall-blind', name: 'Blind corner cupboard', shape: 'cabinetUpper', form: 'blindWall', fits: each([24, 27, 30, 33, 36], 12, [30, 36, 42]), corner: true },
   // Tall cabinets, from the floor up past the cupboards.
   // A board of the cabinets' wood, floor to the cupboards' tops, that closes off the side of a fridge or a run, so it reads as built in.
-  { id: 'tall-panel', name: 'End panel', shape: 'cabinetTall', form: 'panel', fits: depths([0.75], [24, 25.5], [84, 90, 96]) },
+  { id: 'tall-panel', name: 'End panel', shape: 'cabinetTall', form: 'panel', fits: depths([0.75], [24, 25.5, 28.5], [84, 90, 96]) },
   { id: 'tall-pantry', name: 'Pantry', shape: 'cabinetTall', form: 'pantry', fits: each([18, 24, 30], 24, [84, 90, 96]) },
   { id: 'tall-utility', name: 'Utility cabinet, 12 in. deep or more', shape: 'cabinetTall', form: 'pantry', fits: depths([18, 24], [12, 15, 18, 21], [84, 90, 96]) },
   { id: 'tall-oven', name: 'Wall oven cabinet', shape: 'cabinetTall', form: 'oven', fits: each([30, 33], 24, [84, 90, 96]), special: true },

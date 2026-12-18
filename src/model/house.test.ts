@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultProject, ENTRY_CABINET, OAK_FLOOR, PLANNED_HOOD, SEED_OPTIONS, PANEL, SHAKER, SHAKER_TALL, SHAKER_UPPER, SLAB, STEEL_FRIDGE, UNDER_HOOD, WHITE_TOP } from '../data/defaultProject';
+import { defaultProject, ENTRY_CABINET, OAK_FLOOR, PLANNED_HOOD, SEED_OPTIONS, NOOK_DEEP, SHAKER, SHAKER_TALL, SHAKER_UPPER, SLAB, STEEL_FRIDGE, UNDER_HOOD, WHITE_TOP } from '../data/defaultProject';
 import { plannedProject } from '../data/planned.fixture';
 import { PHOTO_TILES, sampleId, SAMPLES } from '../data/samples';
 import { sheetCell, tileCell } from '../textures/pattern';
@@ -8,7 +8,7 @@ import { IN_WALL, VENT_HOLE } from './categories';
 import { makeLookup } from './lookup';
 import { roomRuns, runThings } from './roomDrawing';
 import { formatHsl, parseColor, toHsl, toInputColor } from './color';
-import { blockedBy, fitIssues, flipThing, keptOff, measures, measuresIn, movedTo, moveWall, openingHits, placeAt, placeOpening, placeWall, removeWall, rotFrom, spaceAround, turnThing, walkSolids, walkTo } from './place';
+import { blockedBy, faceMeasures, fitIssues, flipThing, keptOff, measures, measuresIn, movedTo, moveWall, openingHits, placeAt, placeOpening, placeWall, removeWall, rotFrom, spaceAround, turnThing, walkSolids, walkTo } from './place';
 import { pieceById } from './pieces';
 import { reachesOf } from './fronts';
 import { ceilingAt, faces, facesOf, floorPieces, isFlat, middleOf, onHouseFloor, opensHow, outlineOf, roomAt, shapeArea, wallBox, wallEnds, wallLine } from './structure';
@@ -313,8 +313,8 @@ describe('the stripped house', () => {
     const mine = p.things.filter((t) => t.id.startsWith('planned-') && reachesOf(t).length);
     expect(mine.length).toBeGreaterThan(7);
     for (const t of mine) expect(openingHits(p, t, lookup), t.id).toBeUndefined();
-    // A drawer comes out 21 in. from a 24 in. box, past its 1/2 in. front.
-    expect(reachesOf(p.things.find((t) => t.id === 'planned-coffee')!).map((r) => [r.what, r.out])).toEqual([['drawer', 21.5]]);
+    // A drawer comes out 3 in. less than its box is deep, past its 1/2 in. front: 24 in. from the nook's 27 in. box.
+    expect(reachesOf(p.things.find((t) => t.id === 'planned-coffee')!).map((r) => [r.what, r.out])).toEqual([['drawer', 24.5]]);
     // Left in the corner, the blind cabinet's drawer and door ran into the front of the range, which stands out past the cabinets.
     const corner = p.things.find((t) => t.id === 'planned-corner')!, inCorner = { ...corner, y: corner.y - 6.0625 };
     expect(openingHits({ ...p, things: p.things.map((t) => (t.id === corner.id ? inCorner : t)) }, inCorner, lookup)).toMatch(/^its drawers would hit the Samsung slide-in gas range/);
@@ -345,22 +345,29 @@ describe('the stripped house', () => {
     expect(hole.elev).toBeGreaterThan(cup.elev); expect(hole.elev + hole.size.h).toBeLessThan(cup.elev + cup.size.h);
     for (const t of [hood, cup]) expect(blockedBy(p, t, lookup), t.id).toBeUndefined();
   });
-  it('builds the fridge wall in as one unit: the coffee nook, an end panel, and the stainless fridge centered in its frame with a cupboard over it', () => {
+  it('measures a wall cut short of the ceiling to its own top, and a half wall to the ceiling over it', () => {
+    const at = (wall: string) => { const f = faces(p).find((q) => q.room === 'kitchen' && q.wall.id === wall)!; return faceMeasures(p, 'kitchen', f.id).slice(1).map((m) => Math.round(m.length * 100) / 100); };
+    // The kitchen's north wall stops at 81 in. where it is open above to the entry, and the wall beside it goes up to the ceiling.
+    expect([at('kitchen-notch'), at('kitchen-entry')]).toEqual([[81, 81], [99.16, 100.38]]);
+    expect(at('bar')).toEqual([104.95, 104.95]);
+  });
+  it('builds the fridge wall in as one unit: the stainless fridge centered in its frame with a cupboard over it, an end panel, and the coffee nook on its left', () => {
     const fridge = p.things.find((t) => t.category === 'Refrigerator')!, at = (id: string) => p.things.find((t) => t.id === id)!, was = now.things.find((t) => t.id === 'fridge')!;
-    // The fridge moves 5/8 in. along its wall, toward the entry, to stand in the middle of the frame.
-    expect(fridge).toEqual({ ...was, optionId: STEEL_FRIDGE, y: was.y + 0.625 });
+    // The fridge moves along its wall to the furnace closet's, to stand in the middle of its frame there.
+    expect(fridge).toEqual({ ...was, optionId: STEEL_FRIDGE, y: 234.125 });
     expect(lookup(STEEL_FRIDGE)?.name).toBe('Frigidaire top freezer fridge, stainless steel');
     const along = (id: string) => { const t = at(id); return [t.y - t.size.w / 2, t.y + t.size.w / 2, t.elev, t.elev + t.size.h]; };
-    // From the furnace closet's wall to the entry's, 60 in.: the nook 27 in. wide with its counter, the panel, then the fridge with 1 1/8 in. on each side.
-    expect(['planned-coffee', 'planned-coffee-panel', 'fridge'].map(along)).toEqual([[218, 245, 0, 36], [245, 245.75, 0, 84], [246.875, 276.875, 0, 66.375]]);
+    // From the furnace closet's wall to the entry's, 60 in.: the fridge with 1 1/8 in. on each side, the panel, then the nook 27 in. wide with its counter.
+    expect(['fridge', 'planned-coffee-panel', 'planned-coffee'].map(along)).toEqual([[219.125, 249.125, 0, 66.375], [250.25, 251, 0, 84], [251, 278, 0, 36]]);
     // Over the nook, a 24 in. cupboard with 1 1/2 in. spacers, and over the fridge a 30 in. one 24 deep, on the range's cupboard line, with spacers to the panel and the wall.
     expect(['planned-coffee-spacer-1', 'planned-coffee-upper', 'planned-coffee-spacer-2', 'planned-upper-fridge-spacer-2', 'planned-upper-fridge', 'planned-upper-fridge-spacer-1'].map(along)).toEqual([
-      [218, 219.5, 54, 84], [219.5, 243.5, 54, 84], [243.5, 245, 54, 84], [245.75, 246.875, 69, 84], [246.875, 276.875, 69, 84], [276.875, 278, 69, 84],
+      [276.5, 278, 54, 84], [252.5, 276.5, 54, 84], [251, 252.5, 54, 84], [249.125, 250.25, 69, 84], [219.125, 249.125, 69, 84], [218, 219.125, 69, 84],
     ]);
-    // The panel is as deep as the counter in front of it, and closes off the side of the cupboard over the fridge.
-    const panel = at('planned-coffee-panel'), over = at('planned-upper-fridge');
-    expect([panel.piece, panel.size.d, pieceById(panel.piece)?.name, over.size.d, over.piece]).toEqual(['tall-panel', PANEL.d, 'End panel', 24, 'wall-fridge']);
-    expect(PANEL.d).toBe(24 + 1.5);
+    // The nook is 27 in. deep, and the panel as deep as its counter, and closes off the side of the cupboard over the fridge.
+    const panel = at('planned-coffee-panel'), over = at('planned-upper-fridge'), nook = at('planned-coffee');
+    expect([nook.size.d, nook.piece, panel.piece, panel.size.d, pieceById(panel.piece)?.name, over.size.d, over.piece]).toEqual([NOOK_DEEP, 'base-drawers', 'tall-panel', 27 + 1.5, 'End panel', 27, 'wall-fridge']);
+    expect(['planned-upper-fridge-spacer-1', 'planned-upper-fridge-spacer-2'].map((id) => at(id).size.d)).toEqual([27, 27]);
+    expect(NOOK_DEEP).toBe(27);
     expect(over.elev).toBeGreaterThan(fridge.size.h);
     // Every door on it opens all the way, clear of the panel and the walls.
     for (const t of p.things.filter((x) => /coffee|fridge/.test(x.id))) { expect(openingHits(p, t, lookup), t.id).toBeUndefined(); expect(blockedBy(p, t, lookup), t.id).toBeUndefined(); }

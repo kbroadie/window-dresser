@@ -14,7 +14,7 @@ import type { House, NowFloor, Opening, OpeningKind, Pt, Room, RoomType, Thing, 
 export const NORTH = 180;
 
 /** Goes up when the house is measured again, so saved projects can be brought up to date. */
-export const PLAN = 36;
+export const PLAN = 37;
 
 const wall = (id: string, x0: number, y0: number, x1: number, y1: number, t = 5.5, h?: number): Wall =>
   ({ id, a: [x0, y0], b: [x1, y1], t, ...(h ? { h } : {}) });
